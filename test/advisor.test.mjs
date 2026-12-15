@@ -89,10 +89,10 @@ test("inventory writes a native snapshot and committed churn triggers a refresh"
 })
 
 test("old, malformed and missing-object snapshots suggest review without running untrusted Git args", (t) => {
-  for (const [update, expected] of [
-    [{ timestamp: 0 }, /90 days/],
-    [{ commitSha: "--help" }, /invalid/],
-    [{ commitSha: "1".repeat(40) }, /invalid/],
+  for (const { update, expected } of [
+    { update: { timestamp: 0 }, expected: /90 days/ },
+    { update: { commitSha: "--help" }, expected: /invalid/ },
+    { update: { commitSha: "1".repeat(40) }, expected: /invalid/ },
   ]) {
     const f = checkout(t)
     f.put("a.py", "pass\n")
@@ -105,5 +105,5 @@ test("old, malformed and missing-object snapshots suggest review without running
   assert.equal(shouldProposeRefresh(metrics, "new", null, 0), true)
   assert.equal(shouldProposeRefresh({ ...metrics, commitsSince: 29 }, "new", null, 0), false)
   assert.equal(shouldProposeRefresh(metrics, "new", "new", 0), false)
-  assert.equal(shouldProposeRefresh(metrics, "new", null, Date.now() + 10000), false)
+  assert.equal(shouldProposeRefresh(metrics, "new", null, Date.now() + 10_000), false)
 })

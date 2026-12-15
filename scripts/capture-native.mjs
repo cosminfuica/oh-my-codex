@@ -21,6 +21,8 @@ const version = "5.1.118"
 const senpi = "2026.12.14-2"
 const target = resolve(import.meta.dirname, "../test/fixtures/native-registry.json")
 
+const noop = () => {}
+
 async function capture(pkg) {
   assert(process.permission && !process.permission.has("child"), "Use the parent probe")
   globalThis.fetch = async () => {
@@ -32,7 +34,6 @@ async function capture(pkg) {
   const components = [],
     tools = [],
     issues = []
-  const noop = () => {}
   const host = {}
   let current = host
   const on = (label) => (key) => {
@@ -81,7 +82,7 @@ async function capture(pkg) {
             p.anyOf ? p.anyOf.map((item) => item.const).sort() : p.type,
           ]),
         )
-        ;(current.inputs ??= {})[tool.name] = { required: [...required].sort(), fields }
+        ;(current.inputs ??= {})[tool.name] = { required: required.toSorted(), fields }
       }
     },
     rpc: { emit: noop, handle: on("rpc") },
@@ -119,6 +120,8 @@ async function capture(pkg) {
   writeFileSync("capture.json", JSON.stringify({ host, components }))
 }
 
+const hash = (data) => createHash("sha256").update(data).digest("hex")
+
 function compare(checkout, release, mode) {
   assert(
     checkout && release && (!mode || mode === "--write"),
@@ -136,7 +139,6 @@ function compare(checkout, release, mode) {
   const list = readFileSync(join(checkout, src), "utf8")
   const factories = [...list.matchAll(/^\s+(create\w+Component\(\)|taskComponent),$/gm)].map((m) => m[1])
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "native-probe-")))
-  const hash = (data) => createHash("sha256").update(data).digest("hex")
   const skills = (name) =>
     readdirSync(join(pkg, name), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -160,7 +162,7 @@ function compare(checkout, release, mode) {
       ],
       {
         cwd: dir,
-        timeout: 30000,
+        timeout: 30_000,
         env: {
           PATH: dir,
           HOME: dir,

@@ -36,7 +36,7 @@ export function research(ctx, args) {
   if (args.action === "audit") {
     const book = json(ctx.root, file)
     check(book, "Unknown research key")
-    return { ...report(book), ...(args.detail ? { book } : {}) }
+    return { ...report(book), ...(args.detail ? { book } : null) }
   }
   return locked(ctx.root, ".oh-my-codex/write.lock", () => {
     const book = json(ctx.root, file) ?? { claims: [], observations: [] }

@@ -10,7 +10,7 @@ import { buildNodes } from "./graph.mjs"
 const active = new Set(["pending", "launching", "in_flight"])
 const limit = 5
 const liveHash = (root, target) => {
-  const text = read(root, target, 1048576)
+  const text = read(root, target, 1_048_576)
   return text === null ? null : digest(text)
 }
 
@@ -125,7 +125,7 @@ export function review(ctx, args) {
             "Missing review verdict",
           )
           current.status = args.verdict
-          current.result = string(args.result, "review result", 16000)
+          current.result = string(args.result, "review result", 16_000)
           current.ended = now()
         } else {
           check(current.status === "launching", "Review is not awaiting a receipt")

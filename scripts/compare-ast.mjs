@@ -61,7 +61,7 @@ function replay(upstream, method, params) {
     env,
     input: JSON.stringify(msg) + "\n",
     encoding: "utf8",
-    timeout: 10000,
+    timeout: 10_000,
   })
   const { result, error } = JSON.parse(output)
   assert.equal(error, undefined)

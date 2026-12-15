@@ -7,7 +7,7 @@ function signature(tools) {
   return tools
     .map(({ name, inputSchema: { required, properties } }) => ({
       name,
-      required: [...required].sort(),
+      required: required.toSorted(),
       fields: Object.fromEntries(
         Object.entries(properties).map(([field, { type, items }]) => [
           field,

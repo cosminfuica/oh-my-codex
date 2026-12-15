@@ -112,16 +112,18 @@ function stop(ctx, state, event, settings) {
     !state.turn ||
     state.turn !== event.turn_id ||
     state.permission === "plan"
-  )
+  ) {
     return noAction
+  }
   const text = event.last_assistant_message ?? ""
   if (
     !text ||
     /[?？]\s*$|\b(?:blocked|waiting for|need your|permission|approval|cannot proceed|unable to|I (?:can['’]t|cannot|won['’]t) (?:assist|help|comply|continue))\b/i.test(
       text,
     )
-  )
+  ) {
     return noAction
+  }
   if (state.modes?.some((name) => ["ulw-plan", "hyperplan", "ulw-research"].includes(name))) return noAction
   if (state.loop && remainingLoop(ctx)) {
     return {
@@ -166,15 +168,17 @@ function editFeedback(ctx, state, event, settings, plugin) {
       event.tool_name,
     )
   ) {
-    if (event.agent_id || completedResult(event.tool_response).failed || event.tool_response?.timed_out)
+    if (event.agent_id || completedResult(event.tool_response).failed || event.tool_response?.timed_out) {
       return []
+    }
     const run = currentRun(ctx, state)
     if (
       run?.mode === "graph" &&
       run.status === "active" &&
       run.nodes.some((n) => n.worker && n.status === "running")
-    )
+    ) {
       return [graphCheck(state.model, "node")]
+    }
     return []
   }
   if (event.tool_name === "update_plan") {
@@ -183,8 +187,9 @@ function editFeedback(ctx, state, event, settings, plugin) {
       state.sized ||
       !event.tool_input?.plan?.length ||
       completedResult(event.tool_response).failed
-    )
+    ) {
       return []
+    }
     state.sized = true
     return [TODO_FANOUT_REMINDER, "Delegate only when the host and user allow it."]
   }
@@ -200,7 +205,7 @@ function editFeedback(ctx, state, event, settings, plugin) {
       !state.githubHint &&
       !event.agent_id &&
       /\bgh\b/i.test(command) &&
-      lineRunsGh(command.slice(0, 32768))
+      lineRunsGh(command.slice(0, 32_768))
     ) {
       state.githubHint = true
       return [
@@ -256,8 +261,9 @@ export function hook(event, { data, plugin, home }) {
       const guide = !event.agent_id && !state.taskGuidance && settings.presets && presetFor(state.model)
       if (guide) state.taskGuidance = true
       if (event.source === "compact") state.sized = false
-      if (event.source === "compact")
+      if (event.source === "compact") {
         state.armed = Boolean(continuing && state.armed && state.modes?.length && settings.keywords)
+      }
       const hint = run && ["active", "blocked", "paused"].includes(run.status) ? recovery(run) : ""
       output = extra(type, [
         settings.presets && calibration(state.model),
@@ -301,8 +307,9 @@ export function hook(event, { data, plugin, home }) {
             "hyperplan",
           ].includes(command) &&
           !state.modes.includes(command)
-        )
+        ) {
           state.modes.unshift(command)
+        }
         state.bound = state.modes.length ? binding(prompt).filter((m) => state.modes.includes(m)) : []
         // A reply accepting the planning brief authorizes writing a plan only.
         // Do not trap a later independent request in the previous workflow.
@@ -316,8 +323,9 @@ export function hook(event, { data, plugin, home }) {
             prompt,
           ) &&
           !/\b(?:implement|execute|start work|build it)\b/i.test(prompt)
-        )
+        ) {
           state.modes = [state.planOnly]
+        }
         state.planOnly = state.modes.find((mode) => ["ulw-plan", "hyperplan"].includes(mode))
         state.continued = false
         state.githubHint = false
@@ -376,20 +384,22 @@ export function hook(event, { data, plugin, home }) {
       output = extra(type, editFeedback(ctx, state, event, settings, plugin))
     } else if (type === "SubagentStop") {
       output = settings.continuation ? workerStop(state, event) : noAction
-      if (!output.decision && state.children)
+      if (!output.decision && state.children) {
         state.children = state.children.filter((id) => id !== event.agent_id)
+      }
     } else if (type === "SubagentStart") {
       bindChild(ctx, state, event)
       correlateLaunch(state, event)
       const role = agentType(event.agent_type)
       const named =
         role && profile(role, undefined, settings.efforts, event.model ?? state.model, settings.personas)
-      if (state.modes?.length || state.active?.length || named)
+      if (state.modes?.length || state.active?.length || named) {
         output = extra(type, [
           named && settings.presets && calibration(event.model ?? state.model, named.kind),
           named?.instructions,
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",
         ])
+      }
     } else return noAction
     if (before !== JSON.stringify(state)) write(data, file, state)
     return output

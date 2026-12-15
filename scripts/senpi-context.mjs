@@ -50,7 +50,7 @@ export function coreOf(text) {
     .split(/<workstation>|## File operations|The following skills provide/)[0]
     .replace(/## Tool Guidelines[\s\S]*?(?=## Hard Limits|$)/, "")
     .trim()
-    .replace(/\n{3,}/g, "\n\n")
+    .replaceAll(/\n{3,}/g, "\n\n")
 }
 
 export function taskManagementOf(text) {

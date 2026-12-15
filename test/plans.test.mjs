@@ -65,8 +65,9 @@ test("the native continuation restores the correct execution row, plan and ledge
     ".oh-my-codex/ulw-execute/ledger.jsonl",
     "codex:thread-1",
     "omo_task",
-  ])
+  ]) {
     assert.ok(reminder.reason.includes(token), token)
+  }
   assert.doesNotMatch(reminder.reason, /--ship|--make-pr|Senpi's/)
   assert.deepEqual(stop("All done."), {})
 })
@@ -161,7 +162,7 @@ test("Boulder mirrors progress without clobbering unrelated works or plan text",
   assert.equal(state().status, "completed")
   assert.equal(state().works["codex-work"].status, "completed")
   assert.deepEqual(state().works.old, old)
-  assert.equal(read(root, path), plan.replace(/\[ \] (T1|T2|F1)/g, "[x] $1"))
+  assert.equal(read(root, path), plan.replaceAll(/\[ \] (T1|T2|F1)/g, "[x] $1"))
 })
 
 test("blocked prerequisites propagate but the final wave can verify partial delivery", (t) => {
@@ -318,7 +319,7 @@ test("a running plan checkpoint expires at four hours even on a late success", (
   task("claim")
   const file = ".oh-my-codex/runs/work.json"
   const run = json(root, file)
-  run.nodes[0].opened = new Date(Date.now() - 14400000).toISOString()
+  run.nodes[0].opened = new Date(Date.now() - 14_400_000).toISOString()
   put(file, run)
   assert.ok(status().running[0].expired)
   assert.throws(() => task("complete", proof("T1")), /Four-hour/)

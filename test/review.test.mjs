@@ -41,7 +41,7 @@ function prepare(t) {
   f.fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "cat " + path } })
   const begin = () => {
     const { revision, current } = review("inspect")
-    const { round } = review("init", { revision, ...(current ? { round: current.round } : {}) }).current
+    const { round } = review("init", { revision, ...(current ? { round: current.round } : null) }).current
     const { launch } = review("launch", { round, revision }).current
     return { round, revision, launch }
   }
@@ -119,7 +119,7 @@ test("Native scripts emit a resumable draft and an executable plan only after fi
     assignments: [first],
   } = f.task("claim")
   assert.match(first.dispatch, /^\[omo:executor:unspecified-high\] \[skills:programming,debugging\] TASK:/)
-  assert.match(first.message, /SKILLS  programming, debugging/)
+  assert.match(first.message, /SKILLS {2}programming, debugging/)
   assert.ok(first.message.includes("programming/SKILL.md"))
   assert.ok(first.message.endsWith(first.instructions))
   assert.deepEqual(

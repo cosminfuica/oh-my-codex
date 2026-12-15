@@ -50,8 +50,9 @@ function validateArgs(ctx, operation, args) {
     "Planning only. Do not execute a loop before the user requests implementation.",
   )
   for (const [field, type] of Object.entries(spec.args)) {
-    if (!type.endsWith("?") && !type.includes("? (") && !template)
+    if (!type.endsWith("?") && !type.includes("? (") && !template) {
       check(args[field] !== undefined, "Missing " + field)
+    }
   }
   for (const [field, value] of Object.entries(args)) {
     const format = Object.hasOwn(spec.args, field) && spec.args[field]
@@ -59,7 +60,7 @@ function validateArgs(ctx, operation, args) {
       format && (!template || ["printTemplate", "goalId"].includes(field)),
       `Unexpected ${field} for ${operation}`,
     )
-    if (format.startsWith('"'))
+    if (format.startsWith('"')) {
       check(
         format
           .split('"')
@@ -67,8 +68,9 @@ function validateArgs(ctx, operation, args) {
           .includes(value),
         "Invalid " + field,
       )
+    }
     if (typeof value === "string") {
-      string(value, field, 262144)
+      string(value, field, 262_144)
       if (field.endsWith("Json")) {
         let parsed
         try {

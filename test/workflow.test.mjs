@@ -59,8 +59,9 @@ test("reject broken graphs, unrecognized model options, unknown roles and unsafe
     [[node("a", { writes: ["../elsewhere"] })], /path segment/],
     [[node("a", { writes: ["src/**"] })], /concrete/],
     [[node("a", { criteria: [] })], /criterion/],
-  ])
+  ]) {
     assert.throws(() => workflow("start", { nodes }), error)
+  }
   assert.throws(() => workflow("start", { nodes: [node("a")], key: "../bad" }), /Invalid key/)
   assert.ok(!existsSync(join(root, ".oh-my-codex/runs/work.json")))
 })
@@ -223,7 +224,9 @@ test("concurrent processes cannot double-claim or lose evidence", async (t) => {
       ).stdout,
     )
   const claims = await Promise.all(Array.from({ length: 4 }, () => run({ action: "claim" })))
-  assert.deepEqual(claims.map((r) => r.assignments[0].id).sort(), Array.from("abcd"))
+  /** @type {string[]} */
+  const ids = claims.map((r) => r.assignments[0].id)
+  assert.deepEqual(ids.sort(), Array.from("abcd"))
   await Promise.all(Array.from("abcd", (id) => run({ action: "complete", ...done(id) })))
   assert.equal(status().status, "completed")
   assert.equal(status({ detail: "ledger" }).ledger.filter((e) => e.event === "complete").length, 4)

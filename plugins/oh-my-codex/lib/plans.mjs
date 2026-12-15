@@ -115,7 +115,7 @@ export function parsePlan(markdown) {
     const final = r.section === "final"
     const dependsOn =
       r.dependsOn ??
-      (final ? nodes.filter((n) => !n.final).map((n) => n.id) : nodes.slice(-1).map((n) => n.id))
+      (final ? nodes.flatMap((n) => (n.final ? [] : [n.id])) : nodes.slice(-1).map((n) => n.id))
     nodes.push({
       id,
       prompt: r.prompt,
@@ -173,7 +173,14 @@ function boulderState(root, run, file) {
   if (["completed", "abandoned"].includes(state.status)) state.ended_at = now()
   boulder.works[id] = state
   // Avoid carrying over mirror-only timestamps or workers from another work.
-  const { ended_at, elapsed_ms, worktree_path, task_sessions, session_origins, ...base } = boulder
+  const {
+    ended_at: _ended_at,
+    elapsed_ms: _elapsed_ms,
+    worktree_path: _worktree_path,
+    task_sessions: _task_sessions,
+    session_origins: _session_origins,
+    ...base
+  } = boulder
   return { ...base, ...state, active_work_id: id }
 }
 

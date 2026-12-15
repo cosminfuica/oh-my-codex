@@ -49,8 +49,9 @@ test("recognize standalone and combined native invocations, including aliases", 
     ["/mulw research", ["mass-ulw", "ulw-research"]],
     ["mass ulw로 써줘", ["mass-ulw"]],
     ["meth research", ["mass-ulw", "ulw-research"]],
-  ])
+  ]) {
     assert.deepEqual(detect(text), expected, text)
+  }
 })
 
 test("ignore examples, quoted and negated invocations, identifiers and relays", () => {
@@ -103,8 +104,9 @@ test("ignore examples, quoted and negated invocations, identifiers and relays", 
     '<skill name="guide">make a plan first',
     "The example reads 'make a plan first'.",
     "Follow the existing plan.",
-  ])
+  ]) {
     assert.deepEqual(detect(text), [], text)
+  }
 })
 
 test("editing a named workflow does not start it or lock project files for planning", (t) => {

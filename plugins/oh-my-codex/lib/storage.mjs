@@ -44,7 +44,7 @@ export function parts(name) {
   check(typeof name === "string" && name && !isAbsolute(name), "Expected a workspace-relative path")
   const segments = name.split(/[\\/]/)
   for (const part of segments) {
-    check(part && part !== "." && part !== ".." && !/[\x00-\x1f:]/.test(part), "Invalid path segment")
+    check(part && part !== "." && part !== ".." && !/[\u0000-\u001f:]/.test(part), "Invalid path segment")
   }
   return segments
 }
@@ -64,8 +64,8 @@ export function safePath(root, name, createParents = false) {
     if (!info && createParents && i < segments.length - 1) {
       try {
         mkdirSync(current, { mode: 0o700 })
-      } catch (e) {
-        if (e.code !== "EEXIST") throw e
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error
       }
       info = stat(current)
     }
@@ -139,8 +139,8 @@ export function locked(root, name, work) {
     try {
       mkdirSync(path, { mode: 0o700 })
       break
-    } catch (e) {
-      if (e.code !== "EEXIST") throw e
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error
       check(
         Date.now() < until,
         `Busy: ${path}. Retry, or remove the empty lock directory after verifying no writer is active.`,

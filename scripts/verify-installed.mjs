@@ -33,7 +33,7 @@ createInterface({ input: codex.stdout }).on("line", (line) => {
   }
   if (m.id === undefined) return
   if (m.method) {
-    send({ id: m.id, error: { code: -32601, message: "Inspection only" } })
+    send({ id: m.id, error: { code: -32_601, message: "Inspection only" } })
     return
   }
   const pair = pending.get(m.id)
@@ -75,7 +75,11 @@ function compare(cache) {
   return { compared: sourceFiles.size, mismatches, unexpected }
 }
 
-const same = (actual, wanted) => JSON.stringify([...actual].sort()) === JSON.stringify([...wanted].sort())
+/**
+ * @param {string[]} actual
+ * @param {string[]} wanted
+ */
+const same = (actual, wanted) => JSON.stringify(actual.toSorted()) === JSON.stringify(wanted.toSorted())
 
 async function checkServers(profile) {
   const { tools } = await import("../plugins/oh-my-codex/lib/tools.mjs")
@@ -130,8 +134,9 @@ async function inspect() {
   send({ method: "initialized" })
   const { plugin } = await rpc("plugin/read", { marketplacePath, pluginName: name })
   const { installed, enabled } = plugin.summary
-  if (!installed || !enabled)
+  if (!installed || !enabled) {
     throw new Error("Run codex plugin add " + id + " and enable the plugin in this profile.")
+  }
   const { data: catalogs } = await rpc("skills/list", { cwds: [cwd] })
   const skills = catalogs[0].skills.filter((s) => s.pluginId === id && s.enabled)
   const { data: lists } = await rpc("hooks/list", { cwds: [cwd] })
@@ -139,8 +144,9 @@ async function inspect() {
   const path = hooks[0]?.sourcePath
   if (!path) throw new Error("No plugin hooks found. Check Codex's hooks settings.")
   const cache = dirname(dirname(path))
-  if (relative(cache, path) !== join("hooks", "hooks.json"))
+  if (relative(cache, path) !== join("hooks", "hooks.json")) {
     throw new Error("Unexpected Codex hook source path")
+  }
   const { compared, mismatches, unexpected } = compare(cache)
   const trust = {}
   for (const hook of hooks) trust[hook.eventName] = hook.enabled ? hook.trustStatus : "disabled"
@@ -188,8 +194,9 @@ async function inspect() {
       2,
     ),
   )
-  if (!complete)
+  if (!complete) {
     throw new Error("The installation differs from this checkout. Reinstall and check your plugin settings.")
+  }
   if (
     runtime?.some(
       (server) =>
@@ -202,7 +209,7 @@ async function inspect() {
   if (!trusted && process.argv.includes("--strict")) process.exitCode = 1
 }
 
-const timeout = setTimeout(() => failAll("Timed out reading the Codex catalogs"), 30000)
+const timeout = setTimeout(() => failAll("Timed out reading the Codex catalogs"), 30_000)
 try {
   await inspect()
 } catch (error) {

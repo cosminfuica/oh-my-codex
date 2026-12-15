@@ -37,10 +37,11 @@ function emit(name, body) {
       .replace("5. Homebrew default", "4. Homebrew default")
     assert(!body.includes("omo_runtime"))
   }
-  if (name.startsWith("ast-grep/"))
+  if (name.startsWith("ast-grep/")) {
     body = body
       .replaceAll("OMO_AST_GREP_", "OH_MY_CODEX_AST_GREP_")
       .replaceAll("omo-ast-grep", "oh-my-codex-ast-grep")
+  }
   body = body.replaceAll(".omo", ".oh-my-codex")
   writeFileSync(path, body)
 }
@@ -54,8 +55,9 @@ function tree(directory, adapt, include = () => true) {
       entry.name.startsWith(".") ||
       /(?:\.test\.|\.spec\.|^__pycache__$)/.test(entry.name) ||
       !include(file)
-    )
+    ) {
       continue
+    }
     if (entry.isDirectory()) tree(file, adapt, include)
     else copy(file, adapt)
   }
@@ -65,7 +67,7 @@ function trimFrontmatter(body) {
   return body.replace(/^---\n[\s\S]*?\n---\n+/, "")
 }
 function withoutLegacy(body) {
-  return body.replace(
+  return body.replaceAll(
     /## Senpi Harness Tool Compatibility[\s\S]*?If a code block below conflicts with this section, this section wins\.\s*/g,
     "",
   )
@@ -79,12 +81,6 @@ function skill(name, body, intro = host) {
 }
 function main(name) {
   return withoutLegacy(trimFrontmatter(source(name + "/SKILL.md")))
-}
-function part(body, start, end) {
-  const i = body.indexOf(start),
-    j = end ? body.indexOf(end, i + start.length) : body.length
-  assert(i >= 0 && j > i, "Missing " + start + " or " + end)
-  return body.slice(i, j).trim()
 }
 
 function frontendText(body) {
@@ -130,8 +126,9 @@ for (const name of [
   "ast-grep/install.ps1",
   "visual-qa/scripts/visual-qa.mjs",
   "ulw-research/ATTRIBUTION.md",
-])
+]) {
   copy(name)
+}
 tree("ast-grep/references")
 skill(
   "ast-grep",
@@ -217,8 +214,8 @@ function planText(text) {
       /^- \*\*Never dispatch with .+/m,
       "- Keep planning agents read-only. Only the two advisory design categories are eligible.",
     )
-    .replace(/`task_output`/g, "the native wait or follow-up tool")
-    .replace(/`task` tool/g, "Codex agent interface")
+    .replaceAll("`task_output`", "the native wait or follow-up tool")
+    .replaceAll("`task` tool", "Codex agent interface")
 }
 const planner = planText(main("ulw-plan"))
 skill(
@@ -360,17 +357,17 @@ function researchText(text) {
       /^- \*\*Always the maximum roster\..+/m,
       "- Use available capacity on independent source territories, time windows and competing explanations. Respect user limits, availability and the active model.",
     )
-    .replace(/`task_send\(\{ to: "lead" \}\)`/g, "the lead through the available agent messaging channel")
+    .replaceAll('`task_send({ to: "lead" })`', "the lead through the available agent messaging channel")
     .replace(
       /peek a running lane with `task_output\(.+?mid-run/,
       "use host progress notifications and a targeted follow-up when necessary",
     )
-    .replace(
+    .replaceAll(
       /task\(category: "deep", (?:load_skills: \["browser"\], )?run_in_background: true, prompt: "TASK:/g,
       "[omo:executor:deep] TASK:",
     )
-    .replace(/`task\(category: "(\S+?)", [^`]*\)`/g, "`[omo:executor:$1]`")
-    .replace(/(grounded in the output\.|## EXPAND tail\.)"\)/g, "$1")
+    .replaceAll(/`task\(category: "(\S+?)", [^`]*\)`/g, "`[omo:executor:$1]`")
+    .replaceAll(/(grounded in the output\.|## EXPAND tail\.)"\)/g, "$1")
     .replaceAll("budgets do not apply", "honor the user's time, scope and cost limits")
     .replaceAll("agentToolkit.steer({", 'omo_loop({ operation: "steer",')
     .replaceAll("agentToolkit.recordEvidence({", 'omo_loop({ operation: "record-evidence",')
@@ -561,7 +558,7 @@ emit(
 const qa = excerpt("visual-qa/SKILL.md")
 function visualText(text) {
   return text
-    .replace(/ \(recommend `gpt-[^)]*\)/g, "")
+    .replaceAll(/ \(recommend `gpt-[^)]*\)/g, "")
     .replaceAll("**OpenCode:**", "**Codex:**")
     .replace(/`view_image` on Codex, .+?or browser inspection/, "`view_image` or browser inspection")
     .replaceAll("`gpt-5.6-sol`", "the selected OpenAI model")
@@ -656,8 +653,9 @@ for (const [lang, text] of [
   ["python", paragraphs(pythonDebug(1, 178), pythonDebug(230, 246))],
   ["go", paragraphs(goDebug(1, 168), goDebug(220, 249))],
   ["rust", paragraphs(rustDebug(1, 98), rustDebug(188, 211), rustDebug(224, 256))],
-])
+]) {
   emit(debug + "runtimes/" + lang + ".md", paragraphs(localDebug, text).replaceAll("0.0.0.0:", "127.0.0.1:"))
+}
 const dap = excerpt(debug + "tools/dap.md")
 emit(
   debug + "tools/dap.md",
@@ -757,7 +755,7 @@ emit(
 writeFileSync(
   join(dest, "../licenses/skills.sha256"),
   digests
-    .sort()
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([file, hash]) => hash + "  " + file)
     .join("\n") + "\n",
 )

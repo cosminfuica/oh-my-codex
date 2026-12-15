@@ -4,6 +4,8 @@
     "includes": [
       "biome.json",
       "package.json",
+      "oxlint.config.ts",
+      "knip.json",
       ".agents/plugins/marketplace.json",
       "scripts/**/*.mjs",
       "test/*.mjs",

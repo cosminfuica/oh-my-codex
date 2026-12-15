@@ -33,7 +33,7 @@ function scopedRule(text, files) {
   const field = header[1].match(/^(?:paths|globs):[ \t]*([^\r\n]*(?:\r?\n\s+-[^\r\n]*)*)/m)
   const always = /^alwaysApply:\s*true\s*$/im.test(header[1])
   const patterns = field?.[1]
-    .replace(/[\[\]"']/g, "")
+    .replaceAll(/[[\]"']/g, "")
     .split(/,|\r?\n/)
     .map((x) => x.trim().replace(/^-\s+/, ""))
     .filter(Boolean)
@@ -48,7 +48,7 @@ export function projectRules(root, files) {
   const entries = []
   function add(file, scoped = false) {
     try {
-      const text = read(root, file, 32768)
+      const text = read(root, file, 32_768)
       const content = scoped && text ? scopedRule(text, files) : text
       if (content?.trim()) entries.push({ file, text: content.trim().slice(0, 2500) })
     } catch {
@@ -68,8 +68,9 @@ export function projectRules(root, files) {
     for (const dir of dirs) add(dir + "/CONTEXT.md")
   }
   for (const ext of [".md", ".mdc"]) {
-    for (const name of list(root, ".oh-my-codex/rules", ext).slice(0, 25))
+    for (const name of list(root, ".oh-my-codex/rules", ext).slice(0, 25)) {
       add(`.oh-my-codex/rules/${name}${ext}`, true)
+    }
   }
   return entries
 }
@@ -85,16 +86,17 @@ export function patchInfo(root, command, input = {}) {
   for (const file of [input.path, input.file_path, input.filePath]) add(file)
   for (const list of [input.paths, input.filePaths]) if (Array.isArray(list)) list.slice(0, 32).forEach(add)
   for (const list of [input.files, input.changes]) {
-    if (Array.isArray(list))
+    if (Array.isArray(list)) {
       for (const item of list.slice(0, 32)) {
         if (typeof item === "string") add(item)
         else for (const path of [item?.path, item?.filePath, item?.movePath]) add(path)
       }
+    }
   }
   if (!command && typeof input.input === "string") command = input.input
   if (!command && files.size) {
     const text = input.new_string ?? input.newString ?? input.content
-    if (typeof text === "string") command = "+" + text.slice(0, 65536).replaceAll("\n", "\n+")
+    if (typeof text === "string") command = "+" + text.slice(0, 65_536).replaceAll("\n", "\n+")
   }
   for (const line of command.split(/\r?\n/)) {
     const match = line.match(/^\*\*\* (?:Update File|Add File|Move to|Delete File): (.+)/)
@@ -110,8 +112,9 @@ export function patchInfo(root, command, input = {}) {
     if (/^\+\s*(?:\/\/|#|\/\*|<!--)\s*(?:TODO|FIXME|HACK|removed\b|added\b|updated\b)/i.test(line)) {
       warnings.add("Check new placeholder or change-log comments. Keep explanations of enduring constraints.")
     }
-    if (/^\+\s*(?:<{7} |={7}$|>{7} )/.test(line))
+    if (/^\+\s*(?:<{7} |={7}$|>{7} )/.test(line)) {
       warnings.add("Check the patch for unresolved conflict markers.")
+    }
   }
   return { files: [...files].slice(0, 32), warnings: [...warnings] }
 }

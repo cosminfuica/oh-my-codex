@@ -66,27 +66,28 @@ export const remotes = new Map([
   ],
 ])
 
+const validString = (value) =>
+  typeof value === "string" && value.trim().length && value.length <= 16_384 && !value.includes("\0")
+
 function validate(remote, name, args) {
   const spec = remote.tools.find((tool) => tool.name === name)
   check(spec, "Unknown remote tool")
   check(args && typeof args === "object" && !Array.isArray(args), "Expected tool arguments")
   const { properties, required } = spec.inputSchema
   for (const key of required) check(Object.hasOwn(args, key), "Missing " + key)
-  const valid = (value) =>
-    typeof value === "string" && value.trim().length && value.length <= 16384 && !value.includes("\0")
   for (const [key, value] of Object.entries(args)) {
     check(Object.hasOwn(properties, key), "Unknown remote argument")
     const { type } = properties[key]
     check(
       type === "string"
-        ? valid(value)
+        ? validString(value)
         : type === "array"
-          ? Array.isArray(value) && value.length <= 64 && value.every(valid)
+          ? Array.isArray(value) && value.length <= 64 && value.every(validString)
           : typeof value === type,
       "Invalid " + key,
     )
   }
-  check(Buffer.byteLength(JSON.stringify(args)) <= 65536, "Query too large")
+  check(Buffer.byteLength(JSON.stringify(args)) <= 65_536, "Query too large")
 }
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26"]
@@ -140,10 +141,10 @@ function contextKey(env) {
   const key = env.CONTEXT7_API_KEY?.trim()
   const value = key
     ?.toLowerCase()
-    .replace(/[<>"'`]/g, "")
-    .replace(/[\s_-]+/g, " ")
+    .replaceAll(/[<>"'`]/g, "")
+    .replaceAll(/[\s_-]+/g, " ")
   if (!value || value === "your api key") return
-  check(!/[\s\x00-\x1f\x7f]/.test(key), "Invalid Context7 key")
+  check(!/[\s\u0000-\u001f\u007f]/.test(key), "Invalid Context7 key")
   return key
 }
 
@@ -154,7 +155,7 @@ async function request(
   { fetch: send = globalThis.fetch, env = process.env, signal } = {},
 ) {
   const { url } = remotes.get(server)
-  const timeout = AbortSignal.timeout(45000)
+  const timeout = AbortSignal.timeout(45_000)
   const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" }
   const secret = server === "context7" ? contextKey(env) : undefined
@@ -179,7 +180,7 @@ async function request(
       if (method === "initialize") {
         const session = response.headers.get("mcp-session-id")
         if (session) {
-          check(/^[\x21-\x7e]{1,2048}$/.test(session), "Invalid MCP session")
+          check(/^[\u0021-\u007e]{1,2048}$/.test(session), "Invalid MCP session")
           headers["mcp-session-id"] = session
         }
       }

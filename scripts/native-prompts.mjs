@@ -126,7 +126,7 @@ function literal(file, marker) {
   assert(at >= 0, "Missing " + marker + " in " + file)
   const match = src.slice(at + marker.length + 1).match(/^((?:[^`\\]|\\.)*)`/s)
   assert(match, "Bad template in " + file)
-  return match[1].replace(/\\([`$\\])/g, "$1")
+  return match[1].replaceAll(/\\([`$\\])/g, "$1")
 }
 for (const name of [
   "explore",
@@ -186,7 +186,7 @@ for (const [name, lane, constant] of [
 const lanes = source("senpi-task/src/category/openai-categories.ts")
 const selectors = lanes
   .slice(lanes.indexOf("function modelNameOf"), lanes.indexOf("const QUICK_CATEGORY_PROMPT_APPEND"))
-  .replace(/\b[A-Z_]+_CATEGORY_PROMPT_APPEND(?:_GPT(?:_6_ASTRA)?)?\b/g, (key) => {
+  .replaceAll(/\b[A-Z_]+_CATEGORY_PROMPT_APPEND(?:_GPT(?:_6_ASTRA)?)?\b/g, (key) => {
     assert(categoryFiles[key], "Unknown category template " + key)
     return JSON.stringify(categoryFiles[key])
   })
@@ -298,7 +298,7 @@ const patterns = pointers.slice(
   pointers.indexOf("const BIND_LEAD"),
   pointers.indexOf("// A skill name is a request"),
 )
-const bindings = [...pointers.matchAll(/bindingPattern: (bindingForms\([\s\S]*?\n? *\)),\n  \}/g)]
+const bindings = [...pointers.matchAll(/bindingPattern: (bindingForms\([\s\S]*?\n? *\)),\n {2}\}/g)]
 assert.equal(bindings.length, 2)
 emit(
   "lib/native/skill-pointers/binding.mjs",
@@ -311,7 +311,7 @@ emit(
 const advisor = "omo-senpi/src/components/init-deep-advisor/"
 function advisorDecision(file, fn) {
   const raw = source(advisor + file + ".ts")
-  const implementation = raw.match(new RegExp("export function " + fn + "\\([\\s\\S]*?\\n\\}"))
+  const implementation = raw.match(new RegExp("export function " + fn + String.raw`\([\s\S]*?\n\}`))
   assert(implementation, fn)
   return stripTypeScriptTypes(implementation[0], { mode: "transform" })
 }
@@ -355,7 +355,7 @@ for (const name of [
         '    if (exe === "node" && rest.includes("--check")) return ["lint"];',
       ].join("\n"),
     )
-    .replace(/from "(\.[^"]+)"/g, 'from "$1.mjs"')
+    .replaceAll(/from "(\.[^"]+)"/g, 'from "$1.mjs"')
     .replace(
       "const FAIL_SIGNATURES = [",
       "const FAIL_SIGNATURES = [\n    /^\\s*(?:ℹ|#)\\s+fail\\s+[1-9]\\d*\\s*$/m,",
@@ -402,33 +402,38 @@ const seen = new Set()
 // variable or surface marker from another program.
 function loopSource(name) {
   const raw = source(component + "src/" + name + ".ts")
-  if (name === "surface")
+  if (name === "surface") {
     return (
       raw.slice(
         raw.indexOf("export type UlwLoopToolkitSurface"),
         raw.indexOf("export const SURFACE_MARKER_FILENAME"),
       ) + 'export function resolveToolkitSurface() { return "omo-senpi" }\n'
     )
-  if (name === "paths")
+  }
+  if (name === "paths") {
     return raw
       .replace(/const SESSION_ENV_KEYS[\s\S]+?(?=export function normalizeUlwLoopSessionId)/, "")
       .replace(
         /export function resolveUlwLoopSessionIdFromEnv[\s\S]+?(?=export function ulwLoopRelativeDir)/,
         "",
       )
-  if (name === "steering")
+  }
+  if (name === "steering") {
     return raw.replace(/function isProposal\([\s\S]+?(?=export async function steerUlwLoop)/, "")
-  if (name === "plan-crud")
+  }
+  if (name === "plan-crud") {
     return raw.replace(
       /\.\.\.\(surface === "omo-senpi"\s+\? \[\s+("Start a new run .+?")\s*,[\s\S]*?\]\),/,
       "$1,",
     )
-  if (["status-next-actions", "plan-missing-recovery", "plan-goal-factory"].includes(name))
+  }
+  if (["status-next-actions", "plan-missing-recovery", "plan-goal-factory"].includes(name)) {
     return raw
       .replace(/export function sessionScopeRequiredMessage[\s\S]*/, "")
       .replace(/^export const ULW_LOOP_CREATE_GOALS_COMMAND = .+\n/m, "")
       .replace(/surface === "omo-senpi" \? ('.+') : ULW_LOOP_CREATE_GOALS_COMMAND/, "$1")
-      .replace(/surface === "omo-senpi"\s+\? (`[^\n]+`)\s+: `[^\n]+`([,;])/g, "$1$2")
+      .replaceAll(/surface === "omo-senpi"\s+\? (`[^\n]+`)\s+: `[^\n]+`([,;])/g, "$1$2")
+  }
   return raw
 }
 function emitLoop(name) {
@@ -437,12 +442,12 @@ function emitLoop(name) {
   seen.add(name)
   const raw = loopSource(name)
   const js = stripTypeScriptTypes(raw, { mode: "transform" })
-    .replace(
+    .replaceAll(
       /agentToolkit\.(\w+)\(\{ (.*?) \}\)/g,
       (_, method, args) =>
         "omo_loop({ operation: " +
         (name === "plan-crud" ? "'" : '"') +
-        method.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()) +
+        method.replaceAll(/[A-Z]/g, (c) => "-" + c.toLowerCase()) +
         (name === "plan-crud" ? "'" : '"') +
         ", " +
         args +
@@ -462,7 +467,7 @@ function emitLoop(name) {
       'omo_loop({ operation: "status" }).result.currentAttemptDir',
     )
     .replaceAll("pass successCriteria to addGoal", "pass successCriteria to add-goal")
-    .replace(/from "(\.[^"]+)\.js"/g, (_, relative) => {
+    .replaceAll(/from "(\.[^"]+)\.js"/g, (_, relative) => {
       emitLoop(posix.join(posix.dirname(name), relative))
       return 'from "' + relative + '.mjs"'
     })
@@ -473,5 +478,6 @@ function emitLoop(name) {
   )
 }
 emitLoop("sdk/factory")
-for (const name of ["LICENSE", "NOTICE"])
+for (const name of ["LICENSE", "NOTICE"]) {
   emit("licenses/ulw-loop" + (name === "NOTICE" ? "-notice" : "") + ".txt", source(component + name))
+}

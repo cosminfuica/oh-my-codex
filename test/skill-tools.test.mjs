@@ -13,7 +13,7 @@ function run({ root, home }, script, args, { input, cwd = root, pass = true } = 
     cwd,
     input,
     env: { HOME: home, SESSION_DIR: root, PATH: process.env.PATH },
-    timeout: 10000,
+    timeout: 10_000,
     encoding: "utf8",
   })
   assert.ifError(error)
@@ -77,7 +77,7 @@ function pixels(red) {
 test("visual QA measures ANSI/CJK overflow and pinpoints the changed pixel", (t) => {
   const info = fixture(t)
   const visual = (...args) => JSON.parse(run(info, "visual-qa/scripts/visual-qa.mjs", args))
-  info.put("capture.txt", "\x1b[31mabc\x1b[0m\n你好abc\n")
+  info.put("capture.txt", "\u001b[31mabc\u001b[0m\n你好abc\n")
   const check = visual("tui-check", "capture.txt", "--cols", "5")
   assert.equal(check.hasAnsi, true)
   assert.deepEqual(check.lineWidths, [3, 7])

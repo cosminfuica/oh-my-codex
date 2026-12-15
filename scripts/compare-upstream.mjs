@@ -103,8 +103,9 @@ function taskResponse(res, role) {
         usage: { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
       },
     },
-  ])
+  ]) {
     res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
   res.end()
 }
 const server = createServer(async (req, res) => {
@@ -125,8 +126,9 @@ const server = createServer(async (req, res) => {
   }
   const base = { id: "resp_1", model, output: [], status: "in_progress" }
   res.writeHead(200, { "content-type": "text/event-stream" })
-  if (dispatch && (requests.length === 1 || (planning() && requests.length === 2)))
+  if (dispatch && (requests.length === 1 || (planning() && requests.length === 2))) {
     return taskResponse(res, dispatch)
+  }
   for (const event of [
     { type: "response.created", response: base },
     {
@@ -158,8 +160,9 @@ const server = createServer(async (req, res) => {
         usage: { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
       },
     },
-  ])
+  ]) {
     res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
   res.end()
 })
 
@@ -208,7 +211,7 @@ async function run(model, env, prompt = "ulw verify the fixture") {
       "high",
       prompt,
     ],
-    { cwd, env, timeout: 35000, killSignal: "SIGKILL", stdio: ["ignore", "ignore", "pipe"] },
+    { cwd, env, timeout: 35_000, killSignal: "SIGKILL", stdio: ["ignore", "ignore", "pipe"] },
   )
   let err = ""
   child.stderr.on("data", (chunk) => {
@@ -310,8 +313,8 @@ try {
         id,
         name: id,
         reasoning: true,
-        contextWindow: 272000,
-        maxTokens: 16384,
+        contextWindow: 272_000,
+        maxTokens: 16_384,
       })),
     },
   }
@@ -330,8 +333,9 @@ try {
   ]) {
     await checkWorker(name, fixtureEnvironment(baseUrl))
   }
-  for (const [model, name, template] of classicWorkers)
+  for (const [model, name, template] of classicWorkers) {
     await checkWorker(name, fixtureEnvironment(baseUrl), model, template)
+  }
 } finally {
   server.closeAllConnections()
   server.close()

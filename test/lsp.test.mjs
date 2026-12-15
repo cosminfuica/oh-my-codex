@@ -143,7 +143,7 @@ test("all six language tools via stdio on an installed TypeScript 7 compiler", {
       },
       input: JSON.stringify(msg) + "\n",
       encoding: "utf8",
-      timeout: 30000,
+      timeout: 30_000,
     })
     const { result } = JSON.parse(raw)
     assert.ok(!result.isError, JSON.stringify(result.content))

@@ -11,7 +11,7 @@ export function commandSkill(prompt) {
   const raw = prompt.match(/^\s*(?:\/(?:skill:)?|\$oh-my-codex:)([a-z0-9][a-z0-9-]{0,79})(?=\s|$)/)?.[1]
   if (!raw) return
   const name = skillAlias(raw)
-  const text = read(root, name + "/SKILL.md", 131072)
+  const text = read(root, name + "/SKILL.md", 131_072)
   if (text?.startsWith("---\nname: " + name + "\n")) return name
 }
 
@@ -26,7 +26,7 @@ export function resolveSkills(names = [], disabled = []) {
     const name = slug(raw, "skill")
     check(!disabled.includes(name), "Disabled OMO skill: " + name)
     const file = name + "/SKILL.md"
-    const text = read(root, file, 131072)
+    const text = read(root, file, 131_072)
     if (!text || text.match(/^---\r?\nname: ([a-z0-9-]+)\r?\n/)?.[1] !== name) {
       missing.push(name)
       continue

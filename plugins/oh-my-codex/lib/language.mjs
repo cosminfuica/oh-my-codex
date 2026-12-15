@@ -124,9 +124,9 @@ function connect(root, [command, ...args], signal, env) {
           "client/unregisterCapability",
           "window/workDoneProgress/create",
         ].includes(method)
-      )
+      ) {
         send({ id, result: null })
-      else send({ id, error: { code: -32601, message: "Unsupported method" } })
+      } else send({ id, error: { code: -32_601, message: "Unsupported method" } })
     } else if (pending.has(id)) {
       const pair = pending.get(id)
       pending.delete(id)
@@ -140,7 +140,7 @@ function connect(root, [command, ...args], signal, env) {
       while (true) {
         const end = buffer.indexOf("\r\n\r\n")
         if (end < 0) {
-          check(buffer.length < 65536, "LSP header too large")
+          check(buffer.length < 65_536, "LSP header too large")
           return
         }
         const length = Number(buffer.toString("ascii", 0, end).match(/Content-Length:\s*(\d+)/i)?.[1])
@@ -149,12 +149,12 @@ function connect(root, [command, ...args], signal, env) {
         receive(JSON.parse(buffer.toString("utf8", end + 4, end + 4 + length)))
         buffer = buffer.subarray(end + 4 + length)
       }
-    } catch (e) {
-      finish(e)
+    } catch (error) {
+      finish(error)
       child.kill()
     }
   })
-  function request(method, params, timeout = 15000) {
+  function request(method, params, timeout = 15_000) {
     const id = ++serial
     let timer
     return new Promise((resolve, reject) => {
@@ -167,7 +167,7 @@ function connect(root, [command, ...args], signal, env) {
     })
   }
   async function published(uri) {
-    const deadline = Date.now() + 15000
+    const deadline = Date.now() + 15_000
     while (Date.now() < deadline) {
       if (closed) throw closed
       const value = diagnostics.get(uri)
@@ -244,8 +244,9 @@ export async function languageRequest(
       encoding: "utf8",
       maxBuffer: 4096,
     })
-    if (version.status === 0 && Number(version.stdout.match(/^Version (\d+)\./)?.[1]) >= 7)
+    if (version.status === 0 && Number(version.stdout.match(/^Version (\d+)\./)?.[1]) >= 7) {
       executable = ["tsc", "--lsp", "--stdio"]
+    }
   }
   const client = connect(root, executable, signal, env)
   try {

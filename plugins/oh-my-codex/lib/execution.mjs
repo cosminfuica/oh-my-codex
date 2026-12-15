@@ -86,15 +86,15 @@ function signature(summary) {
     .split(/\r?\n/)
     .slice(0, 2)
     .join("\n")
-    .replace(/(?:\/private)?\/(?:tmp|var\/folders)\/\S+/g, "<temp>")
-    .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?Z?\b/gi, "<date>")
-    .replace(/\b(?:run|pid|process|job)[-_ #:=]*\d+\b/gi, "<run>")
-    .replace(/\b\d+(?:\.\d+)?\s*(?:ms|seconds?|mins?|minutes?|s)\b/gi, "<duration>")
-    .replace(/\s+/g, " ")
+    .replaceAll(/(?:\/private)?\/(?:tmp|var\/folders)\/\S+/g, "<temp>")
+    .replaceAll(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?Z?\b/gi, "<date>")
+    .replaceAll(/\b(?:run|pid|process|job)[-_ #:=]*\d+\b/gi, "<run>")
+    .replaceAll(/\b\d+(?:\.\d+)?\s*(?:ms|seconds?|mins?|minutes?|s)\b/gi, "<duration>")
+    .replaceAll(/\s+/g, " ")
     .trim()
 }
 
-export const expired = (node) => node.opened && Date.now() - Date.parse(node.opened) >= 4 * 3600000
+export const expired = (node) => node.opened && Date.now() - Date.parse(node.opened) >= 4 * 3_600_000
 
 export function failed(run, node, args, record, summary) {
   const prior = run.ledger.filter((e) => e.id === node.id && e.event === "fail")
@@ -142,8 +142,9 @@ function projection(run, entry, index) {
     run.profile === "light" &&
     !start &&
     (!node?.final || !["complete", "block", "fail"].includes(entry.event))
-  )
+  ) {
     return
+  }
   if (!start && !node) return
   const event = start
     ? "run-start"
@@ -193,7 +194,7 @@ export function mirrorLedger(root, run, recovery) {
   let pending = entries
   if (recovery) {
     const ids = new Set(
-      (read(root, name, 67108864) ?? "")
+      (read(root, name, 67_108_864) ?? "")
         .split("\n")
         .filter(Boolean)
         .map((line) => JSON.parse(line).projection_id),

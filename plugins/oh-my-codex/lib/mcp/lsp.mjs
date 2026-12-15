@@ -68,6 +68,7 @@ export const languageTools = [
 const rel = (root, file) => relative(root, file).split(sep).join("/")
 function sources(root, start) {
   if (stat(start).isFile()) return [rel(root, start)]
+  /** @type {string[]} */
   const files = [],
     queue = [start]
   let visited = 0
@@ -78,8 +79,9 @@ function sources(root, start) {
       if (
         entry.name.startsWith(".") ||
         ["node_modules", "vendor", "target", "dist", "build"].includes(entry.name)
-      )
+      ) {
         continue
+      }
       const path = join(dir, entry.name)
       if (entry.isDirectory()) queue.push(path)
       else if (entry.isFile() && supports(path)) files.push(rel(root, path))
@@ -112,8 +114,9 @@ async function diagnose(ctx, target, filter, signal, request) {
         state?.cwd !== ctx.root ||
         state.turn !== ctx.turn ||
         state.timeline?.edits.at(-1)?.at !== initial.timeline?.edits.at(-1)?.at
-      )
+      ) {
         return
+      }
       observe(ctx, state, {
         tool_name: "lsp_diagnostics",
         tool_response: diagnostics.map((d) => d.diagnostic?.severity),
@@ -192,7 +195,7 @@ function applyRename(ctx, edit) {
     const target = inside(ctx.root, ctx.root, fileURLToPath(uri), "file")
     const path = rel(ctx.root, target)
     check(
-      !updates.has(path) && Array.isArray(edits) && edits.length && edits.length <= 10000,
+      !updates.has(path) && Array.isArray(edits) && edits.length && edits.length <= 10_000,
       "Invalid or duplicate document edits",
     )
     const size = stat(target).size
@@ -232,7 +235,7 @@ function applyRename(ctx, edit) {
 export async function language(ctx, name, args, signal, request = languageRequest) {
   const action = actions.get(name)
   check(action, "Unknown language tool")
-  const timeout = AbortSignal.timeout(45000)
+  const timeout = AbortSignal.timeout(45_000)
   const stop = signal ? AbortSignal.any([signal, timeout]) : timeout
   stop.throwIfAborted()
   const file = inside(
@@ -252,15 +255,17 @@ export async function language(ctx, name, args, signal, request = languageReques
     stop,
   )
   stop.throwIfAborted()
-  if (action === "rename")
+  if (action === "rename") {
     return { ...response, applied: args.apply ? applyRename(ctx, response.result) : [] }
+  }
   const limit = Math.min(200, args.limit ?? 200)
-  if (Array.isArray(response.result))
+  if (Array.isArray(response.result)) {
     return {
       ...response,
       result: response.result.slice(0, limit),
       total: response.result.length,
       truncated: response.result.length > limit,
     }
+  }
   return response
 }

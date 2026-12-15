@@ -30,14 +30,14 @@ const maintenance = new RegExp(
   "gi",
 )
 
-export function visiblePrompt(input) {
-  const text = stripQuotedSpans(input.slice(0, 100000))
-    .replace(/<(ultrawork-mode|system-reminder|skill|omo-[\w-]+)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi, "\0")
-    .replace(/\$?oh-my-codex:/gi, "")
-    .replace(/(?:^|\s)\/(?:skill:)?(?=(?:mass-ulw|ulw|ultrawork|mulw|hyperplan|init-deep)\b)/gi, " ")
-    .replace(/\bulw_plan\b/gi, "ulw-plan")
-    .replace(declined, "\0")
-    .replace(maintenance, "\0")
+function visiblePrompt(input) {
+  const text = stripQuotedSpans(input.slice(0, 100_000))
+    .replaceAll(/<(ultrawork-mode|system-reminder|skill|omo-[\w-]+)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi, "\0")
+    .replaceAll(/\$?oh-my-codex:/gi, "")
+    .replaceAll(/(?:^|\s)\/(?:skill:)?(?=(?:mass-ulw|ulw|ultrawork|mulw|hyperplan|init-deep)\b)/gi, " ")
+    .replaceAll(/\bulw_plan\b/gi, "ulw-plan")
+    .replaceAll(declined, "\0")
+    .replaceAll(maintenance, "\0")
   return maskNegatedInvocations(text)
 }
 
@@ -52,13 +52,11 @@ export function arming(prompt, state) {
 // Upstream distinguishes an explicit slash command / imperative from an
 // incidental mention. Preserve the slash while computing that distinction.
 export function binding(input) {
-  const text = stripQuotedRegions(input.slice(0, 100000)).replace(/\$oh-my-codex:/gi, "/")
-  return [
-    ["mass-ulw", mass],
-    ["ulw-research", research],
-  ]
-    .filter(([, re]) => re.test(text))
-    .map(([mode]) => mode)
+  const text = stripQuotedRegions(input.slice(0, 100_000)).replaceAll(/\$oh-my-codex:/gi, "/")
+  const modes = []
+  if (mass.test(text)) modes.push("mass-ulw")
+  if (research.test(text)) modes.push("ulw-research")
+  return modes
 }
 
 export function detect(input) {
@@ -67,8 +65,9 @@ export function detect(input) {
     /^\s*(?:(?:please\s+)?(?:what (?:is|does|are)|how (?:does|do|can)|explain|describe|compare|document|define|tell me about)|(?:does|did|is|was|when|where|why|which|should I|can I)\b[^.!?\n]*[?？]|(?:I|we|you|they) (?:used|ran|discussed|called|tried|mentioned|started|stopped|finished)\b)/i.test(
       text,
     )
-  )
+  ) {
     return []
+  }
   const found = new Set(binding(input))
   // The legacy alias is also a common word. Recognize it only as an OMO
   // composite or an explicit command, never as an ordinary topic.
@@ -91,7 +90,7 @@ export function detect(input) {
   // Import the Native own-words channel for "plan first" requests. Do
   // not grant review access through an injected block, denial or quote.
   if (!found.size || (found.size === 1 && found.has("ultrawork"))) {
-    const request = text.replace(
+    const request = text.replaceAll(
       /\b(?:do not|don['’]?t|never|avoid|skip|without|no need to)\b[^.!?\n]*/gi,
       "\0",
     )

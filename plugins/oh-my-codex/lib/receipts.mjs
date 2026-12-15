@@ -11,7 +11,7 @@ import { read } from "./storage.mjs"
 export function completedResult(response) {
   const code = response?.exit_code ?? response?.exitCode ?? response?.metadata?.exit_code
   const text = typeof response === "string" ? response : String(response?.output ?? response?.stdout ?? "")
-  const output = text.slice(0, 32000) + text.slice(32000).slice(-32000)
+  const output = text.slice(0, 32_000) + text.slice(32_000).slice(-32_000)
   const failed =
     (typeof code === "number" && code !== 0) ||
     response?.isError === true ||
@@ -68,12 +68,12 @@ export function observe(ctx, state, event, files) {
   let hasCheckScript = false
   if (/\bbun\s+check\b/.test(command)) {
     try {
-      hasCheckScript = Boolean(JSON.parse(read(ctx.root, "package.json", 1048576))?.scripts?.check)
+      hasCheckScript = Boolean(JSON.parse(read(ctx.root, "package.json", 1_048_576))?.scripts?.check)
     } catch {
       /* No readable local script definition. */
     }
   }
-  const line = command.slice(0, 32768)
+  const line = command.slice(0, 32_768)
   const kinds = invokedKinds(line, { hasCheckScript })
   if (
     line.includes("lsp.mjs") &&
@@ -81,8 +81,9 @@ export function observe(ctx, state, event, files) {
       ([exe, script, action]) =>
         /(?:^|\/)node$/.test(exe) && /(?:^|\/)lsp\.mjs$/.test(script) && action === "diagnostics",
     )
-  )
+  ) {
     kinds.push("lsp")
+  }
   if (!kinds.length) return
   const { code, output, failed } = completedResult(event.tool_response)
   // Node's test runner uses both spec (ℹ) and TAP (#) summaries. A zero
@@ -90,19 +91,20 @@ export function observe(ctx, state, event, files) {
   const empty = /^\s*(?:ℹ|#)\s+tests\s+0\s*$/m.test(output)
   const result =
     empty && !failed ? "unknown" : judgeStructured(failed, output + (code === 0 ? "\nexit code: 0" : ""))
-  for (const kind of kinds)
+  for (const kind of kinds) {
     timeline.checks.push({
       at,
       entryId,
       kind,
       outcome: kind === "lsp" ? diagnostics(output, result) : result,
     })
+  }
   timeline.checks = timeline.checks.slice(-128)
 }
 
 function verdicts(state, text) {
   const timeline = state.timeline ?? { clock: 0, checks: [], edits: [] }
-  const claims = classifyClaims(text.slice(0, 64000))
+  const claims = classifyClaims(text.slice(0, 64_000))
   return matchClaims(timeline, claims, timeline.clock + 1)
 }
 

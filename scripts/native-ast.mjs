@@ -13,7 +13,10 @@ assert.equal(JSON.parse(read("ast-grep-mcp/package.json")).version, "0.1.0")
 const target = resolve(import.meta.dirname, "../plugins/oh-my-codex/lib/native/ast-grep")
 function emit(name, source) {
   const path = join(target, name + ".mjs")
-  const js = stripTypeScriptTypes(source, { mode: "transform" }).replace(/from "(\.[^"]+)"/g, 'from "$1.mjs"')
+  const js = stripTypeScriptTypes(source, { mode: "transform" }).replaceAll(
+    /from "(\.[^"]+)"/g,
+    'from "$1.mjs"',
+  )
   assert(!/\bOMO_|@oh-my-opencode|\.omo\b/.test(js), name)
   const origin =
     "// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/" + name + ".ts. See NOTICE.md.\n"

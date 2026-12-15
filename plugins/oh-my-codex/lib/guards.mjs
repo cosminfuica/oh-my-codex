@@ -57,8 +57,9 @@ export function trackLaunch(state, event, decision) {
     decision?.permissionDecision === "deny" ||
     !event.tool_input?.task_name ||
     !event.tool_use_id
-  )
+  ) {
     return
+  }
   const tool = event.tool_use_id
   const start =
     !event.agent_id &&
@@ -101,8 +102,9 @@ export function correlateLaunch(state, event) {
     group.ambiguous ||
     group.children.length !== group.calls.length ||
     !group.calls.every((call) => call.scope === scope)
-  )
+  ) {
     return
+  }
   state.childScopes = [
     ...(state.childScopes ?? []),
     ...group.children.map((worker) => ({ worker, scope })),
@@ -111,7 +113,7 @@ export function correlateLaunch(state, event) {
 
 function validPlan(root, path) {
   try {
-    return plan.test(path) && Boolean(read(root, path, 2097152)?.trim())
+    return plan.test(path) && Boolean(read(root, path, 2_097_152)?.trim())
   } catch {
     return false
   }
@@ -162,7 +164,7 @@ function planAccess(ctx, state, cmd, response, add) {
   if (!/(?:\.oh-my-codex\/plans\/|scaffold-plan\.mjs|ulw-execute\/SKILL\.md)/.test(cmd)) return
   // Match executable and argument tokens, never paths mentioned in echo,
   // comments, a heredoc or an inline script. Use only successful observations.
-  for (const [command, ...args] of shellSegments(cmd.slice(0, 32768))) {
+  for (const [command, ...args] of shellSegments(cmd.slice(0, 32_768))) {
     const exe = basename(command)
     if (
       exe === "node" &&
@@ -288,8 +290,9 @@ export function preTool(ctx, state, event, settings) {
     ? access(childRole)
     : state.childScopes?.findLast((item) => item.worker === event.agent_id)?.scope
   if (event.agent_id && (planOnly(state) || scope === "read")) {
-    if (directEdit(name, input))
+    if (directEdit(name, input)) {
       return deny("OMO advisory workers are read-only. Report findings to the lead.")
+    }
     if (spawn.test(name)) return deny("Advisory workers must leave delegation to the lead.")
   }
   if (event.agent_id && scope === "report") {
@@ -338,8 +341,9 @@ export function preTool(ctx, state, event, settings) {
   } catch (error) {
     return deny(error.message)
   }
-  if (typeof raw !== "string" || (input.message !== undefined && itemIndex >= 0))
+  if (typeof raw !== "string" || (input.message !== undefined && itemIndex >= 0)) {
     return deny("Use one message or items for this assignment.")
+  }
   const key = dispatchKey(event)
   const uuidProtocol =
     "fork_context" in input ||
@@ -364,8 +368,9 @@ export function preTool(ctx, state, event, settings) {
       }
       if (current?.status === "launching" && current.lead === ctx.session) {
         const revision = digest(read(ctx.root, file))
-        if (revision !== current.revision)
+        if (revision !== current.revision) {
           return deny("This review was launched against an earlier revision. Start a fresh round.")
+        }
         if (
           state.reviewSpawns?.some((r) => r.launch === current.launch) ||
           state.reviewStarts?.some((r) => r.launch === current.launch)
@@ -427,13 +432,15 @@ export function preTool(ctx, state, event, settings) {
   // for older or custom ids. Never overwrite an explicit caller choice.
   const supportsOverride =
     !uuidProtocol || /(?:^|\/)gpt-(?:6(?:[.-]|$)|5\.5\b|5\.6-luna\b)/i.test(selected ?? "")
-  if (fresh && supportsOverride && input.reasoning_effort === undefined)
+  if (fresh && supportsOverride && input.reasoning_effort === undefined) {
     updatedInput.reasoning_effort = p.effort
-  if (!event.agent_id && key)
+  }
+  if (!event.agent_id && key) {
     state.workerStarts = [
       ...(state.workerStarts ?? []),
       { name: key, role, toolId: event.tool_use_id },
     ].slice(-64)
+  }
   if (
     !event.agent_id &&
     key &&
@@ -464,8 +471,9 @@ export function workerStop(state, event) {
     !/^(?:OK|yes|got it|understood|done|completed|on it|I(?:'|’)ll (?:start|look|check|investigate|work)\b.*)[.!]?$/i.test(
       text,
     )
-  )
+  ) {
     return {}
+  }
   if (state.nudged?.includes(event.agent_id)) return {}
   state.nudged = [...(state.nudged ?? []), event.agent_id].slice(-64)
   return {

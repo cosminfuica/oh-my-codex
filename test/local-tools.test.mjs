@@ -158,7 +158,7 @@ test("stdio server negotiates MCP, returns tool errors, and never accepts a call
         return [reply.id, reply.result ?? reply.error]
       }),
   )
-  assert.equal(result[0].code, -32601)
+  assert.equal(result[0].code, -32_601)
   assert.equal(result[1].protocolVersion, "2025-11-25")
   assert.equal(result[2], undefined)
   assert.deepEqual(result[3].tools.map((t) => t.name).sort(), [
@@ -182,8 +182,8 @@ test("stdio server negotiates MCP, returns tool errors, and never accepts a call
   assert.ok(result[6].isError)
   assert.deepEqual(result[7].resources, [])
   assert.deepEqual(result[8], {})
-  assert.equal(result[9].code, -32601)
-  assert.equal(result.null.code, -32700)
+  assert.equal(result[9].code, -32_601)
+  assert.equal(result.null.code, -32_700)
 })
 
 test("CLI handles piped JSON, reports bad inputs, and doctor performs no project writes", (t) => {
@@ -216,8 +216,9 @@ test("manifest assets, hooks, reference paths and skill names resolve in the ins
     const dir = join(plugin, "skills", name)
     const source = readFileSync(join(dir, "SKILL.md"), "utf8")
     assert.equal(source.match(/^---\nname: ([a-z0-9-]+)\ndescription: ".+"\n---\n/)?.[1], name)
-    for (const [, ref] of source.matchAll(/\]\(([^)]+\.md)(?:#[^)]+)?\)/g))
+    for (const [, ref] of source.matchAll(/\]\(([^)]+\.md)(?:#[^)]+)?\)/g)) {
       assert.ok(existsSync(resolve(dir, ref)), ref)
+    }
     assert.doesNotMatch(source, /\b(?:OMO_DAG_SDK_ROOT|PI_SESSION_ID|task_send|team_create|call_omo_agent)\b/)
   }
 })

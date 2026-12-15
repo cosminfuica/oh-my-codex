@@ -28,12 +28,10 @@ export function binary(env = process.env, root) {
   const dirs = [
     env.OH_MY_CODEX_AST_GREP_BIN_DIR || join(cache, "oh-my-codex-ast-grep", "bin"),
     ...(env.PATH ?? "").split(delimiter),
-  ]
+  ].filter(isAbsolute)
   const candidates = env.OH_MY_CODEX_AST_GREP_SG_PATH
     ? [env.OH_MY_CODEX_AST_GREP_SG_PATH]
-    : ["ast-grep", "sg"].flatMap((name) =>
-        dirs.filter(isAbsolute).map((dir) => join(dir, name + (windows ? ".exe" : ""))),
-      )
+    : ["ast-grep", "sg"].flatMap((name) => dirs.map((dir) => join(dir, name + (windows ? ".exe" : ""))))
   for (const file of new Set(candidates)) {
     if (!isAbsolute(file) || !stat(file)) continue
     let target
@@ -49,8 +47,9 @@ export function binary(env = process.env, root) {
         const rel = relative(root, path)
         return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep)
       })
-    )
+    ) {
       continue
+    }
     const result = spawnSync(file, ["--version"], {
       encoding: "utf8",
       windowsHide: true,

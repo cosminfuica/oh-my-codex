@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "plugins/oh-my-codex/bin/{format,hook,server}.mjs",
+    "plugins/oh-my-codex/skills/coding-agent-sessions/scripts/sessions.mjs",
+    "plugins/oh-my-codex/skills/init-deep/scripts/inventory.mjs",
+    "plugins/oh-my-codex/skills/lsp-setup/scripts/lsp.mjs",
+    "scripts/{native-*,compare-*,capture-native}.mjs",
+    "test/*.test.mjs",
+    "test/benchmark/grade*.mjs"
+  ],
+  "project": [
+    "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+    "!plugins/oh-my-codex/skills/{debugging,frontend,programming,ulw-plan,ulw-research,visual-qa}/**",
+    "!test/benchmark/{cache,intervals}/**"
+  ],
+  "ignoreIssues": {
+    "plugins/oh-my-codex/lib/native/**": ["exports"]
+  },
+  "ignoreBinaries": ["codex", "mise", "tsc"]
+}

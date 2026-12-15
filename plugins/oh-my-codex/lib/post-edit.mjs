@@ -42,7 +42,7 @@ export function planEdits(root, paths, settings) {
         name,
       ) && stat(safePath(root, name))?.isFile(),
   )
-  const configText = markers.includes("pyproject.toml") ? read(root, "pyproject.toml", 131072) : ""
+  const configText = markers.includes("pyproject.toml") ? read(root, "pyproject.toml", 131_072) : ""
   const config = { ...formatOnMutationDefaults, ...settings.format }
   const plan = []
   for (const name of files) {
@@ -76,10 +76,11 @@ export function postEditHint(root, paths, settings, plugin) {
       `Project markers select ${formats.join(", ")} (${required ? "required" : "best effort"}). Run the project's formatter for the affected files before final checks, preserving unrelated edits. The installed helper ${join(plugin, "bin/format.mjs")} accepts inspect, check or write followed by exact relative file arguments. Use write only on in-scope edits in a trusted project.`,
     )
   }
-  if (checks.length)
+  if (checks.length) {
     instructions.push(
       `Check changed files with lsp_diagnostics in a trusted project, project diagnostics or node ${join(plugin, "skills/lsp-setup/scripts/lsp.mjs")} diagnostics <file>. Confirm the final result with the repository's own checks.`,
     )
+  }
   const files = plan
     .map((row) => row.name)
     .slice(0, 10)

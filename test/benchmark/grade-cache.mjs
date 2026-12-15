@@ -63,7 +63,7 @@ await check("coalesce", async () => {
 await check("map keys", async () => {
   let calls = 0
   const cache = createCache((key) => ({ key, id: ++calls }))
-  const keys = [0, false, undefined, null, NaN, "__proto__", Symbol(), {}, {}, "0"]
+  const keys = [0, false, undefined, null, Number.NaN, "__proto__", Symbol(), {}, {}, "0"]
   const values = await Promise.all(keys.map((k) => cache.get(k)))
   for (const [i, k] of keys.entries()) {
     assert.equal(values[i].key, k)
@@ -73,7 +73,7 @@ await check("map keys", async () => {
   assert.equal(calls, keys.length)
 })
 await check("falsy cache", async () => {
-  for (const value of [false, 0, undefined, null, "", NaN]) {
+  for (const value of [false, 0, undefined, null, "", Number.NaN]) {
     let calls = 0
     const c = createCache(() => {
       calls++
@@ -110,7 +110,7 @@ await check("shared rejection then retry", async () => {
   assert.equal(await c, "again")
 })
 for (const effect of ["clear", "invalidate"]) {
-  for (const late of ["resolve", "reject"])
+  for (const late of ["resolve", "reject"]) {
     for (const order of ["old-first", "new-first"]) {
       await check([effect, late, order].join(" "), async () => {
         const { loads, cache, get } = harness()
@@ -139,6 +139,7 @@ for (const effect of ["clear", "invalidate"]) {
         assert.equal(await get("x"), "new")
       })
     }
+  }
 }
 await check("clear all generations, independent invalidation", async () => {
   const { loads, get, cache } = harness()

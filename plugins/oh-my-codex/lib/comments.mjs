@@ -70,7 +70,7 @@ export function commentFeedback(ctx, state, event, files, path) {
       tool_response: { content: [], isError: false },
     })
     const timeout = deadline - Date.now()
-    if (timeout <= 0 || Buffer.byteLength(input) > 262144) {
+    if (timeout <= 0 || Buffer.byteLength(input) > 262_144) {
       feedback.push("Comment check incomplete. Review the remaining changes directly.")
       break
     }
@@ -81,7 +81,7 @@ export function commentFeedback(ctx, state, event, files, path) {
       timeout,
       env: { SystemRoot: process.env.SystemRoot },
       windowsHide: true,
-      maxBuffer: 65536,
+      maxBuffer: 65_536,
       killSignal: "SIGKILL",
     })
     if (result.error || ![0, 2].includes(result.status)) {

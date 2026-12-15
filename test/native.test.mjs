@@ -205,8 +205,9 @@ test("the entire installed prompt set matches the pinned adaptations without acc
     ["categories", expected.codexCategories],
   ]) {
     assert.equal(Object.keys(digests).length, 12)
-    for (const [name, hash] of Object.entries(digests))
+    for (const [name, hash] of Object.entries(digests)) {
       files.set("prompts/" + group + "/" + name + ".md", hash)
+    }
   }
   for (const [id, { preset, codexCore }] of Object.entries(expected.models)) {
     assert.equal(presetFor(id), preset)
@@ -273,8 +274,9 @@ test("a native named role keeps its persona and an executor gets the matching ca
     "plan-reviewer": "xhigh",
     "plan-consultant": "xhigh",
     "gate-reviewer": "high",
-  }))
+  })) {
     assert.equal(profile(role).effort, effort)
+  }
   assert.equal(profile("librarian", "deep", { agents: { librarian: "high" } }).effort, "high")
   assert.equal(profile("explore", "deep").instructions, profile("explore", "quick").instructions)
   const current = profile("executor", "deep", undefined, model)
@@ -427,8 +429,9 @@ test("the plan gate distinguishes real document reads from mentions and failed s
     "cat /different/root/" + path,
     "node scaffold-plan.mjs demo --draft-only",
     'echo "cat skills/ulw-execute/SKILL.md"',
-  ])
+  ]) {
     shell(command)
+  }
   for (const failed of [
     { exitCode: 1 },
     { metadata: { exit_code: 3 } },
@@ -436,8 +439,9 @@ test("the plan gate distinguishes real document reads from mentions and failed s
     "",
     "cat: " + path + ": No such file or directory",
     "sandbox-exec: sandbox_apply: Operation not permitted",
-  ])
+  ]) {
     shell("cat " + path, failed)
+  }
   shell("cat " + path, "# Demo", { agent_id: "worker" })
   assert.throws(review, /no plan artifact/)
   shell('sed -n "1,20p" "' + join(f.root, path) + '"')

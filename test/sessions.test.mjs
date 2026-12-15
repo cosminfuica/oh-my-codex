@@ -69,7 +69,7 @@ test("OMO sessions ignore tool output, hidden fields, malformed and oversized re
       { type: "toolCall", text: "not returned" },
     ]),
     "corrupt",
-    msg("assistant", "x".repeat(2200000)),
+    msg("assistant", "x".repeat(2_200_000)),
     msg("assistant", "Last visible message 🙂"),
   ])
   const row = read("omo", "read", "--path", "session.jsonl")

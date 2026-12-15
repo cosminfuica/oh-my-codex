@@ -17,6 +17,15 @@
     "verify:installed": "node scripts/verify-installed.mjs",
     "benchmark:replay": "node test/benchmark/replay.mjs",
     "check": "npm test && npm run test:codex",
-    "omc": "node plugins/oh-my-codex/bin/omc.mjs"
+    "omc": "node plugins/oh-my-codex/bin/omc.mjs",
+    "lint": "oxlint .",
+    "knip": "knip"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@cloudflare/oxlint-config": "0.3.0",
+    "knip": "6.56.0",
+    "oxlint": "1.98.0",
+    "tsrs": "7.1.0-rc.4"
   }
 }

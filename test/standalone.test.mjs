@@ -64,7 +64,7 @@ test("a copied plugin without the checkout, a populated PATH or an upstream prof
       encoding: "utf8",
       cwd: root,
       env,
-      timeout: 10000,
+      timeout: 10_000,
     })
   const cli = (tool, params = {}) => JSON.parse(run("bin/omc.mjs", [tool, JSON.stringify(params)]))
   const fire = (type, fields) =>

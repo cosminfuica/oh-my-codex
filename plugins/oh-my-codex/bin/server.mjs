@@ -37,8 +37,8 @@ async function call(params, id) {
     }
     const result = await local.invoke(ctx, params.name, args, controller.signal)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
-  } catch (e) {
-    return { isError: true, content: [{ type: "text", text: e.message }] }
+  } catch (error) {
+    return { isError: true, content: [{ type: "text", text: error.message }] }
   } finally {
     requests.delete(id)
   }
@@ -46,7 +46,7 @@ async function call(params, id) {
 
 async function handle({ jsonrpc, id, method, params = {} }) {
   if (jsonrpc !== "2.0" || typeof method !== "string") {
-    return { id: null, error: { code: -32600, message: "Invalid request" } }
+    return { id: null, error: { code: -32_600, message: "Invalid request" } }
   }
   if (id === undefined) {
     if (method === "notifications/cancelled") requests.get(params?.requestId)?.abort()
@@ -72,13 +72,13 @@ async function handle({ jsonrpc, id, method, params = {} }) {
       try {
         return { id, result: { tools: enabled(server) ? tools : [] } }
       } catch {
-        return { id, error: { code: -32603, message: "Check Oh My Codex settings" } }
+        return { id, error: { code: -32_603, message: "Check Oh My Codex settings" } }
       }
     }
     case "tools/call":
       return { id, result: await call(params, id) }
     default:
-      return { id, error: { code: -32601, message: "Method not found" } }
+      return { id, error: { code: -32_601, message: "Method not found" } }
   }
 }
 
@@ -87,7 +87,7 @@ async function respond(line) {
   try {
     response = await handle(JSON.parse(line))
   } catch {
-    response = { id: null, error: { code: -32700, message: "Parse error" } }
+    response = { id: null, error: { code: -32_700, message: "Parse error" } }
   }
   if (response) console.log(JSON.stringify({ jsonrpc: "2.0", ...response }))
 }

@@ -4,14 +4,15 @@ import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
 
+const keepStrings = (token) => (token[0] === '"' ? token : " ")
+
 // Tokenize strings first, so URLs and commas inside strings survive JSONC.
 export function parseConfig(text) {
   const strings = /"(?:\\.|[^"\\])*"/g
-  const keepStrings = (token) => (token[0] === '"' ? token : " ")
   return JSON.parse(
     text
-      .replace(new RegExp(strings.source + String.raw`|//[^\r\n]*|/\*[\s\S]*?\*/`, "g"), keepStrings)
-      .replace(new RegExp(strings.source + String.raw`|,(?=\s*[}\]])`, "g"), keepStrings),
+      .replaceAll(new RegExp(strings.source + String.raw`|//[^\r\n]*|/\*[\s\S]*?\*/`, "g"), keepStrings)
+      .replaceAll(new RegExp(strings.source + String.raw`|,(?=\s*[}\]])`, "g"), keepStrings),
   )
 }
 
@@ -46,8 +47,9 @@ function persona(entry, kind, current) {
   const result = { ...current }
   for (const field of kind === "agents" ? ["prompt", "prompt_append"] : ["prompt_append"]) {
     const text = entry?.[field]
-    if (typeof text === "string" && text.trim() && text.length <= 32768 && !/^\s*file:\/\//i.test(text))
+    if (typeof text === "string" && text.trim() && text.length <= 32_768 && !/^\s*file:\/\//i.test(text)) {
       result[field] = text
+    }
   }
   if (typeof entry?.disable === "boolean") result.disable = entry.disable
   return Object.keys(result).length ? result : undefined
@@ -76,7 +78,7 @@ export function profileRoot(home) {
 }
 
 export function settingsText(dir, base) {
-  return read(dir, base + "/settings.jsonc", 131072) ?? read(dir, base + "/settings.json", 131072)
+  return read(dir, base + "/settings.jsonc", 131_072) ?? read(dir, base + "/settings.json", 131_072)
 }
 
 export function config(root, home, model) {
@@ -170,15 +172,17 @@ export function config(root, home, model) {
             options.format.mode = format.mode
           }
           for (const [lang, enabled] of Object.entries(format.languages ?? {})) {
-            if (/^[a-z][a-z0-9-]{0,40}$/i.test(lang) && enabled === false)
+            if (/^[a-z][a-z0-9-]{0,40}$/i.test(lang) && enabled === false) {
               options.format.languages[lang] = false
+            }
           }
           for (const [field, upper] of [
-            ["maxFileBytes", 16777216],
-            ["timeoutMs", 30000],
+            ["maxFileBytes", 16_777_216],
+            ["timeoutMs", 30_000],
           ]) {
-            if (Number.isSafeInteger(format[field]) && format[field] > 0)
+            if (Number.isSafeInteger(format[field]) && format[field] > 0) {
               options.format[field] = Math.min(upper, format[field])
+            }
           }
         }
         const cap = layer.oh_my_codex?.concurrency

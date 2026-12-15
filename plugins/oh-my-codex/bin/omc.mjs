@@ -6,6 +6,8 @@ import { config, profileRoot } from "../lib/config.mjs"
 import { context } from "../lib/storage.mjs"
 import { invoke, tools } from "../lib/tools.mjs"
 
+const configured = (dir) => ["settings.jsonc", "settings.json"].some((name) => existsSync(join(dir, name)))
+
 const [command = "help", input] = process.argv.slice(2)
 const name = /^(omo|lsp)_/.test(command) ? command : "omo_" + command
 try {
@@ -21,8 +23,6 @@ try {
     if (!result) throw new Error("Unknown tool")
   } else if (command === "doctor") {
     const { personas, ...settings } = config(ctx.root)
-    const configured = (dir) =>
-      ["settings.jsonc", "settings.json"].some((name) => existsSync(join(dir, name)))
     result = {
       node: process.version,
       git: spawnSync("git", ["--version"], { encoding: "utf8" }).stdout?.trim() || "unavailable",

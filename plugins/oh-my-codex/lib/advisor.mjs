@@ -45,10 +45,10 @@ function inspect(root) {
   }
   function lines(name, countLast = false) {
     remaining()
-    const content = read(root, name, 2097152)
-    if (content == null) return 0
+    const content = read(root, name, 2_097_152)
+    if (content === null) return 0
     bytes += Buffer.byteLength(content)
-    if (bytes > 8388608) throw new Error("Large checkout")
+    if (bytes > 8_388_608) throw new Error("Large checkout")
     return content.split("\n").length - Number(!countLast)
   }
   return { git, files, lines, remaining }
@@ -60,8 +60,9 @@ function coverage(root, probe) {
     if (!source(file)) continue
     const dir = dirname(file)
     const parts = dir.split("/")
-    if (dir === "." || parts.length > CANDIDATE_MAX_DEPTH || parts.some((p) => EXCLUDED_DIR_NAMES.has(p)))
+    if (dir === "." || parts.length > CANDIDATE_MAX_DEPTH || parts.some((p) => EXCLUDED_DIR_NAMES.has(p))) {
       continue
+    }
     probe.remaining()
     if (!stat(safePath(root, file))?.isFile()) continue
     if (!dirs.has(dir)) dirs.set(dir, [])
@@ -81,8 +82,9 @@ function coverage(root, probe) {
     }
     candidates++
     let current = dir
-    while (current !== "." && !stat(safePath(root, current + "/AGENTS.md"))?.isFile())
+    while (current !== "." && !stat(safePath(root, current + "/AGENTS.md"))?.isFile()) {
       current = dirname(current)
+    }
     if (current === ".") missing++
   }
   return shouldProposeInit(candidates ? missing / candidates : null, false)
@@ -153,7 +155,7 @@ function drift(probe, raw, head) {
 export function advice({ root, data, project }) {
   try {
     if (!stat(safePath(root, ".git"))) return ""
-    const raw = read(root, ".oh-my-codex/init-deep.json", 16384)
+    const raw = read(root, ".oh-my-codex/init-deep.json", 16_384)
     if (raw === null && stat(safePath(root, "AGENTS.md"))?.isFile()) return ""
     const file = `advisor/${project}.json`
     const previous = json(data, file)

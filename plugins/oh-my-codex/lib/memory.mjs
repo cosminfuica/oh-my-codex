@@ -85,19 +85,17 @@ function search(repo, query, limit) {
   const contents = repo.git(["cat-file", "--batch"], rows.map(([, h]) => h + "\n").join(""))
   const batch = Buffer.from(contents)
   let offset = 0
-  return rows
-    .map(([key]) => {
-      const end = batch.indexOf(10, offset)
-      const length = Number(batch.toString("utf8", offset, end).split(" ").at(-1))
-      const text = batch.toString("utf8", end + 1, end + 1 + length).trim()
-      offset = end + length + 2
-      const words = tokens(key + " " + text)
-      const score = [...terms].filter((t) => words.has(t)).length
-      return { key, score, text: text.slice(0, 900) }
-    })
-    .filter((r) => r.score)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
+  const matches = []
+  for (const [key] of rows) {
+    const end = batch.indexOf(10, offset)
+    const length = Number(batch.toString("utf8", offset, end).split(" ").at(-1))
+    const text = batch.toString("utf8", end + 1, end + 1 + length).trim()
+    offset = end + length + 2
+    const words = tokens(key + " " + text)
+    const score = [...terms].filter((t) => words.has(t)).length
+    if (score) matches.push({ key, score, text: text.slice(0, 900) })
+  }
+  return matches.sort((a, b) => b.score - a.score).slice(0, limit)
 }
 
 export function recall(ctx, prompt) {

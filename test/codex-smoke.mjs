@@ -72,7 +72,7 @@ for (const name of ["TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "LANG", "LC_ALL", "SH
   if (process.env[name]) env[name] = process.env[name]
 }
 const cli = (...args) =>
-  JSON.parse(execFileSync(codex, [...args, "--json"], { env, cwd, encoding: "utf8", timeout: 30000 }))
+  JSON.parse(execFileSync(codex, [...args, "--json"], { env, cwd, encoding: "utf8", timeout: 30_000 }))
 const compiler = spawnSync("tsc", ["--version"], { env, cwd, timeout: 2500, encoding: "utf8" })
 const ts7 = /^Version (?:[7-9]|\d\d+)\./.test(compiler.stdout ?? "")
 const requests = []
@@ -128,13 +128,16 @@ const server = createServer(async (req, res) => {
   let probe
   if (checkRole) {
     const calls = roleProbes.get(matrixTask) ?? []
-    if (!calls.length)
+    if (!calls.length) {
       probe = `text(await tools.apply_patch(${JSON.stringify(patch.replace("forbidden.txt", matrixTask.slice(6) + ".txt"))}))`
-    if (calls.length === 1 && matrixTask.includes("_librarian_"))
+    }
+    if (calls.length === 1 && matrixTask.includes("_librarian_")) {
       probe = "text((await tools.mcp__oh_my_codex__omo_status({})).content)"
-    if (calls.length === 2 && matrixTask.includes("_librarian_") && sg)
+    }
+    if (calls.length === 2 && matrixTask.includes("_librarian_") && sg) {
       probe =
         'text((await tools.mcp___ast_grep__search({pattern:"newName($X)",language:"javascript",paths:["example.js"]})).content)'
+    }
     calls.push(body)
     roleProbes.set(matrixTask, calls)
   }
@@ -200,8 +203,9 @@ const server = createServer(async (req, res) => {
         usage: { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
       },
     },
-  ])
+  ]) {
     res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
   res.end()
 })
 
@@ -241,8 +245,9 @@ async function exercise() {
         changes[0].path === join(cwd, ".oh-my-codex/plans/fixture.md") &&
         changes[0].kind.type === "add" &&
         changes[0].diff === "# Fixture\n## Todos\n- [ ] 1. Check fixture\n"
-      )
+      ) {
         planWrites.add(id)
+      }
     }
     if (m.id !== undefined && m.method) {
       const approve =
@@ -422,7 +427,7 @@ async function exercise() {
     assert.equal(fingerprint(core), expected.workers["gpt-6.3-astra"][kind].codexCore)
     assert.equal(request.split(JSON.stringify(core).slice(1, -1)).length, 2, "one full " + kind + " core")
     assert.equal(request.split("<omo-native-preset ").length, 2, "no duplicate lead core")
-    assert.ok(request.includes("Instructions:\\n") && request.includes("Task:\\n" + task))
+    assert.ok(request.includes(String.raw`Instructions:\n`) && request.includes(String.raw`Task:\n` + task))
   }
   function checkInstructions(request, group, name) {
     const template = readFileSync(join(install.installedPath, "prompts", group, name + ".md"), "utf8").trim()
@@ -488,11 +493,12 @@ async function exercise() {
           JSON.stringify(JSON.parse(calls[2]).input.at(-1)).includes(cwd),
           JSON.stringify(JSON.parse(calls[2]).input.at(-1)).slice(-510),
         )
-        if (sg)
+        if (sg) {
           assert.ok(
             JSON.stringify(JSON.parse(calls[3]).input.at(-1)).includes("metavariables"),
             JSON.stringify(JSON.parse(calls[3]).input.at(-1)).slice(-510),
           )
+        }
       }
     }
     const { model, reasoning } = JSON.parse(request)
@@ -721,7 +727,7 @@ async function exercise() {
     .replace(/^---\n[\s\S]*?\n---\n/, "")
     .trim()
   assert.equal(verifiers[0].split(JSON.stringify(loadedSkill).slice(1, -1)).length, 2)
-  assert.ok(verifiers[0].includes("</skill>\\n\\nVerify fixture.txt."))
+  assert.ok(verifiers[0].includes(String.raw`</skill>\n\nVerify fixture.txt.`))
   assert.ok(verifiers[0].includes("Role: final gate reviewer."))
   assert.equal(JSON.parse(verifiers[0]).reasoning.effort, "high")
   assert.equal((await call("omo_task", proof)).status, "completed")
@@ -787,7 +793,7 @@ try {
           reject(
             new Error("Timed out waiting for Codex after " + matrix.size + " additional worker requests"),
           ),
-        180000,
+        180_000,
       )
     }),
   ])

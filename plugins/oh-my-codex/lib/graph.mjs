@@ -12,8 +12,10 @@ export function buildNodes(input, mode, previous = []) {
   for (const raw of input) {
     const { role, category } = profile(raw.role, raw.category)
     const id = slug(raw.id, "task id")
-    const prompt = string(raw.prompt, "task prompt", 12000)
-    const criteria = array(raw.criteria ?? [prompt], "criteria", 32).map((c) => string(c, "criterion", 12000))
+    const prompt = string(raw.prompt, "task prompt", 12_000)
+    const criteria = array(raw.criteria ?? [prompt], "criteria", 32).map((c) =>
+      string(c, "criterion", 12_000),
+    )
     check(criteria.length, "At least one criterion is required")
     const dependsOn =
       mode === "loop"
@@ -95,8 +97,9 @@ export function ready(run, concurrency) {
         const state = byId.get(id).status
         return state !== "completed" && !(n.final && state === "blocked")
       })
-    )
+    ) {
       continue
+    }
     occupied.push(...n.writes)
     selected.push(n)
   }
@@ -119,7 +122,7 @@ export function settle(run) {
     n.status = "blocked"
     n.blockedBy = cause
     n.outcome = "Blocked by " + cause
-    if (run.plan)
+    if (run.plan) {
       run.ledger.push({
         event: "block",
         session: run.session,
@@ -129,6 +132,7 @@ export function settle(run) {
         status: n.status,
         summary: n.outcome,
       })
+    }
     return true
   }
   run.nodes.forEach(blocked)

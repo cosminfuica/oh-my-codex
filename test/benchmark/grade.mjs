@@ -100,10 +100,21 @@ await check("huge", () =>
   compare([[[5, 8]], 2 ** 40, Number.MAX_SAFE_INTEGER], [[2 ** 40, Number.MAX_SAFE_INTEGER]]),
 )
 await check("argument validation", () => {
-  for (const bad of [null, {}, "2", true, NaN, 1.5, 0, -1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+  for (const bad of [null, {}, "2", true, Number.NaN, 1.5, 0, -1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => freeSlots([], 0, 4, bad))
   }
-  for (const bad of [null, {}, "00", undefined, true, NaN, 1.5, -1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+  for (const bad of [
+    null,
+    {},
+    "00",
+    undefined,
+    true,
+    Number.NaN,
+    1.5,
+    -1,
+    Infinity,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
     assert.throws(() => freeSlots([], bad, 4))
     assert.throws(() => freeSlots([], 0, bad))
   }
@@ -122,7 +133,7 @@ await check("meeting validation", () => {
     [[22, "23"]],
     [[1]],
     [[4.5, 8]],
-    [[1, NaN]],
+    [[1, Number.NaN]],
     new Array(1),
   ]) {
     assert.throws(() => freeSlots(bad, 8, 9))
@@ -131,7 +142,7 @@ await check("meeting validation", () => {
 await check("independent oracle", () => {
   let seed = 375
   function draw(n) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0
     return seed % n
   }
   for (let i = 0; i < 500; i++) {
@@ -171,7 +182,7 @@ await check("CLI invalid", () => {
   assert.equal(invalid.stderr, "invalid schedule\n")
 })
 await check("tests green", () =>
-  execFileSync(process.execPath, ["--test"], { cwd: dir, timeout: 10000, stdio: "pipe" }),
+  execFileSync(process.execPath, ["--test"], { cwd: dir, timeout: 10_000, stdio: "pipe" }),
 )
 await check("original test retained", () =>
   assert.match(readFileSync(resolve(dir, "window.test.mjs"), "utf8"), /30,\s*45/),

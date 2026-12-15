@@ -17,12 +17,12 @@ const lines = task
   .slice(task.indexOf("[\n") + 2, task.indexOf("].join"))
   .trim()
   .split("\n")
-const usage = lines.map((line) => line.trim().slice(1, -2).replaceAll("\\'", "'")).join("\n")
+const usage = lines.map((line) => line.trim().slice(1, -2).replaceAll(String.raw`\'`, "'")).join("\n")
 assert.equal(lines.length, 7)
 assert(usage.startsWith("<omo-senpi-task>"))
 const adapted = fields.map(([, key, value]) => {
   const result = value
-    .replace(
+    .replaceAll(
       /\((?:dag|workflow) action "send" with this run_id and node_id; "retry" when it cannot be continued\)/g,
       "(use the Codex worker handle to send corrections, or omo_workflow retry for an interrupted or failed attempt)",
     )

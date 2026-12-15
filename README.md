@@ -69,9 +69,22 @@ The first command runs local tests, including the [Native registration audit](te
 
 The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets and 20 worker cases. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
 
-## Formatting
+## Development checks
 
-With Biome 2.6.11 on your PATH, run `npm run format` to format the project and `npm run format:check` to verify it. The [formatting scope](biome.json) includes the plugin and marketplace manifests, runtime modules, helper modules, maintainer scripts, test harnesses and repository documentation. Upstream reference material, model-facing Markdown, captured registration data, licenses and recorded benchmark inputs and patches retain their original formatting. Biome is only needed for development.
+Use Node.js 24 to match [CI](.github/workflows/static-checks.yml). The development tools also support Node.js 22.18+ on the 22.x line. The installed plugin still runs on Node.js 22.14+ without npm dependencies.
+
+```sh
+npm ci
+npm run format:check
+npm run lint
+npm run knip
+```
+
+- `npm run format` applies [Biome formatting](biome.json) to the plugin and marketplace manifests, runtime modules, helper modules, maintainer scripts, test harnesses and repository documentation.
+- [Oxlint](oxlint.config.ts) uses the Cloudflare preset with type-aware rules. Short inline guards are allowed. Commands can print results and errors, input validators can match control characters, and test fixtures can define local helpers.
+- [Knip](knip.json) checks for unused files, exports and dependencies. Register new commands launched through manifests, skill instructions or subprocesses as entry points when Knip cannot discover them. Codex, mise and the optional TypeScript language server come from the host.
+
+Both checks focus on maintained code. They exclude imported skill bundles and recorded benchmark inputs. Oxlint skips the [generated Native modules](docs/native.md#reproduce-the-bundled-inputs). Knip follows their imports but allows unused upstream exports.
 
 ## Attribution
 

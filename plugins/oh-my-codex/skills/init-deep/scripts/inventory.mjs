@@ -9,7 +9,7 @@ const git = (...args) =>
     cwd: root,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
-    timeout: 10000,
+    timeout: 10_000,
   })
 const [flag, mode] = process.argv.slice(2)
 if (flag && (flag !== "--snapshot" || !["local", "committed"].includes(mode))) {
@@ -97,7 +97,7 @@ console.log(
     {
       ...snapshot,
       bytes,
-      estimatedChunks: Math.ceil(bytes / 409600),
+      estimatedChunks: Math.ceil(bytes / 409_600),
       existing,
       directories: directories.filter((d) => d.dir === "." || d.score >= 3).slice(0, 100),
     },

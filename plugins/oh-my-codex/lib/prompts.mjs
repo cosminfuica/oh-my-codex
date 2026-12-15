@@ -17,7 +17,7 @@ function load(relative) {
 // the pinned release has no preset, rather than silently changing the model.
 export function presetFor(model) {
   if (typeof model !== "string") return
-  const slug = model.toLowerCase().replace(/\s+/g, "-")
+  const slug = model.toLowerCase().replaceAll(/\s+/g, "-")
   const family = slug.match(/(?:^|[/@:._-])gpt[._-]?6(?:[._-]?(\d+))?[._-](astra|sol|luna)(?:$|[/@:._-])/)
   if (family) {
     if (family[1] === "3" && family[2] === "astra") return "gpt-6.3"

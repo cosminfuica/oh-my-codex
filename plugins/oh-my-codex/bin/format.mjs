@@ -20,8 +20,9 @@ try {
       2,
     ),
   )
-  if (action !== "inspect" && (!results.length || results.some((r) => r.status !== "ok")))
+  if (action !== "inspect" && (!results.length || results.some((r) => r.status !== "ok"))) {
     process.exitCode = 1
+  }
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

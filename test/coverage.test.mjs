@@ -17,7 +17,9 @@ const inventory = json(new URL("./fixtures/native-registry.json", import.meta.ur
 const coverage = readFileSync(new URL("../docs/coverage.md", import.meta.url), "utf8")
 const component = (name) => inventory.components.find((c) => c.name === name)
 const all = (field) => inventory.components.flatMap((c) => c[field] ?? [])
-const names = (tools) => tools.map((t) => t.name).sort()
+/** @param {string[]} values */
+const sorted = (values) => values.toSorted()
+const names = (tools) => sorted(tools.map((t) => t.name))
 
 test("coverage accounts for all Native registrations in the pinned source order", () => {
   const { omo, senpi } = json(join(plugin, "prompts/source-fingerprints.json"))
@@ -36,19 +38,21 @@ test("coverage accounts for all Native registrations in the pinned source order"
   ]) {
     const list = all(field)
     assert.equal(list.length, count)
-    for (const name of list)
+    for (const name of list) {
       assert.ok(coverage.includes("`" + prefix + name + "`"), "Missing " + field + " entry " + name)
+    }
   }
   assert.equal(new Set(inventory.components.map((c) => c.factory)).size, 38)
-  for (const name of ["sourceDigest", "extensionDigest", "astDigest"])
+  for (const name of ["sourceDigest", "extensionDigest", "astDigest"]) {
     assert.match(inventory[name], /^[0-9a-f]{64}$/)
+  }
 })
 
 test("all Native servers resolve through the installed entry point and the pinned remote targets", () => {
   const { mcpServers } = json(join(plugin, "mcp.json"))
   const declared = all("servers")
   assert.equal(declared.length, 3)
-  assert.deepEqual(Object.keys(mcpServers).sort(), [...names(declared), "oh_my_codex"].sort())
+  assert.deepEqual(Object.keys(mcpServers).sort(), sorted([...names(declared), "oh_my_codex"]))
   for (const { name, type, url, enabled, lifecycle, exposure } of declared) {
     assert.equal(enabled, true)
     assert.equal(lifecycle, "lazy")
@@ -71,7 +75,7 @@ test("all Native servers resolve through the installed entry point and the pinne
 test("Native LSP names, fields, enums and required arguments survive the Codex adapter", () => {
   const codex = tools.filter((t) => t.name.startsWith("lsp_"))
   const upstream = component("lsp")
-  assert.deepEqual(names(codex), [...upstream.tools].sort())
+  assert.deepEqual(names(codex), sorted(upstream.tools))
   for (const { name, inputSchema } of codex) {
     const fields = {}
     for (const [key, p] of Object.entries(inputSchema.properties)) {
@@ -80,9 +84,9 @@ test("Native LSP names, fields, enums and required arguments survive the Codex a
         assert.equal(p.default, false)
         continue
       }
-      fields[key] = p.enum ? [...p.enum].sort() : p.type === "integer" ? "number" : p.type
+      fields[key] = p.enum ? sorted(p.enum) : p.type === "integer" ? "number" : p.type
     }
-    assert.deepEqual({ fields, required: [...inputSchema.required].sort() }, upstream.inputs[name], name)
+    assert.deepEqual({ fields, required: sorted(inputSchema.required) }, upstream.inputs[name], name)
   }
 })
 

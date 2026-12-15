@@ -40,7 +40,7 @@ function stdio(f, server, packets) {
         PLUGIN_DATA: f.data,
         PATH: "",
       },
-      timeout: 10000,
+      timeout: 10_000,
       encoding: "utf8",
       input: packets.map((msg) => JSON.stringify(msg) + "\n").join(""),
     },
@@ -101,8 +101,9 @@ test("remote validation never sends unknown or extra data", async () => {
     ["grep_app", "searchGitHub", { query: "x", language: ["Java", true] }],
     ["grep_app", "searchGitHub", { query: " " }],
     ["grep_app", "searchGitHub", { query: "word", _meta: { threadId: "private" } }],
-  ])
+  ]) {
     await assert.rejects(async () => remoteCall(server, tool, args, options))
+  }
   assert.equal(calls, 0)
 })
 
@@ -116,11 +117,12 @@ function service(reply, key, callback) {
         const body = settings.body && JSON.parse(settings.body)
         calls.push({ url, settings, body })
         if (settings.method === "DELETE") return new Response(null, { status: 204 })
-        if (body.method === "initialize")
+        if (body.method === "initialize") {
           return Response.json(
             { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18" } },
             { headers: { "mcp-session-id": "abc" } },
           )
+        }
         if (body.method === "notifications/initialized") return new Response(null, { status: 202 })
         callback?.(body)
         return reply()
@@ -278,8 +280,9 @@ test("PATH lookup skips workspace binaries and aliases to them before even invok
   const file = join(root, "bin/ast-grep")
   chmodSync(file, 0o700)
   symlinkSync(file, join(home, "ast-grep"))
-  for (const PATH of [join(root, "bin"), home])
+  for (const PATH of [join(root, "bin"), home]) {
     assert.throws(() => binary({ PATH, XDG_CACHE_HOME: home }, root), /Install ast-grep/)
+  }
   assert.equal(existsSync(marker), false)
 })
 

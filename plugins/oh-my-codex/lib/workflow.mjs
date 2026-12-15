@@ -69,7 +69,7 @@ function ledgerPage(ledger, { before = ledger.length + 1, limit = 50 }) {
     bytes = 0
   while (start && end - start < limit) {
     bytes += Buffer.byteLength(JSON.stringify(ledger[start - 1]))
-    if (start < end && bytes > 48000) break
+    if (start < end && bytes > 48_000) break
     start--
   }
   return {
@@ -115,8 +115,8 @@ export function status(ctx, args, settings) {
         updatedAt: run.updatedAt,
         plan: run.plan,
       })
-    } catch (e) {
-      warnings.push(`${key}: ${e.message}`)
+    } catch (error) {
+      warnings.push(`${key}: ${error.message}`)
     }
   }
   return {
@@ -142,9 +142,10 @@ function commit(ctx, run, recovery = false) {
   try {
     render()
     if (run.plan) mirrorLedger(ctx.root, { ...run, mirrored }, recovery)
-  } catch (e) {
+  } catch (error) {
     throw new Error(
-      `Saved run ${run.key}. Plan mirror failed (${e.message}). Check state and use workflow sync to repair.`,
+      `Saved run ${run.key}. Plan mirror failed (${error.message}). Check state and use workflow sync to repair.`,
+      { cause: error },
     )
   }
 }
@@ -171,13 +172,14 @@ function objective(args, tasks) {
   return {
     tier,
     tierReason: string(args.tierReason, "tier reason"),
-    objective: string(args.objective, "full objective", 32768),
+    objective: string(args.objective, "full objective", 32_768),
     independentReview: Boolean(args.independentReview),
   }
 }
 
 function create(ctx, args, old) {
-  let { key, name, nodes, mode = "graph", plan } = args
+  const { key } = args
+  let { name, nodes, mode = "graph", plan } = args
   let planHash, planRevision, profile
   check(!args.profile || args.action === "execute", "Profiles apply to plan execution only")
   if (args.action === "execute") {
@@ -388,8 +390,9 @@ function update(ctx, run, args) {
     if (action === "complete") {
       check(!args.verdict || args.verdict === "confirmed", "A non-confirmed review cannot complete a task")
       check(!args.result || args.result === "pass", "Cannot complete a failed observation")
-      if (node.criteria.length === 1 && !node.proofs.length)
+      if (node.criteria.length === 1 && !node.proofs.length) {
         record.proof = evidence(ctx.root, node, args, requiresCapture(run, node))
+      }
       verify(ctx.root, node)
       if (run.mode === "ulw" && run.nodes.every((n) => n === node || n.status === "completed")) {
         record.review = string(args.review, "final review of criteria, diff and diagnostics")

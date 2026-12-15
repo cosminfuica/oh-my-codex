@@ -21,7 +21,7 @@ try {
       const result = spawnSync(process.execPath, [join(base, script), cwd], {
         encoding: "utf8",
         cwd,
-        timeout: 30000,
+        timeout: 30_000,
       })
       assert.ok(result.status === 0 || (source === "baseline" && result.status === 1), result.stderr)
       const score = JSON.parse(result.stdout)

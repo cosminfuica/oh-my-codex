@@ -25,7 +25,7 @@ function bounded(value, fallback, min, max) {
 // Buffer at most one bounded record. Overlong tool results do not hide later
 // user messages. Stop immediately after a missing or foreign session header.
 function* records(fd, state) {
-  const block = Buffer.alloc(65536)
+  const block = Buffer.alloc(65_536)
   let parts = [],
     size = 0,
     count
@@ -117,8 +117,9 @@ function inspect(root, path, mode, opts, budget) {
       resolve(meta.cwd) !== opts.cwd ||
       typeof meta.id !== "string" ||
       !/^[\w.-]{1,120}$/.test(meta.id)
-    )
+    ) {
       return
+    }
     const row = { path, id: meta.id, modified: current.mtime.toISOString() }
     if (mode === "list") return row
     if (budget.remaining < current.size) {
@@ -167,7 +168,7 @@ function candidates(root, budget) {
     try {
       let item
       while ((item = handle.readSync())) {
-        if (++entries > 10000) {
+        if (++entries > 10_000) {
           budget.partial = true
           return
         }
