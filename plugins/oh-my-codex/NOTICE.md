@@ -1,0 +1,11 @@
+# Modified for Codex
+
+This plugin includes modified portions of [oh-my-openagent v5.1.118](https://github.com/code-yeongyu/oh-my-openagent/tree/2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4), including the OMO Native GPT directive, agent and category prompts, workflows, skills, related helpers and reference material. The changes adapt tool names, role delivery, state, permissions and verification to Codex. The upstream [Sustainable Use License](licenses/oh-my-openagent.md) applies to that material. Retain its terms and notices with any copy.
+
+The GPT presets under `prompts/presets` are rendered using [Senpi](https://github.com/code-yeongyu/senpi/tree/dbb43d0dc763b568609abf655cda6e3b0c4d0dda) version `2026.12.14-2` with Codex as the host. Workstation details and file tools come from the running host. See the [MIT notice](licenses/senpi.txt).
+
+The [shared ULW Loop toolkit](lib/native/ulw-loop) used by OMO Native is transpiled to JavaScript modules. Its [MIT license](licenses/ulw-loop.txt) and [notice](licenses/ulw-loop-notice.txt) are included.
+
+Original code written for this repository uses the [Apache License 2.0](licenses/Apache-2.0.txt). This does not relicense upstream or third-party contributions. Additional third-party notices accompany the corresponding skills.
+
+This is an independent adaptation.

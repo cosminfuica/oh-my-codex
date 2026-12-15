@@ -1,0 +1,135 @@
+import { createHash, randomUUID } from "node:crypto"
+import {
+  lstatSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, renameSync,
+  realpathSync, rmdirSync, unlinkSync, writeFileSync, fsyncSync,
+} from "node:fs"
+import { isAbsolute, join, relative, sep } from "node:path"
+
+export const digest = value => createHash("sha256").update(value).digest("hex")
+export const now = () => new Date().toISOString()
+export const check = (condition, message) => { if (!condition) throw new Error(message) }
+
+export function string(value, label, max = 4096) {
+  check(typeof value === "string" && value.trim() && value.length <= max && !value.includes("\0"),
+    `${label} must be a nonempty string of at most ${max} characters`)
+  return value.trim()
+}
+
+export function slug(value, label = "key") {
+  check(typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(value) &&
+    !value.endsWith(".") && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(value),
+    `Invalid ${label}. Use 1–80 letters, digits, hyphens, underscores or dots, starting with a letter or digit.`)
+  return value
+}
+
+export function parts(name) {
+  check(typeof name === "string" && name && !isAbsolute(name), "Expected a workspace-relative path")
+  const segments = name.split(/[\\/]/)
+  for (const part of segments) {
+    check(part && part !== "." && part !== ".." && !/[\x00-\x1f:]/.test(part), "Invalid path segment")
+  }
+  return segments
+}
+
+export function stat(path) {
+  return lstatSync(path, { throwIfNoEntry: false })
+}
+
+// All workspace state goes through this boundary. In particular a checked-in
+// .oh-my-codex link must not redirect an installed MCP server outside the project.
+export function safePath(root, name, createParents = false) {
+  const segments = parts(name)
+  let current = root
+  for (const [i, part] of segments.entries()) {
+    current = join(current, part)
+    let info = stat(current)
+    if (!info && createParents && i < segments.length - 1) {
+      try { mkdirSync(current, { mode: 0o700 }) } catch (e) { if (e.code !== "EEXIST") throw e }
+      info = stat(current)
+    }
+    if (!info) continue
+    check(!info.isSymbolicLink(), `Refusing symlink at ${current}`)
+    if (i < segments.length - 1) check(info.isDirectory(), `Expected directory at ${current}`)
+  }
+  const rel = relative(root, current)
+  check(rel && !isAbsolute(rel) && !rel.startsWith(".." + sep), "Path escaped workspace")
+  return current
+}
+
+const MAX_STATE = 16 * 1024 * 1024
+export function read(root, name, limit = MAX_STATE) {
+  const path = safePath(root, name)
+  const info = stat(path)
+  if (!info) return null
+  check(info.isFile() && info.size <= limit, `Expected a regular file under ${limit} bytes at ${name}`)
+  return readFileSync(path, "utf8")
+}
+
+export function json(root, name) {
+  const raw = read(root, name)
+  if (raw === null) return null
+  let value
+  try { value = JSON.parse(raw) } catch { throw new Error(`Invalid JSON at ${name}. Repair it before continuing.`) }
+  check(value && typeof value === "object" && !Array.isArray(value), `Invalid state at ${name}`)
+  return value
+}
+
+export function list(root, name, suffix) {
+  const path = safePath(root, name)
+  if (!stat(path)) return []
+  return readdirSync(path, { withFileTypes: true })
+    .filter(f => f.isFile() && f.name.endsWith(suffix)).map(f => f.name.slice(0, -suffix.length)).sort()
+}
+
+export function write(root, name, content) {
+  const path = safePath(root, name, true)
+  const previous = stat(path)
+  check(!previous || previous.isFile(), `Expected a regular file at ${name}`)
+  const body = typeof content === "string" ? content : JSON.stringify(content, null, 2) + "\n"
+  check(Buffer.byteLength(body) <= MAX_STATE, `${name} too large. Split this workflow into phases.`)
+  const temp = path + "." + randomUUID() + ".tmp"
+  const fd = openSync(temp, "wx", previous ? previous.mode & 0o777 : 0o600)
+  try {
+    try { writeFileSync(fd, body); fsyncSync(fd) } finally { closeSync(fd) }
+    renameSync(temp, path)
+  } finally {
+    if (stat(temp)) unlinkSync(temp)
+  }
+}
+
+// A crashed writer leaves an empty directory only. Never steal the lock from
+// another process on a slow filesystem, or replay a partial ledger.
+export function locked(root, name, work) {
+  const path = safePath(root, name, true)
+  const until = Date.now() + 2000
+  while (true) {
+    try { mkdirSync(path, { mode: 0o700 }); break } catch (e) {
+      if (e.code !== "EEXIST") throw e
+      check(Date.now() < until, `Busy: ${path}. Retry, or remove the empty lock directory after verifying no writer is active.`)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+  try { return work() } finally { rmdirSync(path) }
+}
+
+export function context(cwd, session, data) {
+  check(isAbsolute(cwd), "Codex did not supply an absolute working directory")
+  const root = realpathSync(cwd)
+  check(stat(root).isDirectory(), "Missing project directory")
+  return { root, session: slug(session, "thread id"), data, project: digest(root) }
+}
+
+export function sessionFile(id) {
+  return `threads/${slug(id, "thread id")}.json`
+}
+
+export function sessionContext(data, id) {
+  check(data && id, "Missing Codex thread. Review the plugin hooks and start a fresh turn, or use the bundled CLI.")
+  const bound = json(data, sessionFile(id))
+  check(bound?.cwd && bound.session === id, "Thread has no OMO workspace binding. Trust the hooks and submit a prompt, or use the bundled CLI.")
+  const ctx = context(bound.cwd, id, data)
+  check(ctx.root === bound.cwd, "Workspace changed. Submit a new prompt before using OMO tools.")
+  return { ...ctx, permission: bound.permission, turn: bound.turn, model: bound.model,
+    planning: bound.planning, executing: bound.executing, planOnly: bound.planOnly, plans: bound.plans ?? [],
+    reviewSpawns: bound.reviewSpawns ?? [], verifierSpawns: bound.verifierSpawns ?? [] }
+}

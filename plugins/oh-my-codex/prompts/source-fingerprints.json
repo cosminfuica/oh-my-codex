@@ -1,0 +1,206 @@
+{
+  "omo": "5.1.118",
+  "senpi": "2026.12.14-2",
+  "models": {
+    "gpt-6.3-astra": {
+      "preset": "gpt-6.3",
+      "nativeCore": "ceb73e9fb91a54d401566b74f4d88fac0cb6fe894d8de12f1226124357ad270f",
+      "nativeTaskManagement": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "codexCore": "80eace159bda79ca3323fe194f6541e3f34c0cab252ec9719d1a66bbe16f5b24"
+    },
+    "gpt-6.2-sol": {
+      "preset": "gpt-6.2",
+      "nativeCore": "3104b5d9d3eae6f26fcf935023d09a967c6ec10e0691c3b58fd8186621bdea89",
+      "nativeTaskManagement": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "codexCore": "715c1f67d4e1b43dd3bec1cf0b1a2a64fce9a8541e94a502b0bbef0eba880e53"
+    },
+    "gpt-6-astra": {
+      "preset": "gpt-6-astra",
+      "nativeCore": "27c5c244e11317a3aac9fca15cdd4cf93fcb06e9c63dd96e3b8d7199fcd0a163",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "579389027f35c824732044f1d6563f62143300a4df5fb3fa002cf10f392f2e7f"
+    },
+    "gpt-5.6": {
+      "preset": "gpt-5.6",
+      "nativeCore": "e1c23aa620cb61b32dd2441caf261d9abb45454478d8028491829da36a15380e",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "5c22ea6cf56e9f225d004dfc682115b6699d1ed26e6da8fcd1d03c1c9e980ee0"
+    },
+    "gpt-5.5": {
+      "preset": "gpt-5.5",
+      "nativeCore": "ca95f9d62501958402a9ad0ee76dfa17819c2ec5cc814e07d17c1413b6e8e446",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "43fdecea04bc6aa55863733218da94f8e7ecc0ba75678ef9dc1e8a9d7f4381e6"
+    },
+    "gpt-5.4": {
+      "preset": "gpt-5.4",
+      "nativeCore": "df566666ae8dca5f20baa2d3f393fbcc99ee6fa553f2de0b4b1e0e5e75efef70",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "3701214171476c1defecaf1859b0732efb5518ad8acbb52a1a66db88f5c81622"
+    },
+    "gpt-5.3-codex": {
+      "preset": "gpt-5.3-codex",
+      "nativeCore": "b57be3c9078959c57b0e8244af2b5cfdbac4d48d91187f48d2ad1345cee24ebd",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "8f3e229ce01bf94ceccc0de20cf6252a4b3e09f74e92ac1982377ce9f9f2d51e"
+    },
+    "gpt-5.2": {
+      "preset": "gpt-5.2",
+      "nativeCore": "ebb7b9dae4340deff472590cfa8f81f35e83585c3296d7129e9983beff89c9b5",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "2c29be699175ad8e3acdaf71462a50a15f58b1cf06bb3edd1c5160cf063708db"
+    }
+  },
+  "workers": {
+    "gpt-6.3-astra": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "e0e86ba0566135f7d49320ef85c6c941c61ad1a5cde326a6cc1c0a5f5fb060c6",
+        "codexCore": "8d5e2fb57ff93769ab18de13e4102a27eaedc7614870b47a5473062488b2b0d6"
+      },
+      "reviewer": {
+        "variant": "reviewer",
+        "nativeCore": "3f73cec1825ca994831b99786818461ec24c3017f9126cca4917e03414b6a88b",
+        "codexCore": "db2a113cc27653367eb95a2a56a54e44b6a700a3d8560ea2d4d233de010bf419"
+      }
+    },
+    "gpt-6.2-sol": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "fafa0f956d6bff740054dc36fd5577c76167ec399cfb6eba8919beec7cf523ea",
+        "codexCore": "655f0cbab9a904ab97e2c7e25f468a9f390147df8174ec31992caee3772e10d5"
+      },
+      "reviewer": {
+        "variant": "reviewer",
+        "nativeCore": "b58c7492661e9c3b621182ffe5eec574141c1398c015e4b817fab227f9f46f08",
+        "codexCore": "a4983f906394c920966c9462d696a0c6c941aac9db41917186a4fc561dfa6429"
+      }
+    },
+    "gpt-6-astra": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "84f7d770608ef76a2356b9bd9e54426f10384f690da04b7e45a385018be34a40",
+        "codexCore": "96cddf1eb935ffdb5a3885aaf065d657e00bb3c0e9cf6cb1ce2588c7b1e9b208"
+      },
+      "reviewer": {
+        "variant": "reviewer",
+        "nativeCore": "9c1ad8abbdd6502498ceee2f55d0226df3a1c898b738063152e178d5674d6212",
+        "codexCore": "d493c7dceb21ba7ee1ce132de2d5b2068812bfc9f300ae54192677e38580d2e6"
+      }
+    },
+    "gpt-5.6": {
+      "advisory": {
+        "variant": "lead",
+        "nativeCore": "e1c23aa620cb61b32dd2441caf261d9abb45454478d8028491829da36a15380e",
+        "codexCore": "5c22ea6cf56e9f225d004dfc682115b6699d1ed26e6da8fcd1d03c1c9e980ee0"
+      },
+      "reviewer": {
+        "variant": "lead",
+        "nativeCore": "e1c23aa620cb61b32dd2441caf261d9abb45454478d8028491829da36a15380e",
+        "codexCore": "5c22ea6cf56e9f225d004dfc682115b6699d1ed26e6da8fcd1d03c1c9e980ee0"
+      }
+    },
+    "gpt-5.5": {
+      "advisory": {
+        "variant": "lead",
+        "nativeCore": "ca95f9d62501958402a9ad0ee76dfa17819c2ec5cc814e07d17c1413b6e8e446",
+        "codexCore": "43fdecea04bc6aa55863733218da94f8e7ecc0ba75678ef9dc1e8a9d7f4381e6"
+      },
+      "reviewer": {
+        "variant": "lead",
+        "nativeCore": "ca95f9d62501958402a9ad0ee76dfa17819c2ec5cc814e07d17c1413b6e8e446",
+        "codexCore": "43fdecea04bc6aa55863733218da94f8e7ecc0ba75678ef9dc1e8a9d7f4381e6"
+      }
+    },
+    "gpt-5.4": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "e55894022afafecd315e4eac7e3487a53883e0303e6094ea2e4a389379740cca",
+        "codexCore": "9da52df1d9d47f08cd9cc7fd3fbecf47ec77590451154d08eb8e00353537470e"
+      },
+      "reviewer": {
+        "variant": "lead",
+        "nativeCore": "df566666ae8dca5f20baa2d3f393fbcc99ee6fa553f2de0b4b1e0e5e75efef70",
+        "codexCore": "3701214171476c1defecaf1859b0732efb5518ad8acbb52a1a66db88f5c81622"
+      }
+    },
+    "gpt-5.3-codex": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "534001b94f2fbb2d4641221f0bf1f8156506e32b236600c79fb4e637cae0350d",
+        "codexCore": "18638f02e292c7bdcca7d00155575ba84b7f512dc1aa43d0d734d29a352215aa"
+      },
+      "reviewer": {
+        "variant": "lead",
+        "nativeCore": "b57be3c9078959c57b0e8244af2b5cfdbac4d48d91187f48d2ad1345cee24ebd",
+        "codexCore": "8f3e229ce01bf94ceccc0de20cf6252a4b3e09f74e92ac1982377ce9f9f2d51e"
+      }
+    },
+    "gpt-5.2": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "392808a440f627cdf1843ec5cee49c57e44a35652b558dbc78e1aa12f026522e",
+        "codexCore": "b77ef42ef589d50252b904c6b0099243148385f33500f436092f8f2d263ef031"
+      },
+      "reviewer": {
+        "variant": "lead",
+        "nativeCore": "ebb7b9dae4340deff472590cfa8f81f35e83585c3296d7129e9983beff89c9b5",
+        "codexCore": "2c29be699175ad8e3acdaf71462a50a15f58b1cf06bb3edd1c5160cf063708db"
+      }
+    }
+  },
+  "agents": {
+    "explore": "4f2288fd6fc7c3356a51570f54354b5e52eb7af5a0a2c2960f907178104e5ba1",
+    "librarian": "91cf6436362ad92597c098f288a3abe8af306bf6c0db325ac0d5e75f83641b5f",
+    "plan-consultant": "5d364c5ab3a2ceda736ffa082625856c5d18557f2fa423eca06deb3eaef9bd0f",
+    "plan-reviewer": "88baff03f864c87ee812cd674431c4d10b7203201a6eb998c8f63920cd6b8542",
+    "code-reviewer": "12e5e76683f6a6c57688fc606e27f66b6c30a213ff58a2ffbdbe86d15ba81c19",
+    "qa-executor": "757d9c0bc1dbfbc3bb0a63e00c862e83f2d62aef6ef7683df2415b01b8aa8102",
+    "gate-reviewer": "df9f2e1e5eed6ba8a48762f7aa0407f2c05a2f5d1500f26453e2f30feaf7024a"
+  },
+  "categories": {
+    "deep": "9107333cd68f9642b0838af15c41123e9e7b935813f0ee5cf8a9b50e3baf05ae",
+    "deep-classic": "bf12c223454ec0f8aaaa2b5454cdd45d95e37c37f5e1e87be4a2d5261cb94dd9",
+    "ultrabrain": "67c55a376dcd7178fb13f8137a9823df462da137e6d32b5d8acd4f22fc513b73",
+    "ultrabrain-classic": "ffaeb347d1f6713b2e4c9b071cc438bff80472905564ce46bf71542ed85578d0",
+    "unspecified-high": "415beb0c89deb8248e8ceebbd8f3c526f97ef9794cdfb3dec37c7869251d4596",
+    "unspecified-high-classic": "54d1e3abf674d6bf1658be0f9eca09e5e2036782807a44a4de60a965ad1edeb9",
+    "unspecified-low": "85cc37e2862a6c7051c1d9d5e1b15b4d811ee9bc2c6234d38660cbdee7df2284",
+    "quick": "c00374047cd4fa9d655ea3de6d36320d6ad22faca9f3004f892267d232393f4c",
+    "writing": "9a1f271eae939d477f0c39fc39e3e8547ab97340cca81b36dcbe7b96e6fd2f88",
+    "artistry": "59cbea11475da1059172cf07065bb45e66580c3ddf71d8205fc1a2160286ad4d",
+    "visual-engineering": "28a0e76462b3701e180c443109a014dd64ecff55887e8a5b5fc74175c5c817e4",
+    "architect": "01a68fecd83df672d0010d10d1aabcc51cd14b43fb028bcaffd3a11ade1418b9"
+  },
+  "codexAgents": {
+    "explore": "2d0c60b02c4dd25bbb4a3c29a9dc577572672acd539dd1d91654c0d03c77c38b",
+    "librarian": "83f0679cfa95ad7fced5b2cc1589d0f8bacf455e40a3f6d5a10eeaf45e557ba3",
+    "plan-consultant": "bd6ba54bc4fb8840a4bfc0fc16b03626c7137defef8079b63559343d3e651c82",
+    "plan-reviewer": "eae9196fa46ac1524587e7d9d79e3abc2e074237f9ea0564349b7419f6c988ac",
+    "code-reviewer": "36be4eb29a161afdfac71bd36c4c50b290a21e62e2f4f10605dd0191065a95c9",
+    "qa-executor": "d54de67c7315fc29b4cccaabf278269c19289aa1772f28a7764b34d4039e5499",
+    "gate-reviewer": "2a707e3478364c20b5944447ab676065fa9616b66e26ff42b2dcb9448338882f",
+    "skeptic": "8c7b2c6fe677bc02f2e760cd832d079ee97e72c716545c4302521dd7553d4707",
+    "validator": "5224dbce329513e06615ad407bfd0d35d4b87351ca52cd20421fbb50e0a9116e",
+    "researcher": "4068b3f219015066560ea80cccc5e11157f69e78fb0ac4437dd5e788b610fa6a",
+    "architect": "172d25186c9ccf49a6de25d8a3ecbc3adc01ce004506764bf42c75ffc5f21cc9",
+    "creative": "4d6421d27d5cc1d34b4392e771bbf211ec9bfd46390a2de6fd6489823c473613"
+  },
+  "codexCategories": {
+    "deep": "9107333cd68f9642b0838af15c41123e9e7b935813f0ee5cf8a9b50e3baf05ae",
+    "deep-classic": "bf12c223454ec0f8aaaa2b5454cdd45d95e37c37f5e1e87be4a2d5261cb94dd9",
+    "ultrabrain": "67c55a376dcd7178fb13f8137a9823df462da137e6d32b5d8acd4f22fc513b73",
+    "ultrabrain-classic": "ffaeb347d1f6713b2e4c9b071cc438bff80472905564ce46bf71542ed85578d0",
+    "unspecified-high": "ce8807b81f6ac1c20c654f5e0e9b84574153594117fa0857d095a0c8e4f0d0d4",
+    "unspecified-high-classic": "54d1e3abf674d6bf1658be0f9eca09e5e2036782807a44a4de60a965ad1edeb9",
+    "unspecified-low": "85cc37e2862a6c7051c1d9d5e1b15b4d811ee9bc2c6234d38660cbdee7df2284",
+    "quick": "c00374047cd4fa9d655ea3de6d36320d6ad22faca9f3004f892267d232393f4c",
+    "writing": "9a1f271eae939d477f0c39fc39e3e8547ab97340cca81b36dcbe7b96e6fd2f88",
+    "artistry": "59cbea11475da1059172cf07065bb45e66580c3ddf71d8205fc1a2160286ad4d",
+    "visual-engineering": "28a0e76462b3701e180c443109a014dd64ecff55887e8a5b5fc74175c5c817e4",
+    "architect": "01a68fecd83df672d0010d10d1aabcc51cd14b43fb028bcaffd3a11ade1418b9"
+  },
+  "directive": "de0b5b5c341eeb5fd05dfefe73d79cb4ad45881a4efd36039ff646c8701afff9",
+  "codexCaller": "57a3604760dfff889c372a3d4c608c45699f2792d14485cb524e6d3138f13b4d",
+  "codexDirective": "7648ad562c11e515ba539073e7a9d262bfcdc693676ff4e9bf028bb87e220aed"
+}

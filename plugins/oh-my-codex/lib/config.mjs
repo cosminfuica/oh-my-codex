@@ -1,0 +1,135 @@
+import { homedir } from "node:os"
+import { basename, dirname, isAbsolute, join, normalize } from "node:path"
+import { digest, read } from "./storage.mjs"
+import { categories, categoryAliases, roles } from "./roles.mjs"
+
+// Tokenize strings first, so URLs and commas inside strings survive JSONC.
+export function parseConfig(text) {
+  const strings = /"(?:\\.|[^"\\])*"/g
+  const keepStrings = token => token[0] === '"' ? token : " "
+  return JSON.parse(text
+    .replace(new RegExp(strings.source + String.raw`|//[^\r\n]*|/\*[\s\S]*?\*/`, "g"), keepStrings)
+    .replace(new RegExp(strings.source + String.raw`|,(?=\s*[}\]])`, "g"), keepStrings))
+}
+
+// Import known reasoning grades without forwarding provider ids or credentials.
+function effort(entry, selected) {
+  const choices = Array.isArray(entry?.models) ? entry.models : []
+  const candidates = choices.filter(item => typeof item?.model === "string" && /(?:^|\/)gpt-/i.test(item.model))
+  const id = typeof selected === "string" && selected.split("/").at(-1).toLowerCase()
+  const gpt = candidates.find(item => id && item.model.split("/").at(-1).toLowerCase() === id) ?? candidates[0]
+  const value = gpt?.reasoning ?? entry?.reasoning ?? entry?.reasoningEffort ?? entry?.model_reasoning_effort
+  if (["low", "medium", "high", "xhigh", "max"].includes(value)) return value
+}
+
+// Within one layer the canonical name wins. Otherwise the first retired
+// spelling in document order wins, as in Native's config migration.
+function categoryEntries(entries = {}) {
+  const out = { ...entries }
+  for (const key of Object.keys(out)) {
+    if (!Object.hasOwn(categoryAliases, key)) continue
+    const name = categoryAliases[key]
+    if (!Object.hasOwn(out, name)) out[name] = out[key]
+  }
+  return out
+}
+
+// Trust only explicit user-level inline overrides. A repository cannot replace
+// the reviewer or get a file:// reference copied into a worker prompt.
+function persona(entry, kind, current) {
+  const result = { ...current }
+  for (const field of kind === "agents" ? ["prompt", "prompt_append"] : ["prompt_append"]) {
+    const text = entry?.[field]
+    if (typeof text === "string" && text.trim() && text.length <= 32768 && !/^\s*file:\/\//i.test(text)) result[field] = text
+  }
+  if (typeof entry?.disable === "boolean") result.disable = entry.disable
+  return Object.keys(result).length ? result : undefined
+}
+
+// Codex can filter CODEX_HOME from a stdio subprocess. Accept a non-default
+// profile only when both host-supplied locations match the same Codex plugin
+// store, including the per-marketplace instance digest. Never infer it from
+// the working directory or a tool argument.
+function installedProfile({ PLUGIN_DATA: data, PLUGIN_ROOT: root }) {
+  if (!data || !root || !isAbsolute(data) || !isAbsolute(root)) return
+  const packageDir = dirname(root)
+  const marketplace = basename(dirname(packageDir))
+  const profile = dirname(dirname(dirname(dirname(data))))
+  const name = "oh-my-codex"
+  if (packageDir !== join(profile, "plugins", "cache", marketplace, name)) return
+  const instance = digest(marketplace + "\0" + name)
+  if (normalize(data) === join(profile, "plugins", "data", "agent-plugins", instance)) return profile
+}
+
+export function profileRoot(home) {
+  if (home) return join(home, ".codex")
+  const override = process.env.CODEX_HOME
+  if (override && isAbsolute(override)) return override
+  return installedProfile(process.env) ?? join(homedir(), ".codex")
+}
+
+export function settingsText(dir, base) {
+  return read(dir, base + "/settings.jsonc", 131072) ?? read(dir, base + "/settings.json", 131072)
+}
+
+export function config(root, home, model) {
+  const options = { presets: true, keywords: true, memory: true, recall: true, rules: true, checks: true,
+    continuation: true, advisor: true, concurrency: 4, diagnostics: true, format: { languages: {} } }
+  const efforts = { agents: {}, categories: {} }
+  const personas = { agents: {}, categories: {} }
+  let custom = true
+  const warnings = []
+  for (const [dir, base, personal] of [[profileRoot(home), "oh-my-codex", true], [root, ".oh-my-codex", false]]) {
+    if (!dir) continue
+    try {
+      const text = settingsText(dir, base)
+      if (!text) continue
+      const settings = parseConfig(text)
+      for (const layer of [settings, settings["[native]"], settings["[codex]"]]) {
+        if (!layer) continue
+        for (const [kind, known] of [["agents", roles], ["categories", categories]]) {
+          const entries = kind === "categories" ? categoryEntries(layer.categories) : layer.agents
+          for (const name of Object.keys(known)) {
+            const entry = entries?.[name] ?? (kind === "agents" ? entries?.["omo-native-" + name] : undefined)
+            const grade = effort(entry, model)
+            if (grade) efforts[kind][name] = grade
+            if (personal && entry) {
+              const override = persona(entry, kind, personas[kind][name])
+              if (override) personas[kind][name] = override
+            }
+          }
+        }
+        if (personal && layer.oh_my_codex?.custom_prompts === false) custom = false
+        const detector = layer.keyword_detector
+        if (detector?.disabled_keywords?.includes("ultrawork") ||
+            (Array.isArray(detector?.enabled_expansions) && !detector.enabled_expansions.includes("ultrawork"))) {
+          options.keywords = false
+        }
+        // A checkout cannot turn an opted-out feature back on.
+        if (layer.memory?.enabled === false) options.memory = false
+        for (const key of ["presets", "keywords", "recall", "rules", "checks", "continuation", "advisor", "diagnostics"]) {
+          if (layer.oh_my_codex?.[key] === false) options[key] = false
+        }
+        const format = layer.formatOnMutation
+        if (format && typeof format === "object") {
+          if (options.format.mode !== "off" && ["off", "best-effort", "required"].includes(format.mode)) {
+            options.format.mode = format.mode
+          }
+          for (const [lang, enabled] of Object.entries(format.languages ?? {})) {
+            if (/^[a-z][a-z0-9-]{0,40}$/i.test(lang) && enabled === false) options.format.languages[lang] = false
+          }
+          for (const [field, upper] of [["maxFileBytes", 16777216], ["timeoutMs", 30000]]) {
+            if (Number.isSafeInteger(format[field]) && format[field] > 0) options.format[field] = Math.min(upper, format[field])
+          }
+        }
+        const cap = layer.oh_my_codex?.concurrency
+        if (Number.isInteger(cap) && cap >= 1 && cap <= 32) options.concurrency = cap
+      }
+    } catch (error) {
+      warnings.push(`Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`)
+      options.recall = false
+      options.continuation = false
+    }
+  }
+  return { ...options, efforts, personas: custom ? personas : undefined, warnings }
+}
