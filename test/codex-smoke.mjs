@@ -1,6 +1,8 @@
 // End-to-end host test. Use an ephemeral Codex home, a disposable workspace,
 // and a loopback Responses fixture. Never point this test at a user's home.
+// allow: SIZE_OK — Sequential app-server fixture. RPC events, approval and model turns share one request clock.
 import { desktopChecks, fullRoster } from "./desktop-host.mjs"
+import { memoryChecks } from "./memory-host.mjs"
 import assert from "node:assert/strict"
 import { spawn, execFileSync, spawnSync } from "node:child_process"
 import {
@@ -272,7 +274,7 @@ async function exercise() {
       const approve =
         m.method === "mcpServer/elicitation/request" &&
         m.params.serverName === "oh_my_codex" &&
-        ["omo_workflow", "omo_task"].includes(m.params._meta?.tool_name) &&
+        ["omo_workflow", "omo_task", "omo_memory"].includes(m.params._meta?.tool_name) &&
         m.params.threadId === threadId
       if (approve) approvals.push(m.params._meta.tool_name)
       const acceptingPlan =
@@ -797,7 +799,7 @@ async function exercise() {
   }
   const standardWorkers = matrix.size + 3
   threadId = (await start("gpt-6.3-astra", false)).thread.id
-  const send = async (batch) => {
+  const send = async (batch, text = "Check the disposable assignments") => {
     let remaining = batch.length
     const stopped = new Promise((resolve) => {
       workerDone = () => {
@@ -808,7 +810,7 @@ async function exercise() {
     completed = new Promise((resolve) => {
       finish = resolve
     })
-    await rpc("turn/start", { threadId, input: [{ type: "text", text: "Check the disposable assignments" }] })
+    await rpc("turn/start", { threadId, input: [{ type: "text", text }] })
     assert.equal((await completed).status, "completed")
     const outcomes = JSON.parse(requests.at(-1))
       .input.filter((x) => x.type === "function_call_output")
@@ -824,13 +826,16 @@ async function exercise() {
     call,
     send,
     readWorker: (key) => matrix.get(key),
-    newThread: async () => {
+    newThread: async (text = "Check the disposable profile", steps = []) => {
+      const first = requests.length
+      for (const [i, step] of steps.entries()) commands[first + i] = step
       threadId = (await start("gpt-6.3-astra", false)).thread.id
       completed = new Promise((resolve) => {
         finish = resolve
       })
-      await rpc("turn/start", { threadId, input: [{ type: "text", text: "Check the disposable profile" }] })
+      await rpc("turn/start", { threadId, input: [{ type: "text", text }] })
       assert.equal((await completed).status, "completed")
+      return requests.slice(first)
     },
     startPlan: async () => {
       appendFileSync(join(cwd, ".oh-my-codex/plans/typed.md"), "# Draft\n## Todos\n- [ ] 1. Check fixture\n")
@@ -846,6 +851,7 @@ async function exercise() {
     },
   }
   const verified = await desktopChecks(desktop)
+  await memoryChecks(desktop)
   verified.push(...(await fullRoster(desktop)))
   assert.equal(verified.length, 24)
   assert.equal(new Set(verified.map((r) => r.delivery)).size, verified.length)

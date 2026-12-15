@@ -2,6 +2,7 @@ import { config } from "./config.mjs"
 import { bindRun } from "./hooks.mjs"
 import { roleGuard } from "./plan-observation.mjs"
 import { loop } from "./loop.mjs"
+import { memoryReads } from "./memory/schema.mjs"
 import { memory } from "./memory.mjs"
 import { language } from "./mcp/lsp.mjs"
 import { research } from "./research.mjs"
@@ -78,7 +79,7 @@ export function invoke(ctx, name, args, signal) {
   const mutating =
     execution ||
     (name === "omo_plan" && args.action !== "inspect") ||
-    (name === "omo_memory" && ["remember", "forget"].includes(args.action)) ||
+    (name === "omo_memory" && !memoryReads.has(args.action)) ||
     (name === "omo_research" && args.action !== "audit")
   check(!mutating || ctx.permission !== "plan", "OMO mutations are disabled in Codex Plan mode")
   check(
@@ -98,7 +99,7 @@ export function invoke(ctx, name, args, signal) {
       const result = (name === "omo_task" ? task : workflow)(ctx, args, settings)
       if (result.key) {
         try {
-          bindRun(ctx, result)
+          bindRun(ctx, result, settings, name === "omo_task" ? args : undefined)
         } catch {
           result.warning = "Saved work but could not register automatic continuation."
         }

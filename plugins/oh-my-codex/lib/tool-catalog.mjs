@@ -1,24 +1,15 @@
+import { str, many, oneOf, bool, number, object, tool } from "./tool-schema.mjs"
+import { memoryTool } from "./memory/schema.mjs"
 import { loopOperations } from "./loop.mjs"
 import { languageTools } from "./mcp/lsp.mjs"
 import { probes } from "./execution.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { grades } from "./routing.mjs"
 
-const str = (description) => ({ type: "string", description })
-const many = (description) => ({ type: "array", description, items: { type: "string" } })
-const oneOf = (...values) => ({ type: "string", enum: values })
-const bool = { type: "boolean" }
-const number = (description) => ({ type: "integer", minimum: 1, description })
 const key = str("Unique project run slug. Reuse for the same work only.")
 const role = str("Built-in or personal role. Built-ins include " + Object.keys(roles).join(", "))
 const category = oneOf(...Object.keys(categories), ...Object.keys(categoryAliases))
 const overrides = { model: str("Optional listed Codex GPT model id"), reasoning_effort: oneOf(...grades) }
-const object = (properties, required) => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-})
 const scenario = str("Concrete, repeatable real-surface scenario")
 const expectedEvidence = str("Observable pass condition and evidence")
 const userModel = oneOf("happy", "edge", "regression", "adversarial")
@@ -38,15 +29,6 @@ const node = object(
   },
   ["id", "prompt"],
 )
-
-function tool(name, description, properties, required, readOnlyHint = false) {
-  return {
-    name: "omo_" + name,
-    description,
-    inputSchema: object(properties, required),
-    annotations: { readOnlyHint, openWorldHint: false },
-  }
-}
 
 export const tools = [
   tool(
@@ -208,17 +190,7 @@ export const tools = [
     ["role"],
     true,
   ),
-  tool(
-    "memory",
-    "Search or manage project-scoped Markdown notes in private plugin data. Save only durable, non-sensitive facts. Forget removes a current note but preserves Git history.",
-    {
-      action: oneOf("list", "read", "remember", "forget", "history", "search"),
-      key: str("Note slug"),
-      text: str("Fact and verification context"),
-      query: str("Search terms"),
-    },
-    ["action"],
-  ),
+  memoryTool,
   tool(
     "research",
     "Build an OMO claim ledger. Record claim, observe support and contradictions, review counter-search results, then audit citation coverage. Sources are supplied by the researcher.",

@@ -144,7 +144,7 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
     ["plan-consultant", "architect"],
     ["plan-reviewer", "deep"],
   ]
-  const all = { agents: {}, categories: {} }
+  const all = { agents: {}, categories: {}, memory: { worker_recall: true } }
   const roster = groups.map(([role, category], i) => {
     const choice = { model: [luna, sol, parent][i % 3], reasoning: ["high", "medium", "xhigh", "low"][i % 4] }
     if (role === "executor") all.categories[category] = choice
@@ -152,6 +152,14 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
     return { role, category, model: choice.model, effort: choice.reasoning }
   })
   writeFileSync(join(home, "oh-my-codex", "settings.jsonc"), JSON.stringify(all))
+  const shared = "WORKER_POLICY_FIXTURE_6625"
+  await call("omo_memory", {
+    action: "remember",
+    key: "worker-policy",
+    text: shared,
+    pinned: true,
+    workers: ["*"],
+  })
   const results = []
   for (let offset = 0; offset < roster.length; offset += 4) {
     await newThread()
@@ -187,6 +195,11 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
     const { workers } = await call("omo_status", { detail: "workers" })
     for (const row of rows) {
       const target = "/root/" + row.spawn.task_name
+      assert.equal(
+        readWorker(target)?.includes(shared),
+        row.role !== "plan-reviewer",
+        row.role + " memory scope",
+      )
       results.push(
         reviewRow(
           row,

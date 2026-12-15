@@ -20,6 +20,8 @@ import { ready } from "./graph.mjs"
 import { clearPending, desktopResult, startWorker } from "./desktop.mjs"
 import { syncClaims } from "./worker-claim.mjs"
 import { observeVerdict } from "./plan-dispatch.mjs"
+import { memoryReminder, observeCheck, observeCompletion } from "./memory/learning.mjs"
+import { matchWorker, workerRecall } from "./memory/recall.mjs"
 import { continuation, reference, currentRun, progress, sessionGuidance } from "./session-guidance.mjs"
 
 const threadLock = (id) => sessionFile(id) + ".lock"
@@ -32,7 +34,7 @@ function extra(event, fragments) {
 
 // Arm continuation only through a successful tool call in the same turn.
 // A repository's boulder file or a different thread can never arm the hook.
-export function bindRun(ctx, result) {
+export function bindRun(ctx, result, settings, args) {
   if (!ctx.data || (!ctx.turn && !ctx.hostBound)) return
   locked(ctx.data, threadLock(ctx.session), () => {
     const file = sessionFile(ctx.session)
@@ -46,6 +48,7 @@ export function bindRun(ctx, result) {
       state.key = state.active.at(-1) ?? result.key
     }
     syncClaims(state, result)
+    observeCompletion({ ctx, state, settings }, result, args)
     write(ctx.data, file, state)
   })
 }
@@ -106,6 +109,8 @@ function stop(ctx, state, event, settings) {
     const nudge = recordClaims(state, text, settings.claimReceiptNudge)
     if (nudge) return { decision: "block", reason: `${continuation} ${nudge}` }
   }
+  const reflection = memoryReminder(ctx, state, settings)
+  if (reflection) return { decision: "block", reason: continuation + " " + reflection }
   return noAction
 }
 
@@ -145,6 +150,7 @@ function editFeedback(ctx, state, event, settings, plugin) {
   if (typeof command !== "string") return []
   if (event.tool_name === "Bash") {
     if (settings.checks && !event.agent_id) observe(ctx, state, event)
+    const hint = !event.agent_id && observeCheck(ctx, state, event, settings)
     if (
       settings.checks &&
       settings.githubReminder &&
@@ -156,10 +162,11 @@ function editFeedback(ctx, state, event, settings, plugin) {
     ) {
       state.githubHint = true
       return [
+        hint,
         `OMO GitHub reminder. Use the connected GitHub tools where available. For missing operations use the approved CLI. See ${join(plugin, "skills/github/SKILL.md")} for review, evidence and head checks.`,
       ]
     }
-    return []
+    return [hint]
   }
   if (completedResult(event.tool_response).failed) return []
   const { files, warnings } = patchInfo(ctx.root, command, event.tool_input)
@@ -187,7 +194,7 @@ function editFeedback(ctx, state, event, settings, plugin) {
 export function hook(event, { data, plugin, home }) {
   const type = event.hook_event_name
   if (!event.session_id || !event.cwd || !data || !plugin) return noAction
-  const ctx = context(event.cwd, event.session_id, data)
+  const ctx = { ...context(event.cwd, event.session_id, data), home }
   mkdirSync(data, { recursive: true, mode: 0o700 })
   const file = sessionFile(ctx.session)
   return locked(data, threadLock(ctx.session), () => {
@@ -212,6 +219,7 @@ export function hook(event, { data, plugin, home }) {
     } else if (type === "PreToolUse") {
       output = preTool(ctx, state, event, settings)
       trackLaunch(state, event, output.hookSpecificOutput)
+      matchWorker(ctx, state, event, settings)
     } else if (type === "PostToolUse") {
       desktopResult(state, event)
       correlateLaunch(state, event)
@@ -236,6 +244,7 @@ export function hook(event, { data, plugin, home }) {
           startup,
           named && settings.presets && calibration(event.model ?? state.model, named.kind),
           named?.instructions,
+          startup && reference("Relevant local OMO notes", workerRecall(ctx, state, event, settings)),
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",
         ])
       }

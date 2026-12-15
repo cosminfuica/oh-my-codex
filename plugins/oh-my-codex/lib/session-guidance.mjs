@@ -3,7 +3,8 @@ import { slug } from "./storage.mjs"
 import { advice } from "./advisor.mjs"
 import { arming, binding, detect, wantsStop } from "./keywords.mjs"
 import { calibration, directive, presetFor } from "./prompts.mjs"
-import { recall } from "./memory.mjs"
+import { recall } from "./memory/recall.mjs"
+import { beginMemory } from "./memory/learning.mjs"
 import { projectRules } from "./rules.mjs"
 import { getRun } from "./run-store.mjs"
 import { commandSkill } from "./skills.mjs"
@@ -68,6 +69,14 @@ function recovery(run) {
     .join(" ")
 }
 
+function memoryReference(ctx, state, settings, event) {
+  try {
+    return reference("Relevant local OMO notes", recall(ctx, state, settings, event))
+  } catch {
+    return "OMO project memory could not be read. Inspect it with omo_memory before relying on it."
+  }
+}
+
 export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }, event) {
   const enabled = (name) => !settings.disabledSkills.includes(name)
   const type = event.hook_event_name
@@ -88,6 +97,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       settings.presets && calibration(state.model),
       guide && taskUsage,
       settings.rules && reference("OMO project context", projectRules(ctx.root)),
+      memoryReference(ctx, state, settings, event),
       settings.advisor &&
         enabled("init-deep") &&
         !event.agent_id &&
@@ -172,12 +182,8 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     state.taskGuidance = true
     fragments.push(taskUsage)
   }
-  if (!automatic && settings.memory && settings.recall && !state.interrupted) {
-    try {
-      fragments.push(reference("Relevant local OMO notes", recall(ctx, prompt)))
-    } catch {
-      fragments.push("OMO project memory could not be read. Inspect it with omo_memory before relying on it.")
-    }
+  if (!automatic) {
+    fragments.push(beginMemory(state, event, settings), memoryReference(ctx, state, settings, event))
   }
   return fragments
 }

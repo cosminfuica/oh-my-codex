@@ -47,6 +47,11 @@ export function observe(ctx, state, event, files) {
       entryId,
       paths: files.slice(0, 6).map((f) => f.slice(0, 256)),
       relevant: files.some(isRelevantPath),
+      leadEdit:
+        !event.agent_id &&
+        event.turn_id === state.turn &&
+        files.length <= 6 &&
+        files.every((path) => path.length <= 240),
     })
     timeline.edits = timeline.edits.slice(-32)
     return

@@ -227,13 +227,14 @@ export function sessionContext(data, id) {
     turn: bound.turn,
     model: bound.model,
     interrupted: bound.interrupted,
+    memoryDisabled: bound.memoryTurn?.disabled,
     planning: bound.planning,
     executing: bound.executing,
     planOnly: bound.planOnly,
     plans: bound.plans ?? [],
     reviewSpawns: bound.reviewSpawns ?? [],
     verifierSpawns: bound.verifierSpawns ?? [],
-    dispatches: bound.dispatches ?? [],
+    dispatches: (bound.dispatches ?? []).map(({ memory, ...publicFields }) => publicFields),
     workerRoles: bound.workerRoles ?? [],
   }
 }

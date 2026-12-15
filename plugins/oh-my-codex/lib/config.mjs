@@ -4,6 +4,7 @@ import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
 import { grades, modelCatalog, readRoute } from "./routing.mjs"
+import { defaultMemory, memorySettings } from "./memory/settings.mjs"
 
 const keepStrings = (token) => (token[0] === '"' ? token : " ")
 
@@ -114,6 +115,7 @@ export function config(root, home, model) {
     modelRouting: false,
     keywords: true,
     memory: true,
+    memoryPolicy: defaultMemory(),
     recall: true,
     rules: true,
     checks: true,
@@ -198,7 +200,7 @@ export function config(root, home, model) {
           options.keywords = false
         }
         // A checkout cannot turn an opted-out feature back on.
-        if (layer.memory?.enabled === false) options.memory = false
+        memorySettings(options, layer.memory, personal, warnings)
         for (const key of [
           "presets",
           "keywords",
@@ -238,9 +240,11 @@ export function config(root, home, model) {
         `Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`,
       )
       options.recall = false
+      options.memoryPolicy = defaultMemory()
       options.continuation = false
     }
   }
+  if (options.disabledSkills.includes("memory")) options.memory = false
   return {
     ...options,
     efforts,

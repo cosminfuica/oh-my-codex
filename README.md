@@ -27,6 +27,10 @@ npm run verify:installed
 
 A fresh specialist can use its own prompt, listed Codex model and reasoning effort. See [worker profiles and desktop verification](docs/dispatch.md) for a settings example and fallback order. With trusted hooks, ask “Use fresh Explore and Gate Reviewer workers with my configured profiles. Verify their public OMO receipts and report the model and effort for each.” The lead should check the returned handles against `omo_status` detail `workers` and the app's settings. A role preview alone creates no worker.
 
+## Remember project decisions
+
+Ask “What does Oh My Codex remember about how we run tests? Verify it against this checkout.” Private Git-backed notes survive new chats. The [project memory guide](docs/memory.md) shows how to enable automatic learning from verified work, review corrections, share a clone's linked worktrees and send relevant excerpts to selected workers. Fresh installs use explicit writes and lead-only recall. Codex's own memory can stay enabled.
+
 ## Included tools
 
 The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 20 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
