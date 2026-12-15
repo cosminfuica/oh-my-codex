@@ -1,0 +1,134 @@
+import { check, parts, slug, string } from "./storage.mjs"
+import { profile } from "./roles.mjs"
+
+function array(items, label, max = 256) {
+  check(Array.isArray(items) && items.length <= max, `Expected an array of up to ${max} ${label}`)
+  return items
+}
+
+export function buildNodes(input, mode, previous = []) {
+  const result = previous.slice()
+  check(array(input, "nodes", 1000).length > 0, "Provide one or more task nodes")
+  for (const raw of input) {
+    const { role, category } = profile(raw.role, raw.category)
+    const id = slug(raw.id, "task id")
+    const prompt = string(raw.prompt, "task prompt", 12000)
+    const criteria = array(raw.criteria ?? [prompt], "criteria", 32).map(c => string(c, "criterion", 12000))
+    check(criteria.length, "At least one criterion is required")
+    const dependsOn = mode === "loop" ? result.slice(-1).map(n => n.id)
+      : array(raw.dependsOn ?? [], "dependencies", 1000).map(d => slug(d, "dependency"))
+    const writes = array(raw.writes ?? [], "write scopes").map(path => {
+      const file = parts(path).join("/")
+      check(!/[?*[\]]/.test(file), "Write scopes must be concrete relative files or directories")
+      return file
+    })
+    check(!writes.length || role === "executor" ||
+      (["qa", "qa-executor", "gate-reviewer", "code-reviewer"].includes(role) && writes.every(path => path.startsWith(".oh-my-codex/evidence/"))),
+      `${role} is a read-only role outside its assigned evidence directory`)
+    check(!["plan-reviewer", "plan-consultant"].includes(role), "Plan roles are reserved for planning with a draft")
+    result.push({
+      id, role, category, prompt, dependsOn, writes, criteria,
+      skills: array(raw.skills ?? [], "skills", 16).map(s => slug(s, "skill")),
+      status: mode === "execute" ? raw.status : "pending", final: mode === "execute" && raw.final,
+      attempt: 0, proofs: [],
+    })
+  }
+  validate(result)
+  return result
+}
+
+export function validate(nodes) {
+  check(Array.isArray(nodes) && nodes.length && nodes.length <= 1000, "A run supports 1–1000 nodes")
+  const byId = new Map(nodes.map(n => [n.id, n]))
+  check(byId.size === nodes.length, "Duplicate task id")
+  const visiting = new Set(), done = new Set()
+  function visit(id) {
+    if (done.has(id)) return
+    check(!visiting.has(id), `Dependency cycle involving ${id}`)
+    const node = byId.get(id)
+    check(node, `Unknown dependency ${id}`)
+    visiting.add(id)
+    for (const d of node.dependsOn) visit(d)
+    visiting.delete(id)
+    done.add(id)
+  }
+  for (const node of nodes) visit(node.id)
+}
+
+function overlaps(a, b) {
+  const left = a.toLowerCase(), right = b.toLowerCase()
+  return left === right || left.startsWith(right + "/") || right.startsWith(left + "/")
+}
+
+// Select a maximal disjoint wave in declaration order. A dependent is ready
+// as soon as its own producers finish, independent of other running tasks.
+export function ready(run, concurrency) {
+  if (run.status !== "active") return []
+  const byId = new Map(run.nodes.map(n => [n.id, n]))
+  const running = run.nodes.filter(n => n.status === "running")
+  const occupied = running.flatMap(n => n.writes)
+  const selected = []
+  for (const n of run.nodes) {
+    if (selected.length + running.length >= concurrency) break
+    if (n.status !== "pending" || n.writes.some(p => occupied.some(q => overlaps(p, q)))) continue
+    if (n.dependsOn.some(id => {
+      const state = byId.get(id).status
+      return state !== "completed" && !(n.final && state === "blocked")
+    })) continue
+    occupied.push(...n.writes)
+    selected.push(n)
+  }
+  return selected
+}
+
+export function settle(run) {
+  if (["paused", "cancelled"].includes(run.status)) return
+  const byId = new Map(run.nodes.map(n => [n.id, n]))
+  // Propagate blocked rows, but allow final review to check what actually landed.
+  const clear = new Set()
+  function blocked(n) {
+    if (n.status === "blocked") return true
+    if (n.final || n.status !== "pending" || clear.has(n.id)) return false
+    const cause = n.dependsOn.find(id => blocked(byId.get(id)))
+    if (!cause) { clear.add(n.id); return false }
+    n.status = "blocked"
+    n.blockedBy = cause
+    n.outcome = "Blocked by " + cause
+    if (run.plan) run.ledger.push({ event: "block", session: run.session, at: run.updatedAt,
+      id: n.id, attempt: n.attempt, status: n.status, summary: n.outcome })
+    return true
+  }
+  run.nodes.forEach(blocked)
+  run.status = run.nodes.every(n => n.status === "completed") ? "completed"
+    : run.nodes.every(n => ["completed", "blocked", "failed"].includes(n.status)) ? "blocked" : "active"
+  if (!run.nodes.some(n => n.status === "running") && !ready(run, 1).length && run.status === "active") {
+    run.status = "blocked"
+  }
+}
+
+export function reset(node) {
+  node.status = "pending"
+  node.proofs = []
+  delete node.blockedBy
+  delete node.outcome
+  delete node.worker
+}
+
+export function retry(run, node) {
+  check(["failed", "blocked", "running"].includes(node.status), "Retry only a failed, blocked or interrupted task")
+  check(!node.blockedBy, `Retry the blocking dependency ${node.blockedBy} first`)
+  const affected = new Set([node.id])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const other of run.nodes) {
+      if (affected.has(other.id) || !other.dependsOn.some(id => affected.has(id))) continue
+      check(other.status !== "running", `Resolve running dependent ${other.id} before retrying`)
+      affected.add(other.id)
+      changed = true
+    }
+  }
+  for (const n of run.nodes) {
+    if (n === node || (affected.has(n.id) && (n.blockedBy || n.final))) reset(n)
+  }
+}
