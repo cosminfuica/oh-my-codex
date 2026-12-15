@@ -25,7 +25,13 @@ const TABLE = [
     ["centimeter", "centimeters", "centimetre", "centimetres", "\uC13C\uD2F0\uBBF8\uD130"],
   ], // sentimiteo
   ["m", "length", "1", "open", ["meter", "meters", "metre", "metres", "\uBBF8\uD130"]], // miteo
-  ["km", "length", "1000", "open", ["kilometer", "kilometers", "kilometre", "kilometres", "\uD0AC\uB85C\uBBF8\uD130"]], // killomiteo
+  [
+    "km",
+    "length",
+    "1000",
+    "open",
+    ["kilometer", "kilometers", "kilometre", "kilometres", "\uD0AC\uB85C\uBBF8\uD130"],
+  ], // killomiteo
   ["g", "mass", "1", "closed", ["gram", "grams", "\uADF8\uB7A8"]], // geuraem
   ["kg", "mass", "1000", "closed", ["kilogram", "kilograms", "\uD0AC\uB85C\uADF8\uB7A8"]], // killogeuraem
   ["t", "mass", "1000000", "closed", ["ton", "tons", "tonne", "tonnes", "\uD1A4"]], // ton
@@ -84,7 +90,9 @@ const TABLE = [
 ]
 
 const parse = (text) =>
-  text.includes("/") ? div(fromDecimal(text.split("/")[0]), fromDecimal(text.split("/")[1])) : fromDecimal(text)
+  text.includes("/")
+    ? div(fromDecimal(text.split("/")[0]), fromDecimal(text.split("/")[1]))
+    : fromDecimal(text)
 const squash = (raw) => raw.replace(/\s+/g, "")
 
 const ENTRIES = new Map()
@@ -95,7 +103,13 @@ const WORD = new Map()
 /** Aliases written with their own spacing ("percentage points"), by lower-case text. */
 const SPACED = new Map()
 for (const [token, dimension, factor, reading, aliases, offset] of TABLE) {
-  const entry = Object.freeze({ token, dimension, factor: parse(factor), offset: parse(offset ?? "0"), reading })
+  const entry = Object.freeze({
+    token,
+    dimension,
+    factor: parse(factor),
+    offset: parse(offset ?? "0"),
+    reading,
+  })
   ENTRIES.set(token, entry)
   for (const alias of [token, ...aliases]) {
     const key = squash(alias)

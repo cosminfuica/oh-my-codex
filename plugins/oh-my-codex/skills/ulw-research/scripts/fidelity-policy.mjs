@@ -60,7 +60,12 @@ export const FIDELITY_VALUE_RULES = Object.freeze({
 export const SOURCE_FLOOR_RULES = Object.freeze([
   Object.freeze({ kind: "standard", form: "standard", pattern: /^standard$/iu, listed: false }),
   Object.freeze({ kind: "primary", form: "primary only", pattern: /^primary only$/iu, listed: false }),
-  Object.freeze({ kind: "pointed", form: "pointed only: <list>", pattern: /^pointed only:\s*(.+)$/iu, listed: true }),
+  Object.freeze({
+    kind: "pointed",
+    form: "pointed only: <list>",
+    pattern: /^pointed only:\s*(.+)$/iu,
+    listed: true,
+  }),
   Object.freeze({ kind: "classes", form: "classes: <list>", pattern: /^classes:\s*(.+)$/iu, listed: true }),
 ])
 const lineOf = (text, at) => text.slice(0, at).split("\n").length
@@ -102,7 +107,9 @@ export function parseSourceFloor(value) {
     if (rule.kind === "standard") return null
     return rule.listed ? { kind: rule.kind, list: listOf(match[1]) } : { kind: rule.kind }
   }
-  throw new CliError(`source floor "${value}" is not ${SOURCE_FLOOR_RULES.map((rule) => rule.form).join(", ")}`)
+  throw new CliError(
+    `source floor "${value}" is not ${SOURCE_FLOOR_RULES.map((rule) => rule.form).join(", ")}`,
+  )
 }
 
 function hostOf(url) {
@@ -115,7 +122,8 @@ export function sourceInsideFloor(rule, sourceId, meta) {
   if (rule.kind === "pointed") return rule.list.includes(sourceId) || rule.list.includes(meta.url)
   const host = hostOf(meta.url)
   return (
-    host !== null && rule.list.some((entry) => host === entry.toLowerCase() || host.endsWith(`.${entry.toLowerCase()}`))
+    host !== null &&
+    rule.list.some((entry) => host === entry.toLowerCase() || host.endsWith(`.${entry.toLowerCase()}`))
   )
 }
 
@@ -225,7 +233,12 @@ export function policyErrors(text, found, ledger, sessionDir, policy) {
     const named = outside.map((id) => id ?? "no source").join(", ")
     if (outside.length > 0)
       errors.push(
-        defect("source_outside_floor", pointer, text, `${row.fact_id} rests on ${named}, outside the source floor`),
+        defect(
+          "source_outside_floor",
+          pointer,
+          text,
+          `${row.fact_id} rests on ${named}, outside the source floor`,
+        ),
       )
   }
   return { errors, cacheChanged }

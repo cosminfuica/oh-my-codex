@@ -20,7 +20,8 @@ export const EXEMPT_KINDS = Object.freeze(["opinion", "recommendation"])
 export const isExemptKind = (kind) => EXEMPT_KINDS.includes(kind)
 const DECIMAL = /^-?\d+(?:\.\d+)?$/
 /** Gaps and Contradictions headings (English, and the Korean gap/limit/contradiction/conflict words). */
-const GAPS_HEADING = /\b(?:gaps?|contradictions?|unresolved)\b|\uACF5\uBC31|\uD55C\uACC4|\uBAA8\uC21C|\uC0C1\uCDA9/i
+const GAPS_HEADING =
+  /\b(?:gaps?|contradictions?|unresolved)\b|\uACF5\uBC31|\uD55C\uACC4|\uBAA8\uC21C|\uC0C1\uCDA9/i
 
 /** Canonical unit token, or the raw unit without spaces, lowercased; "" for none. */
 export function unitKey(unit) {
@@ -63,7 +64,8 @@ export function proseSentences(ctx) {
   const blocks = []
   for (const { node, scope } of ctx.elements) {
     if (node.tag !== "p" && node.tag !== "li") continue
-    if (node.tag === "li" && descendants(node).some((child) => child.tag === "p" || child.tag === "li")) continue
+    if (node.tag === "li" && descendants(node).some((child) => child.tag === "p" || child.tag === "li"))
+      continue
     if (closest(node, (cur) => CONTAINERS.has(cur.tag))) continue
     const { text, facts } = serialize(node, { text: "", facts: [] })
     const sentences = splitSentences(text).map((s) => ({
@@ -135,7 +137,9 @@ export function bindingChecks(ctx, claims, ledger) {
     )
     for (const sentence of block.sentences) {
       const bound =
-        sentence.facts.length > 0 || ctx.util.citationMarker.test(sentence.text) || sentence.text.includes("{{")
+        sentence.facts.length > 0 ||
+        ctx.util.citationMarker.test(sentence.text) ||
+        sentence.text.includes("{{")
       if (findings && !exempt && !bound)
         out.push(
           ctx.defect(

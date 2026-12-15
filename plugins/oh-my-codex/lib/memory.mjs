@@ -9,14 +9,30 @@ function repository(ctx, create) {
   const dir = safePath(ctx.data, `memory/${ctx.project}.git`, create)
   function git(args, input, allowMissing = false) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")))
-    const result = spawnSync("git", ["--no-pager", "-c", `core.hooksPath=${devNull}`, "--git-dir", dir, ...args], {
-      env: { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1",
-        GIT_AUTHOR_NAME: "OMO", GIT_COMMITTER_NAME: "OMO",
-        GIT_AUTHOR_EMAIL: "omo@localhost", GIT_COMMITTER_EMAIL: "omo@localhost" },
-      input, encoding: "utf8", timeout: 3000, maxBuffer: 2 * 1024 * 1024,
-    })
+    const result = spawnSync(
+      "git",
+      ["--no-pager", "-c", `core.hooksPath=${devNull}`, "--git-dir", dir, ...args],
+      {
+        env: {
+          ...env,
+          GIT_CONFIG_GLOBAL: devNull,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_AUTHOR_NAME: "OMO",
+          GIT_COMMITTER_NAME: "OMO",
+          GIT_AUTHOR_EMAIL: "omo@localhost",
+          GIT_COMMITTER_EMAIL: "omo@localhost",
+        },
+        input,
+        encoding: "utf8",
+        timeout: 3000,
+        maxBuffer: 2 * 1024 * 1024,
+      },
+    )
     if (allowMissing && result.status === 1) return ""
-    check(result.status === 0, `Memory Git operation failed: ${result.error?.message ?? result.stderr?.trim()}`)
+    check(
+      result.status === 0,
+      `Memory Git operation failed: ${result.error?.message ?? result.stderr?.trim()}`,
+    )
     return result.stdout.trimEnd()
   }
   if (!stat(dir)) {
@@ -36,8 +52,28 @@ function repository(ctx, create) {
 }
 
 function tokens(text) {
-  return new Set(text.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(s =>
-    !["with", "the", "and", "use", "this", "you", "for", "from", "ulw", "please", "that", "into"].includes(s)) ?? [])
+  return new Set(
+    text
+      .toLowerCase()
+      .match(/[\p{L}\d]{3,}/gu)
+      ?.filter(
+        (s) =>
+          ![
+            "with",
+            "the",
+            "and",
+            "use",
+            "this",
+            "you",
+            "for",
+            "from",
+            "ulw",
+            "please",
+            "that",
+            "into",
+          ].includes(s),
+      ) ?? [],
+  )
 }
 
 function search(repo, query, limit) {
@@ -49,15 +85,19 @@ function search(repo, query, limit) {
   const contents = repo.git(["cat-file", "--batch"], rows.map(([, h]) => h + "\n").join(""))
   const batch = Buffer.from(contents)
   let offset = 0
-  return rows.map(([key]) => {
-    const end = batch.indexOf(10, offset)
-    const length = Number(batch.toString("utf8", offset, end).split(" ").at(-1))
-    const text = batch.toString("utf8", end + 1, end + 1 + length).trim()
-    offset = end + length + 2
-    const words = tokens(key + " " + text)
-    const score = [...terms].filter(t => words.has(t)).length
-    return { key, score, text: text.slice(0, 900) }
-  }).filter(r => r.score).sort((a, b) => b.score - a.score).slice(0, limit)
+  return rows
+    .map(([key]) => {
+      const end = batch.indexOf(10, offset)
+      const length = Number(batch.toString("utf8", offset, end).split(" ").at(-1))
+      const text = batch.toString("utf8", end + 1, end + 1 + length).trim()
+      offset = end + length + 2
+      const words = tokens(key + " " + text)
+      const score = [...terms].filter((t) => words.has(t)).length
+      return { key, score, text: text.slice(0, 900) }
+    })
+    .filter((r) => r.score)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
 }
 
 export function recall(ctx, prompt) {
@@ -75,8 +115,12 @@ export function memory(ctx, args, settings) {
         check(entries.delete(key), "Unknown memory key")
       } else {
         const text = string(args.text, "memory text", 3000)
-        check(!/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_\w{20,})|\b(?:password|api[_-]?key|token)\s*[:=]\s*\S{6,})/i.test(text),
-          "Remove credentials before saving memory")
+        check(
+          !/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_\w{20,})|\b(?:password|api[_-]?key|token)\s*[:=]\s*\S{6,})/i.test(
+            text,
+          ),
+          "Remove credentials before saving memory",
+        )
         const hash = git(["hash-object", "-w", "--stdin"], text + "\n")
         if (entries.get(key) === hash) return { key, head, changed: false }
         entries.set(key, hash)
@@ -90,15 +134,21 @@ export function memory(ctx, args, settings) {
   }
   const repo = repository(ctx, false)
   switch (action) {
-    case "list": return { keys: [...(repo?.entries.keys() ?? [])], head: repo?.head }
-    case "search": return { matches: search(repo, string(args.query, "query"), 10) }
-    case "history": return { changes: repo?.head ? repo.git(["log", "-25", "--format=%h %cs %s", repo.head]).split("\n") : [] }
+    case "list":
+      return { keys: [...(repo?.entries.keys() ?? [])], head: repo?.head }
+    case "search":
+      return { matches: search(repo, string(args.query, "query"), 10) }
+    case "history":
+      return {
+        changes: repo?.head ? repo.git(["log", "-25", "--format=%h %cs %s", repo.head]).split("\n") : [],
+      }
     case "read": {
       const key = slug(args.key, "memory key")
       const blob = repo?.entries.get(key)
       check(blob, "Unknown memory key")
       return { key, text: repo.git(["cat-file", "blob", blob]) }
     }
-    default: throw new Error("Unknown memory action")
+    default:
+      throw new Error("Unknown memory action")
   }
 }

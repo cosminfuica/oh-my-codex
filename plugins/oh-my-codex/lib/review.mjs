@@ -24,31 +24,63 @@ export function review(ctx, args) {
   if (!inspect) {
     const denial = roleGuard(root, ctx, "plan-reviewer")
     check(!denial, denial)
-    check(ctx.plans?.includes(target), `Read the complete ${target} in this planning session before requesting review`)
+    check(
+      ctx.plans?.includes(target),
+      `Read the complete ${target} in this planning session before requesting review`,
+    )
   }
   function transition() {
     const record = json(root, file) ?? { version: 1, workspace: root, runtime, target, rounds: [] }
-    check(record.version === 1 && record.workspace === root && record.runtime === runtime &&
-      record.target === target && Array.isArray(record.rounds), "Review workspace, runtime or target mismatch")
+    check(
+      record.version === 1 &&
+        record.workspace === root &&
+        record.runtime === runtime &&
+        record.target === target &&
+        Array.isArray(record.rounds),
+      "Review workspace, runtime or target mismatch",
+    )
     const rounds = record.rounds
     const previous = rounds.at(-1)
     const revision = liveHash(root, target)
     const summary = () => {
       const current = rounds.at(-1)
       const stale = current && current.revision !== revision
-      return { plan, target, revision, current, stale: Boolean(stale), approved: Boolean(!stale && current?.status === "approved"),
-        history: rounds.slice(0, -1).map(({ round, revision, status, worker }) => ({ round, revision, status, worker })) }
+      return {
+        plan,
+        target,
+        revision,
+        current,
+        stale: Boolean(stale),
+        approved: Boolean(!stale && current?.status === "approved"),
+        history: rounds
+          .slice(0, -1)
+          .map(({ round, revision, status, worker }) => ({ round, revision, status, worker })),
+      }
     }
     if (inspect) return summary()
-    check(revision && revision === args.revision, "Plan changed or missing. Inspect the live file and start a fresh review.")
+    check(
+      revision && revision === args.revision,
+      "Plan changed or missing. Inspect the live file and start a fresh review.",
+    )
     if (args.action === "init") {
-      check(args.round === previous?.round, "Stale previous round. Inspect the current review before initializing.")
-      check(!previous || previous.revision !== revision || !active.has(previous.status), "A round is already active for this revision")
-      check(!previous || previous.revision !== revision || previous.status !== "approved", "This revision is already approved")
+      check(
+        args.round === previous?.round,
+        "Stale previous round. Inspect the current review before initializing.",
+      )
+      check(
+        !previous || previous.revision !== revision || !active.has(previous.status),
+        "A round is already active for this revision",
+      )
+      check(
+        !previous || previous.revision !== revision || previous.status !== "approved",
+        "This revision is already approved",
+      )
       const number = previous?.number + 1 || 1
       if (number > limit && (number - 1) % limit === 0) {
-        check(ctx.turn && ctx.turn !== previous.turn && args.continueAfterApproval === true,
-          "Review round limit reached. Present the ledger and wait for an explicit user reply to continue.")
+        check(
+          ctx.turn && ctx.turn !== previous.turn && args.continueAfterApproval === true,
+          "Review round limit reached. Present the ledger and wait for an explicit user reply to continue.",
+        )
       }
       const parsed = loadPlan(root, plan)
       check(parsed.revision === revision, "Plan changed during review initialization")
@@ -58,10 +90,23 @@ export function review(ctx, args) {
         previous.result = "superseded_by_plan_change"
         previous.ended = now()
       }
-      rounds.push({ round: randomUUID(), number, lead: session, turn: ctx.turn, revision, status: "pending", created: now() })
+      rounds.push({
+        round: randomUUID(),
+        number,
+        lead: session,
+        turn: ctx.turn,
+        revision,
+        status: "pending",
+        created: now(),
+      })
     } else {
-      check(previous && previous.round === args.round && previous.revision === revision && previous.lead === session,
-        "Stale review round, digest or lead session")
+      check(
+        previous &&
+          previous.round === args.round &&
+          previous.revision === revision &&
+          previous.lead === session,
+        "Stale review round, digest or lead session",
+      )
       const current = previous
       check(active.has(current.status), "Review already terminal")
       if (args.action === "launch") {
@@ -71,8 +116,14 @@ export function review(ctx, args) {
       } else {
         check(current.launch && current.launch === args.launch, "Mismatched launch receipt")
         if (args.action === "complete") {
-          check(current.status === "in_flight" && current.worker === args.worker, "No matching in-flight reviewer")
-          check(["approved", "changes_requested", "inconclusive"].includes(args.verdict), "Missing review verdict")
+          check(
+            current.status === "in_flight" && current.worker === args.worker,
+            "No matching in-flight reviewer",
+          )
+          check(
+            ["approved", "changes_requested", "inconclusive"].includes(args.verdict),
+            "Missing review verdict",
+          )
           current.status = args.verdict
           current.result = string(args.result, "review result", 16000)
           current.ended = now()
@@ -83,12 +134,25 @@ export function review(ctx, args) {
             current.result = "launch_interrupted_without_receipt"
             current.ended = now()
           } else {
-            const worker = typeof args.worker === "string" && /^\/root(?:\/[a-z0-9_]{1,80}){1,8}$/.test(args.worker)
-              ? args.worker : slug(args.worker, "reviewer session id")
-            check(worker !== session && !rounds.some(r => r.worker === worker), "Use a fresh independent reviewer session")
-            check(ctx.reviewSpawns?.some(receipt => receipt.worker === worker && receipt.launch === current.launch &&
-              receipt.round === current.round && receipt.revision === revision && receipt.target === target),
-              "Missing matching Codex reviewer spawn receipt. Use the exact returned worker handle. Interrupt a lost launch.")
+            const worker =
+              typeof args.worker === "string" && /^\/root(?:\/[a-z0-9_]{1,80}){1,8}$/.test(args.worker)
+                ? args.worker
+                : slug(args.worker, "reviewer session id")
+            check(
+              worker !== session && !rounds.some((r) => r.worker === worker),
+              "Use a fresh independent reviewer session",
+            )
+            check(
+              ctx.reviewSpawns?.some(
+                (receipt) =>
+                  receipt.worker === worker &&
+                  receipt.launch === current.launch &&
+                  receipt.round === current.round &&
+                  receipt.revision === revision &&
+                  receipt.target === target,
+              ),
+              "Missing matching Codex reviewer spawn receipt. Use the exact returned worker handle. Interrupt a lost launch.",
+            )
             current.worker = worker
             current.status = "in_flight"
           }

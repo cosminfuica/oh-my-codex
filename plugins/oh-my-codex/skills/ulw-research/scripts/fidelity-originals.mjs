@@ -23,7 +23,10 @@ const [OPEN, CLOSE] = [PAIRS.map((pair) => pair[0]).join(""), PAIRS.map((pair) =
 const inClass = (chars) => chars.replace(/[\\\]\[^-]/g, "\\$&")
 const literal = (chars) => chars.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const ANY = inClass(OPEN + CLOSE)
-const GROUP = new RegExp(PAIRS.map(([open, close]) => `${literal(open)}([^${ANY}]*)${literal(close)}`).join("|"), "gu")
+const GROUP = new RegExp(
+  PAIRS.map(([open, close]) => `${literal(open)}([^${ANY}]*)${literal(close)}`).join("|"),
+  "gu",
+)
 const BRACKET = new RegExp(`[${ANY}]`, "u")
 const folded = (text) => String(text).normalize("NFKC")
 const innerOf = (match) => match.slice(1).find((part) => part !== undefined)
@@ -81,7 +84,13 @@ export function originalProblem(row, shown, rows, valueMode = false) {
 /** Stands for a filled element or another fill-map value in the text after a fill site. */
 const FILLED = "\uFFFC"
 /** After a fill site the grammar also reads the brackets an element never carries as originals. */
-const FOLLOW = [...PAIRS, ["\u300E", "\u300F"], ["\u300A", "\u300B"], ["\u3008", "\u3009"], ["\u27E8", "\u27E9"]]
+const FOLLOW = [
+  ...PAIRS,
+  ["\u300E", "\u300F"],
+  ["\u300A", "\u300B"],
+  ["\u3008", "\u3009"],
+  ["\u27E8", "\u27E9"],
+]
 const dimension = (unit) => dimensionOf(String(unit).replace(/-e\d+$/u, "")) ?? unitKey(unit)
 
 /** What the text after a fill site opens: a bracket group's content, or the clause after a separator (`open`); else null. */
@@ -144,7 +153,9 @@ const SPACE = "[\\s\\u3000]"
 const DIGIT = "[0-9\\uFF10-\\uFF19]"
 /** Each character with the fullwidth form NFKC folds onto it. */
 const wide = (chars) =>
-  [...chars].map((ch) => ch + (/[!-~]/.test(ch) ? String.fromCharCode(ch.charCodeAt(0) + 0xfee0) : "")).join("")
+  [...chars]
+    .map((ch) => ch + (/[!-~]/.test(ch) ? String.fromCharCode(ch.charCodeAt(0) + 0xfee0) : ""))
+    .join("")
 const [WIDE_OPEN, WIDE_CLOSE] = [inClass(wide(OPEN)), inClass(wide(CLOSE))]
 
 /** A pattern reading `rendered` modulo the bracket grammar: NFKC fullwidth forms, bracket style, spacing around brackets. */
@@ -160,7 +171,10 @@ function renderPattern(rendered) {
     else body += `[${inClass(wide(ch))}]`
   }
   // A digit may not run into a render's leading or trailing digit ("1,320 m" holds no "320 m"); a bracket ends the render.
-  return new RegExp(`${/^\d/.test(text) ? `(?<!${DIGIT})` : ""}${body}${/\d$/.test(text) ? `(?!${DIGIT})` : ""}`, "gu")
+  return new RegExp(
+    `${/^\d/.test(text) ? `(?<!${DIGIT})` : ""}${body}${/\d$/.test(text) ? `(?!${DIGIT})` : ""}`,
+    "gu",
+  )
 }
 
 const pairIndex = (ch, side) => [...side].findIndex((open) => open === folded(ch))

@@ -36,7 +36,8 @@ function specificity(selector) {
   const core = selector.replace(/\[[^\]]*\]/g, " [] ")
   const ids = core.match(new RegExp(`#${NAME}`, "gu"))?.length ?? 0
   const classes =
-    (core.match(new RegExp(`\\.${NAME}`, "gu"))?.length ?? 0) + (core.match(/\[\]|:(?!:)[\w-]+/g)?.length ?? 0)
+    (core.match(new RegExp(`\\.${NAME}`, "gu"))?.length ?? 0) +
+    (core.match(/\[\]|:(?!:)[\w-]+/g)?.length ?? 0)
   const tags = core.match(/(?:^|[\s>+~(])[a-z][\w-]*/gi)?.length ?? 0
   return ids * 10000 + classes * 100 + tags
 }
@@ -69,7 +70,9 @@ function matches(sub, node) {
 function context(atRule) {
   const entries = atRule ? atRule.split(/\s(?=@)/) : []
   const layers = entries.filter((entry) => /^@layer\b/i.test(entry)).map((entry) => entry.slice(6).trim())
-  const conditional = entries.some((entry) => !/^@layer\b/i.test(entry) && !/^@media(?:\s+all)?\s*$/i.test(entry))
+  const conditional = entries.some(
+    (entry) => !/^@layer\b/i.test(entry) && !/^@media(?:\s+all)?\s*$/i.test(entry),
+  )
   return {
     conditional,
     layer: layers.length ? layers.join(".") : null,
@@ -174,7 +177,8 @@ export function cssVisibility(root) {
     const candidates = []
     for (const key of new Set(keys))
       for (const entry of index.get(key) ?? []) if (matches(entry.sub, node)) candidates.push(entry)
-    const hiddenAttr = attrs.hidden !== undefined && String(attrs.hidden).trim().toLowerCase() !== "until-found"
+    const hiddenAttr =
+      attrs.hidden !== undefined && String(attrs.hidden).trim().toLowerCase() !== "until-found"
     if (hiddenAttr || (node.tag === "dialog" && attrs.open === undefined))
       candidates.push({ prop: "display", value: "none", rank: [0, 0, 0, 0, -1], certain: true })
     const inline = attrs.style ? (scanRules(`x{${attrs.style}}`)[0]?.declarations ?? []) : []

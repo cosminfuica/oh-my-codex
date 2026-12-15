@@ -27,27 +27,27 @@ npm run verify:installed
 
 The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 20 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
 
-| Server | Use | Requirements |
-| --- | --- | --- |
+| Server        | Use                                                                      | Requirements                                                                              |
+| ------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `oh_my_codex` | Eight workflow, research and memory tools plus six Native language tools | Trusted hooks for the project binding. Language operations also need an installed server. |
-| `_ast_grep` | Structural search, rewrite and rule scans | A local `ast-grep` executable. Preview before applying edits. |
-| `context7` | Resolve a library ID and look up its documentation | An explicit tool call sends the query to Context7. |
-| `grep_app` | Find code examples on public GitHub repositories | An explicit tool call sends the query to grep.app. |
+| `_ast_grep`   | Structural search, rewrite and rule scans                                | A local `ast-grep` executable. Preview before applying edits.                             |
+| `context7`    | Resolve a library ID and look up its documentation                       | An explicit tool call sends the query to Context7.                                        |
+| `grep_app`    | Find code examples on public GitHub repositories                         | An explicit tool call sends the query to grep.app.                                        |
 
 Keep private code, personal data and credentials out of remote queries. See [settings and opt-outs](docs/operations.md#mcp-servers) for endpoints, local requirements and limits.
 
 ## Choose a workflow
 
-| Try this prompt | Expected behavior |
-| --- | --- |
-| `ulw Fix the CSV parser. Reproduce the bug and test the CLI.` | Size the risk, register criteria, implement, exercise the real interface, clean up and review. |
-| `ulw-plan Add an offline export. Stop after the reviewed plan.` | Explore, resolve material decisions, write one Markdown plan and run the requested review. |
-| `hyperplan Design a resumable import with no duplicate records.` | Compare approaches through five specialist roles before producing a plan. |
-| `ulw-execute offline-export` | Read `.oh-my-codex/plans/offline-export.md`, claim ready rows, record proof and synchronize progress. |
-| `ulw-loop Repair the streaming parser and verify recovery after interruption.` | Work through a durable brief, per-goal criteria, steering, evidence and review checkpoints. |
-| `run mass ulw on the three independent adapters and their integration tests` | Schedule a dependency graph with exclusive write scopes and verify the combined result. |
-| `use ulw-research to compare these releases against their changelogs` | Track claims, disagreements and sources, verify figures and check the promised deliverables. |
-| `init-deep Refresh the guidance for this repository.` | Measure the tree and suggest or update scoped `AGENTS.md` files. |
+| Try this prompt                                                                | Expected behavior                                                                                     |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `ulw Fix the CSV parser. Reproduce the bug and test the CLI.`                  | Size the risk, register criteria, implement, exercise the real interface, clean up and review.        |
+| `ulw-plan Add an offline export. Stop after the reviewed plan.`                | Explore, resolve material decisions, write one Markdown plan and run the requested review.            |
+| `hyperplan Design a resumable import with no duplicate records.`               | Compare approaches through five specialist roles before producing a plan.                             |
+| `ulw-execute offline-export`                                                   | Read `.oh-my-codex/plans/offline-export.md`, claim ready rows, record proof and synchronize progress. |
+| `ulw-loop Repair the streaming parser and verify recovery after interruption.` | Work through a durable brief, per-goal criteria, steering, evidence and review checkpoints.           |
+| `run mass ulw on the three independent adapters and their integration tests`   | Schedule a dependency graph with exclusive write scopes and verify the combined result.               |
+| `use ulw-research to compare these releases against their changelogs`          | Track claims, disagreements and sources, verify figures and check the promised deliverables.          |
+| `init-deep Refresh the guidance for this repository.`                          | Measure the tree and suggest or update scoped `AGENTS.md` files.                                      |
 
 Use `stop` or `pause` to disarm continuation. For a durable handoff, ask the lead to pause the run, account for workers and report the run key. Resume by key in the same project. Resume a native loop in its original thread.
 
@@ -68,6 +68,10 @@ npm run benchmark:replay
 The first command runs local tests, including the [Native registration audit](test/coverage.test.mjs). The second installs the plugin in a disposable Codex home, drives a real app server against local synthetic responses and verifies hook, MCP and child-agent behavior. The last replays the recorded solutions against independent graders. None uses model quota. `npm run check` runs the first two. Tests report whether ast-grep and TypeScript 7 could run locally. `npm run test:mcp:live` is separate and sends fixed public examples to both external services.
 
 The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets and 20 worker cases. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
+
+## Formatting
+
+With Biome 2.6.11 on your PATH, run `npm run format` to format the project and `npm run format:check` to verify it. The [formatting scope](biome.json) includes the plugin and marketplace manifests, runtime modules, helper modules, maintainer scripts, test harnesses and repository documentation. Upstream reference material, model-facing Markdown, captured registration data, licenses and recorded benchmark inputs and patches retain their original formatting. Biome is only needed for development.
 
 ## Attribution
 

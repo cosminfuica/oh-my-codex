@@ -1,4 +1,8 @@
-import {ASTRA_DAG_RUN_VERIFICATION_DIRECTIVE,ASTRA_DAG_VERIFICATION_DIRECTIVE,DAG_VERIFICATION_DIRECTIVE} from "./native/task/handoff.mjs"
+import {
+  ASTRA_DAG_RUN_VERIFICATION_DIRECTIVE,
+  ASTRA_DAG_VERIFICATION_DIRECTIVE,
+  DAG_VERIFICATION_DIRECTIVE,
+} from "./native/task/handoff.mjs"
 
 // Native task/usage-guidance.ts is a separate first-turn message. Codex
 // delivers worker notifications itself and requires the lead to collect them.
@@ -12,9 +16,12 @@ export const taskUsage = [
 
 // Keep the narrow model-core/src/model-family-detectors.ts predicate. The
 // Astra category selector is broader than the DAG completion selector.
-export function graphCheck(model,scope) {
+export function graphCheck(model, scope) {
   const name = model?.trim().toLowerCase().split("/").at(-1) ?? ""
-  const astra = /^gpt-6(?:\.2)?-astra(?:-(?:fast|ultrafast))?(?:(?:\s*:\s*|\s+)(?:none|minimal|low|medium|high|xhigh|max|auto)|\s*\((?:none|minimal|low|medium|high|xhigh|max|auto)\))?$/.test(name)
+  const astra =
+    /^gpt-6(?:\.2)?-astra(?:-(?:fast|ultrafast))?(?:(?:\s*:\s*|\s+)(?:none|minimal|low|medium|high|xhigh|max|auto)|\s*\((?:none|minimal|low|medium|high|xhigh|max|auto)\))?$/.test(
+      name,
+    )
   if (!astra) return DAG_VERIFICATION_DIRECTIVE
-  return scope==="run" ? ASTRA_DAG_RUN_VERIFICATION_DIRECTIVE : ASTRA_DAG_VERIFICATION_DIRECTIVE
+  return scope === "run" ? ASTRA_DAG_RUN_VERIFICATION_DIRECTIVE : ASTRA_DAG_VERIFICATION_DIRECTIVE
 }

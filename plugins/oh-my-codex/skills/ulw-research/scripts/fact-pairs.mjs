@@ -40,7 +40,9 @@ const isHedgeAt = (text, match) => {
   if (match.index !== 0) return false
   // At the start of a text a capital is only sentence case, so the word still hedges - unless it is a
   // month name followed by a date number ("May 2024 sales rose.").
-  return !(MONTH_WORDS.has(match[0].toLowerCase()) && /^\s+\p{Nd}/u.test(text.slice(match.index + match[0].length)))
+  return !(
+    MONTH_WORDS.has(match[0].toLowerCase()) && /^\s+\p{Nd}/u.test(text.slice(match.index + match[0].length))
+  )
 }
 
 export const hasHedge = (text) => {
@@ -146,8 +148,8 @@ function claimPairs(ctx, block, sentence, byClaim, slug, reportLang) {
       source_lang: lang(claim.statement),
       report_lang: reportLang ?? lang(sentence.text),
       force_strong:
-        lexiconChecks([{ pair_id: "c", quote: claim.statement, sentence: sentence.text }]).forceStrong.length > 0 ||
-        tailDropsHedge(claim.statement, sentence.text),
+        lexiconChecks([{ pair_id: "c", quote: claim.statement, sentence: sentence.text }]).forceStrong
+          .length > 0 || tailDropsHedge(claim.statement, sentence.text),
     }))
 }
 

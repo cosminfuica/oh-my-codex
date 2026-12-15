@@ -17,7 +17,15 @@ function strictIso(value) {
   if (!match) return null
   const [y, mo, d, h, mi, s, oh = 0, om = 0] = match.slice(1).map((part) => Number(part ?? 0))
   const day = new Date(Date.UTC(y, mo - 1, d))
-  if (day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d || h > 23 || mi > 59 || s > 59 || oh > 23 || om > 59)
+  if (
+    day.getUTCMonth() !== mo - 1 ||
+    day.getUTCDate() !== d ||
+    h > 23 ||
+    mi > 59 ||
+    s > 59 ||
+    oh > 23 ||
+    om > 59
+  )
     return null
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
@@ -54,7 +62,9 @@ export function runStart({ sessionDir, startedAt, now, validManifest, fail }) {
   const check = (value, location) => {
     const date = strictIso(value)
     if (!date)
-      fail(`invalid run timestamp in ${location}: ${JSON.stringify(value)} is not a real ISO time with Z or an offset`)
+      fail(
+        `invalid run timestamp in ${location}: ${JSON.stringify(value)} is not a real ISO time with Z or an offset`,
+      )
     if (now && date > now) fail(`run timestamp in ${location} (${value}) is after now (${now.toISOString()})`)
     if (dir && Math.abs(date - dir) > DAY_MS)
       fail(
@@ -72,7 +82,8 @@ export function runStart({ sessionDir, startedAt, now, validManifest, fail }) {
     return check(manifest.data.startedAt, "outcome.json.startedAt")
   const terminal = readJson(sessionDir, "terminal-state.json")
   if (terminal?.corrupt) fail(terminal.corrupt)
-  if (terminal?.data?.started_at !== undefined) return check(terminal.data.started_at, "terminal-state.json.started_at")
+  if (terminal?.data?.started_at !== undefined)
+    return check(terminal.data.started_at, "terminal-state.json.started_at")
   if (dir) return dir
   return fail(
     `missing run timestamp: pass --started-at <ISO>, record terminal-state.json.started_at, or name the session dir YYYYMMDD-HHMMSS (${sessionDir})`,

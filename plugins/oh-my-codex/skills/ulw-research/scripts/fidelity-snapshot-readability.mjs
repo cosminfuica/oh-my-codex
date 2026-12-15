@@ -25,7 +25,8 @@ function snapshotCause(sourcesDir, row) {
     } catch (error) {
       throw error instanceof SyntaxError ? new Error("meta.json is not valid JSON") : error
     }
-    if (!meta || typeof meta.sha256 !== "string") return "has invalid snapshot metadata (meta.json has no sha256)"
+    if (!meta || typeof meta.sha256 !== "string")
+      return "has invalid snapshot metadata (meta.json has no sha256)"
     const needsRaw = ["bytes", "utf8-bytes"].includes(row.locator?.unit) && meta.kind !== "converted-only"
     const file = existsSync(join(dir, "raw.bin")) || needsRaw ? "raw.bin" : "text.txt"
     return sha256Of(read(dir, file)) === meta.sha256

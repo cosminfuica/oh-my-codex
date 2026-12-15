@@ -19,7 +19,13 @@ function tokenize(formula) {
     const match = TOKEN.exec(text)
     if (!match) refuse(`unsupported expression text at ${at}: "${text.slice(at).trim().slice(0, 16)}"`)
     tokens.push(
-      match[1] ? { id: match[1] } : match[2] ? { literal: match[2] } : match[3] ? { fn: "pct" } : { op: match[4] },
+      match[1]
+        ? { id: match[1] }
+        : match[2]
+          ? { literal: match[2] }
+          : match[3]
+            ? { fn: "pct" }
+            : { op: match[4] },
     )
   }
   if (tokens.length === 0) refuse("expr needs an expression")
@@ -106,7 +112,9 @@ export function evaluate(node, values, units) {
     else {
       const operand = (child) => {
         const v = results.get(child)
-        return (current.op === "*" || current.op === "/") && isPercentish(units.get(child)) ? div(v, HUNDRED) : v
+        return (current.op === "*" || current.op === "/") && isPercentish(units.get(child))
+          ? div(v, HUNDRED)
+          : v
       }
       const left = operand(current.left)
       const right = operand(current.right)

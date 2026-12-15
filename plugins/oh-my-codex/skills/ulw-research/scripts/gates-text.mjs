@@ -11,8 +11,8 @@ const KEEP_ALL = /word-break\s*:\s*keep-all/i
 const MIN_HANGUL = 20
 /** Dingbats (2700-27BF) that render as emoji without FE0F (Emoji_Presentation=Yes). */
 const DINGBAT_EMOJI = new Set([
-  0x2705, 0x270a, 0x270b, 0x2728, 0x274c, 0x274e, 0x2753, 0x2754, 0x2755, 0x2757, 0x2795, 0x2796, 0x2797, 0x27b0,
-  0x27bf,
+  0x2705, 0x270a, 0x270b, 0x2728, 0x274c, 0x274e, 0x2753, 0x2754, 0x2755, 0x2757, 0x2795, 0x2796, 0x2797,
+  0x27b0, 0x27bf,
 ])
 const EM_DASH = "\u2014"
 const EN_DASH = "\u2013"
@@ -53,7 +53,8 @@ function firstEmoji(text) {
   for (let i = 0; i < chars.length; i++) {
     const cp = chars[i].codePointAt(0)
     if (chars[i + 1] === "\uFE0F" && cp !== 0xfe0f) return chars[i] + chars[i + 1]
-    if ((cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x26ff) || DINGBAT_EMOJI.has(cp)) return chars[i]
+    if ((cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x26ff) || DINGBAT_EMOJI.has(cp))
+      return chars[i]
   }
   return null
 }
@@ -93,7 +94,8 @@ function numberCandidates(ctx) {
   const { closest, classTokens, descendants } = ctx.util
   return ctx.elements.filter(({ node, scope }) => {
     if (node.tag !== "p" && node.tag !== "li") return false
-    if (node.tag === "li" && descendants(node).some((child) => child.tag === "p" || child.tag === "li")) return false
+    if (node.tag === "li" && descendants(node).some((child) => child.tag === "p" || child.tag === "li"))
+      return false
     const kind = ctx.kindOf(scope)
     if (kind === "closing" || kind === "sources") return false
     return !closest(node, (cur) => NUMBER_CONTAINERS.has(cur.tag) || classTokens(cur).includes("fig"))
@@ -104,7 +106,10 @@ export const textGates = [
   {
     codes: ["korean_no_keep_all"],
     run(ctx) {
-      const syllables = ctx.texts.reduce((sum, entry) => sum + (entry.node.text.match(HANGUL)?.length ?? 0), 0)
+      const syllables = ctx.texts.reduce(
+        (sum, entry) => sum + (entry.node.text.match(HANGUL)?.length ?? 0),
+        0,
+      )
       if (syllables < MIN_HANGUL) return []
       if ([...ctx.styleBlocks, ...ctx.styleAttrs].some((entry) => KEEP_ALL.test(entry.css))) return []
       return [
@@ -143,7 +148,11 @@ export const textGates = [
         const em = text.indexOf(EM_DASH)
         if (em !== -1)
           defects.push(
-            ctx.defect("em_dash_in_prose", owner, `em dash "${EM_DASH}" in <${owner.tag}>: "${snippet(text, em)}"`),
+            ctx.defect(
+              "em_dash_in_prose",
+              owner,
+              `em dash "${EM_DASH}" in <${owner.tag}>: "${snippet(text, em)}"`,
+            ),
           )
         const en = badEnDash(text)
         if (en !== -1)

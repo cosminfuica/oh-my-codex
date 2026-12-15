@@ -11,7 +11,9 @@ const MAX_OUTPUT_BYTES = 32 * 1024
 
 export function isTcpAdapterSpec(spec) {
   const separator = spec.lastIndexOf(":")
-  return separator > 0 && !spec.includes("/") && !spec.includes("\\") && /^\d+$/.test(spec.slice(separator + 1))
+  return (
+    separator > 0 && !spec.includes("/") && !spec.includes("\\") && /^\d+$/.test(spec.slice(separator + 1))
+  )
 }
 
 export class DapFrameParser {
@@ -221,16 +223,26 @@ async function launch(adapter, program, args) {
     // lldb-dap reports the launch response success unreliably (false even when the
     // process started and stopped); the process/stopped EVENTS are the real signal,
     // so a non-success launch response is tolerated, not fatal.
-    await request("launch", { program, args, console: "internalConsole", justMyCode: false, stopOnEntry: true }).catch(
-      () => null,
-    )
+    await request("launch", {
+      program,
+      args,
+      console: "internalConsole",
+      justMyCode: false,
+      stopOnEntry: true,
+    }).catch(() => null)
     await waitInitialized()
     await request("configurationDone").catch(() => null)
     // Best-effort: lldb-dap stops at entry, other adapters run to the first breakpoint.
     await waitForStop(false, 2000)
     line("READY: launch")
   } catch (e) {
-    error(e.message === "timeout" ? "timeout" : e.message === "adapter-error" ? "adapter-error" : "adapter-failed")
+    error(
+      e.message === "timeout"
+        ? "timeout"
+        : e.message === "adapter-error"
+          ? "adapter-error"
+          : "adapter-failed",
+    )
   }
 }
 async function snapshot() {
@@ -269,7 +281,8 @@ function boundedTable(header, rows) {
   stdout.write(output)
   const rowDropped = all.length - count
   const byteDropped = Buffer.byteLength(all.slice(count).join("\n") + (all.length > count ? "\n" : ""))
-  if (rowDropped > 0 || byteDropped > 0) line(`TRUNCATED: rows dropped=${rowDropped} bytes dropped=${byteDropped}`)
+  if (rowDropped > 0 || byteDropped > 0)
+    line(`TRUNCATED: rows dropped=${rowDropped} bytes dropped=${byteDropped}`)
 }
 async function command(input) {
   const parts = input.trim().split(/\s+/)
@@ -325,7 +338,10 @@ async function command(input) {
       await waitForStop()
       await snapshot()
     } else if (cmd === "stack") {
-      const r = await request("stackTrace", { threadId: currentStop?.threadId || 1, levels: Number(parts[0]) || 100 })
+      const r = await request("stackTrace", {
+        threadId: currentStop?.threadId || 1,
+        levels: Number(parts[0]) || 100,
+      })
       boundedTable(
         ["FRAME", "NAME", "FILE", "LINE", "COLUMN"],
         (r.body?.stackFrames || []).map((f) => [
@@ -366,7 +382,13 @@ async function command(input) {
       terminated = true
     } else error("invalid-args")
   } catch (e) {
-    error(e.message === "timeout" ? "timeout" : e.message === "adapter-error" ? "adapter-error" : "adapter-failed")
+    error(
+      e.message === "timeout"
+        ? "timeout"
+        : e.message === "adapter-error"
+          ? "adapter-error"
+          : "adapter-failed",
+    )
   }
 }
 

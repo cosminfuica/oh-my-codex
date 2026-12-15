@@ -157,18 +157,33 @@ function incomplete(parsed) {
  */
 export function checkFidelity(
   html,
-  { ledger, sourcesDir = null, claims = null, fillMap = null, fillEntries = null, brief, baseDir, recompute } = {},
+  {
+    ledger,
+    sourcesDir = null,
+    claims = null,
+    fillMap = null,
+    fillEntries = null,
+    brief,
+    baseDir,
+    recompute,
+  } = {},
 ) {
   const parsed = brief && typeof brief === "object" ? brief : parseFidelityBlock(String(brief ?? ""))
   if (!isLocked(parsed)) return { defects: [incomplete(parsed)], gatesRun: ["fidelity_interview_incomplete"] }
   const ctx = buildContext(parseHtml(html), { baseDir })
   const defects = [
-    ...valueChecks(ctx, ledger, fillMap, sourcesDir, { recompute, asOf: parsed.fields["as of"], fillEntries }),
+    ...valueChecks(ctx, ledger, fillMap, sourcesDir, {
+      recompute,
+      asOf: parsed.fields["as of"],
+      fillEntries,
+    }),
     ...bindingChecks(ctx, claims, ledger),
   ]
   const pairs = fidelityPairs(ctx, ledger, sourcesDir)
   const byId = new Map(pairs.map((pair) => [pair.pair_id, pair]))
   for (const finding of lexiconChecks(pairs).findings)
-    defects.push(ctx.defect(finding.code, byId.get(finding.pair_id).node, `${finding.pair_id}: ${finding.message}`))
+    defects.push(
+      ctx.defect(finding.code, byId.get(finding.pair_id).node, `${finding.pair_id}: ${finding.message}`),
+    )
   return { defects: defects.map(withIntegrity).sort(compareDefects), gatesRun: [...FIDELITY_GATE_CODES] }
 }

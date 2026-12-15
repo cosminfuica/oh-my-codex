@@ -50,7 +50,8 @@ export function buildView(mode, { raw = null, textBody = null, charset = null })
     const decoded = decodeRaw(raw, charset, true)
     const map = extractHtml(decoded.text)
     const byteSpan = (start, end) => {
-      if (end <= start) return [decoded.bytes[map.ends[start - 1] ?? 0], decoded.bytes[map.ends[start - 1] ?? 0]]
+      if (end <= start)
+        return [decoded.bytes[map.ends[start - 1] ?? 0], decoded.bytes[map.ends[start - 1] ?? 0]]
       return [decoded.bytes[map.starts[start]], decoded.bytes[map.ends[end - 1]]]
     }
     return {

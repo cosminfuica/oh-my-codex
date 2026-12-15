@@ -15,7 +15,14 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
-import { CliError, parseArgs, readJsonFile, sha256Of, writeJsonAtomic, writeTextAtomic } from "./cli-support.mjs"
+import {
+  CliError,
+  parseArgs,
+  readJsonFile,
+  sha256Of,
+  writeJsonAtomic,
+  writeTextAtomic,
+} from "./cli-support.mjs"
 import { countDefects, DELIVERABLE_FORMATS } from "./contracts.mjs"
 import { ledgerFrom, markdownAsHtml, readEdition, sessionOf } from "./fact-commands-verify.mjs"
 import { pairsChangedSince } from "./fact-commands-polish.mjs"
@@ -69,16 +76,22 @@ function runPairs(args) {
   const edition = readEdition(report, flags)
   const claimsPath = flags.claims ?? (session === null ? null : join(session, "claims.json"))
   const claims =
-    claimsPath !== null && (flags.claims !== undefined || existsSync(claimsPath)) ? readJsonFile(claimsPath) : null
+    claimsPath !== null && (flags.claims !== undefined || existsSync(claimsPath))
+      ? readJsonFile(claimsPath)
+      : null
   const ledger = ledgerFrom(flags, session)
-  const html = edition.format === "md" ? markdownAsHtml(edition.text, edition.entries, ledger).html : edition.text
+  const html =
+    edition.format === "md" ? markdownAsHtml(edition.text, edition.entries, ledger).html : edition.text
   const all = extractPairs(html, ledger, claims)
   const since =
-    flags["changed-since"] === undefined ? null : pairsChangedSince(all, flags["changed-since"], ledger, claims)
+    flags["changed-since"] === undefined
+      ? null
+      : pairsChangedSince(all, flags["changed-since"], ledger, claims)
   const pairs = since?.pairs ?? all
   const counts = { total: pairs.length, force_strong: pairs.filter((pair) => pair.force_strong).length }
   for (const kind of PAIR_KINDS) counts[kind] = pairs.filter((pair) => pair.kind === kind).length
-  const changed = since === null ? {} : { changed_since: { fill_map: since.fill_map, narrowed: since.narrowed } }
+  const changed =
+    since === null ? {} : { changed_since: { fill_map: since.fill_map, narrowed: since.narrowed } }
   const record = {
     schemaVersion: 1,
     skipped: false,
@@ -218,7 +231,8 @@ function runMeaningCheck(args) {
     )
   for (const file of flags.verdicts) readJsonFile(file)
   const verdictTexts = flags.verdicts.map((file) => readFileSync(file, "utf8"))
-  const dispute = flags.dispute === undefined ? undefined : { pair_id: flags.dispute, reason: args.required("reason") }
+  const dispute =
+    flags.dispute === undefined ? undefined : { pair_id: flags.dispute, reason: args.required("reason") }
   let result
   try {
     result = ingestVerdicts(pairsDoc, flags.verdicts, dispute ? { dispute } : {})
@@ -227,7 +241,11 @@ function runMeaningCheck(args) {
   }
   const out = resolve(
     flags.out ??
-      inSession(session, flags.edition === undefined ? MEANING_RECORD : meaningRecordName(flags.edition), "--out"),
+      inSession(
+        session,
+        flags.edition === undefined ? MEANING_RECORD : meaningRecordName(flags.edition),
+        "--out",
+      ),
   )
   const calibration = resolve(flags.calibration ?? join(session ?? dirname(out), CALIBRATION_FILE))
   const runId = flags["run-id"] ?? sha256Of([pairsText, ...verdictTexts].join("\0")).slice(0, 16)

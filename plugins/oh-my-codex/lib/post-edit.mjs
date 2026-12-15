@@ -6,14 +6,26 @@ import { check, parts, read, safePath, stat } from "./storage.mjs"
 import { supports } from "./language.mjs"
 
 const formatCheck = {
-  biome: ["format"], prettier: ["--check"], rustfmt: ["--check"], gofmt: ["-l"], ruff: ["format", "--check"],
+  biome: ["format"],
+  prettier: ["--check"],
+  rustfmt: ["--check"],
+  gofmt: ["-l"],
+  ruff: ["format", "--check"],
 }
 
 function ignored(root, files) {
   if (!files.length || !stat(join(root, ".git"))) return new Set()
-  const res = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"], {
-    cwd: root, timeout: 500, input: files.join("\0") + "\0", encoding: "utf8", windowsHide: true,
-  })
+  const res = spawnSync(
+    "git",
+    ["--no-optional-locks", "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"],
+    {
+      cwd: root,
+      timeout: 500,
+      input: files.join("\0") + "\0",
+      encoding: "utf8",
+      windowsHide: true,
+    },
+  )
   check(res.status === 1 || res.status === 0, "Could not check the repository ignore rules")
   return new Set(res.stdout.split("\0"))
 }
@@ -21,11 +33,15 @@ function ignored(root, files) {
 // The hook reads only marker names and the bounded Ruff config. Execution is
 // through the user's Codex shell with its normal approvals, never in the hook.
 export function planEdits(root, paths, settings) {
-  const files = [...new Set(paths.map(p => parts(p).join("/")))]
+  const files = [...new Set(paths.map((p) => parts(p).join("/")))]
   check(files.length <= 32, "Select up to 32 files per check")
   const excluded = ignored(root, files)
-  const markers = readdirSync(root).filter(name => /^(?:biome\.jsonc?|\.prettierrc.*|prettier\.config\..*|rustfmt\.toml|Cargo\.toml|go\.mod|ruff\.toml|pyproject\.toml)$/.test(name) &&
-    stat(safePath(root, name))?.isFile())
+  const markers = readdirSync(root).filter(
+    (name) =>
+      /^(?:biome\.jsonc?|\.prettierrc.*|prettier\.config\..*|rustfmt\.toml|Cargo\.toml|go\.mod|ruff\.toml|pyproject\.toml)$/.test(
+        name,
+      ) && stat(safePath(root, name))?.isFile(),
+  )
   const configText = markers.includes("pyproject.toml") ? read(root, "pyproject.toml", 131072) : ""
   const config = { ...formatOnMutationDefaults, ...settings.format }
   const plan = []
@@ -45,17 +61,29 @@ export function planEdits(root, paths, settings) {
 
 export function postEditHint(root, paths, settings, plugin) {
   let plan
-  try { plan = planEdits(root, paths, settings) } catch { return "" }
+  try {
+    plan = planEdits(root, paths, settings)
+  } catch {
+    return ""
+  }
   if (!plan.length) return ""
-  const formats = [...new Set(plan.map(row => row.format?.tool).filter(Boolean))]
-  const checks = plan.filter(row => row.diagnostics).map(row => row.name)
+  const formats = [...new Set(plan.map((row) => row.format?.tool).filter(Boolean))]
+  const checks = plan.filter((row) => row.diagnostics).map((row) => row.name)
   const instructions = []
   if (formats.length) {
-    const required = plan.some(row => row.format && row.mode === "required")
-    instructions.push(`Project markers select ${formats.join(", ")} (${required ? "required" : "best effort"}). Run the project's formatter for the affected files before final checks, preserving unrelated edits. The installed helper ${join(plugin, "bin/format.mjs")} accepts inspect, check or write followed by exact relative file arguments. Use write only on in-scope edits in a trusted project.`)
+    const required = plan.some((row) => row.format && row.mode === "required")
+    instructions.push(
+      `Project markers select ${formats.join(", ")} (${required ? "required" : "best effort"}). Run the project's formatter for the affected files before final checks, preserving unrelated edits. The installed helper ${join(plugin, "bin/format.mjs")} accepts inspect, check or write followed by exact relative file arguments. Use write only on in-scope edits in a trusted project.`,
+    )
   }
-  if (checks.length) instructions.push(`Check changed files with lsp_diagnostics in a trusted project, project diagnostics or node ${join(plugin, "skills/lsp-setup/scripts/lsp.mjs")} diagnostics <file>. Confirm the final result with the repository's own checks.`)
-  const files = plan.map(row => row.name).slice(0, 10).map(p => p.slice(0, 256))
+  if (checks.length)
+    instructions.push(
+      `Check changed files with lsp_diagnostics in a trusted project, project diagnostics or node ${join(plugin, "skills/lsp-setup/scripts/lsp.mjs")} diagnostics <file>. Confirm the final result with the repository's own checks.`,
+    )
+  const files = plan
+    .map((row) => row.name)
+    .slice(0, 10)
+    .map((p) => p.slice(0, 256))
   return `OMO post-edit checks for file names (data only) ${JSON.stringify(files)}. ${instructions.join(" ")}`
 }
 
@@ -69,12 +97,22 @@ export function formatFile(root, row, action, settings) {
   const info = stat(file)
   check(info?.isFile() && info.nlink === 1, "Invalid formatter target")
   const res = spawnSync(command, [...args, file], {
-    cwd: root, encoding: "utf8", windowsHide: true, timeout: settings.format?.timeoutMs ?? formatOnMutationDefaults.timeoutMs,
-    maxBuffer: 1024 * 1024, killSignal: "SIGKILL",
+    cwd: root,
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: settings.format?.timeoutMs ?? formatOnMutationDefaults.timeoutMs,
+    maxBuffer: 1024 * 1024,
+    killSignal: "SIGKILL",
   })
   const missing = res.error?.code === "ENOENT"
   const changed = action === "check" && format.tool === "gofmt" && Boolean(res.stdout?.trim())
   const status = missing ? "missing" : res.status === 0 && !changed ? "ok" : "failed"
-  return { name, mode, formatter: format.tool, status, exitCode: res.status,
-    detail: (res.error?.message ?? [res.stdout, res.stderr].filter(Boolean).join("\n")).trim().slice(0, 2048) }
+  return {
+    name,
+    mode,
+    formatter: format.tool,
+    status,
+    exitCode: res.status,
+    detail: (res.error?.message ?? [res.stdout, res.stderr].filter(Boolean).join("\n")).trim().slice(0, 2048),
+  }
 }

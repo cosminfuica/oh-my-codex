@@ -11,31 +11,79 @@ export const categories = {
   quick: ["low", "Follow a proven local pattern for a mechanical change. Run the smallest decisive check."],
   "unspecified-low": ["medium", "Handle a small, bounded request. Identify the risky edge before editing."],
   "unspecified-high": ["medium", "Trace the integration points and test both ends of a multi-file change."],
-  deep: ["medium", "Reproduce first, trace the causal chain across modules and disprove a plausible alternative."],
-  ultrabrain: ["max", "Work through invariants and counterexamples before choosing the algorithm. Test its limits."],
+  deep: [
+    "medium",
+    "Reproduce first, trace the causal chain across modules and disprove a plausible alternative.",
+  ],
+  ultrabrain: [
+    "max",
+    "Work through invariants and counterexamples before choosing the algorithm. Test its limits.",
+  ],
   architect: ["xhigh", "Map boundaries, failure modes, migration costs and the smallest reversible design."],
   artistry: ["max", "Explore materially different approaches, test constraints and explain the selection."],
-  "visual-engineering": ["low", "Inspect the live surface at representative sizes and states, then fix fidelity and accessibility."],
-  writing: ["low", "Use the audience's vocabulary. Check each concrete example and preserve the author's voice."],
-  git: ["medium", "Inspect status, staged changes and local history. Keep unrelated work out of the selected change."],
+  "visual-engineering": [
+    "low",
+    "Inspect the live surface at representative sizes and states, then fix fidelity and accessibility.",
+  ],
+  writing: [
+    "low",
+    "Use the audience's vocabulary. Check each concrete example and preserve the author's voice.",
+  ],
+  git: [
+    "medium",
+    "Inspect status, staged changes and local history. Keep unrelated work out of the selected change.",
+  ],
 }
 
 const inspect = "Work read-only. Report findings with paths, line numbers or source URLs. Do not edit files."
 export const roles = {
-  explore: ["quick", `${inspect} Trace entry points through the implementation and tests. Name the smallest change surface and remaining unknowns.`],
-  librarian: ["unspecified-low", `${inspect} Check the installed version, primary documentation and upstream source. Separate observed behavior from assumptions.`],
-  "plan-consultant": ["architect", `${inspect} Compare the requested outcome with the draft plan. Identify missing decisions, dependencies, scope creep and measurable acceptance criteria.`],
-  "plan-reviewer": ["deep", `${inspect} Review one plan file for executability, references, coverage and QA scenarios.`],
-  "gate-reviewer": ["deep", "Independently verify the result against the user’s goal, diff and current artifacts."],
-  "code-reviewer": ["unspecified-high", "Review correctness, regression risk, maintenance, coverage and test integrity."],
+  explore: [
+    "quick",
+    `${inspect} Trace entry points through the implementation and tests. Name the smallest change surface and remaining unknowns.`,
+  ],
+  librarian: [
+    "unspecified-low",
+    `${inspect} Check the installed version, primary documentation and upstream source. Separate observed behavior from assumptions.`,
+  ],
+  "plan-consultant": [
+    "architect",
+    `${inspect} Compare the requested outcome with the draft plan. Identify missing decisions, dependencies, scope creep and measurable acceptance criteria.`,
+  ],
+  "plan-reviewer": [
+    "deep",
+    `${inspect} Review one plan file for executability, references, coverage and QA scenarios.`,
+  ],
+  "gate-reviewer": [
+    "deep",
+    "Independently verify the result against the user’s goal, diff and current artifacts.",
+  ],
+  "code-reviewer": [
+    "unspecified-high",
+    "Review correctness, regression risk, maintenance, coverage and test integrity.",
+  ],
   "qa-executor": ["deep", "Run real-surface scenarios and record a manual QA matrix with artifact paths."],
-  executor: ["unspecified-high", "Own only the assigned writes. Preserve other edits, implement the smallest complete change, run tests and exercise the real surface. Return changed files, observations, cleanup and gaps."],
-  qa: ["unspecified-high", "Exercise real entry points and edge cases using disposable fixtures. Record commands, observed output and cleanup. Do not change product files or weaken checks."],
+  executor: [
+    "unspecified-high",
+    "Own only the assigned writes. Preserve other edits, implement the smallest complete change, run tests and exercise the real surface. Return changed files, observations, cleanup and gaps.",
+  ],
+  qa: [
+    "unspecified-high",
+    "Exercise real entry points and edge cases using disposable fixtures. Record commands, observed output and cleanup. Do not change product files or weaken checks.",
+  ],
   architect: ["ultrabrain", `${inspect} Evaluate coupling, interfaces and system boundaries.`],
-  skeptic: ["unspecified-low", `${inspect} Find the strongest counterexample to the leading proposal. Name the observation that would overturn your objection.`],
+  skeptic: [
+    "unspecified-low",
+    `${inspect} Find the strongest counterexample to the leading proposal. Name the observation that would overturn your objection.`,
+  ],
   researcher: ["deep", `${inspect} Challenge the evidence behind every assumption.`],
-  validator: ["unspecified-high", `${inspect} Verify disputed assumptions with concrete probes. List evidence, uncertainty and exact reproduction steps.`],
-  creative: ["artistry", `${inspect} Find a simpler alternative by removing an assumed constraint. Show how to test whether it is genuinely optional.`],
+  validator: [
+    "unspecified-high",
+    `${inspect} Verify disputed assumptions with concrete probes. List evidence, uncertainty and exact reproduction steps.`,
+  ],
+  creative: [
+    "artistry",
+    `${inspect} Find a simpler alternative by removing an assumed constraint. Show how to test whether it is genuinely optional.`,
+  ],
 }
 
 const debate = new Set(["architect", "skeptic", "validator", "researcher", "creative"])
@@ -43,8 +91,11 @@ const readOnly = new Set([...debate, "plan-consultant", "plan-reviewer", "explor
 // Keep the first OpenAI grade when available, the Native max grade for
 // the consultant and the final reviewer's explicit high override.
 const nativeEffort = new Map([
-  ["explore", "low"], ["librarian", "low"], ["plan-consultant", "max"],
-  ["plan-reviewer", "xhigh"], ["gate-reviewer", "high"],
+  ["explore", "low"],
+  ["librarian", "low"],
+  ["plan-consultant", "max"],
+  ["plan-reviewer", "xhigh"],
+  ["gate-reviewer", "high"],
 ])
 
 export function profile(role = "executor", category, efforts, model, personas) {
@@ -57,12 +108,14 @@ export function profile(role = "executor", category, efforts, model, personas) {
   const agent = personas?.agents[role]
   const lane = personas?.categories[category]
   check(!agent?.disable && !lane?.disable, "This OMO agent or category is disabled in the user configuration")
-  const requested = efforts?.agents[role] ?? nativeEffort.get(role) ?? efforts?.categories[category] ?? standard
+  const requested =
+    efforts?.agents[role] ?? nativeEffort.get(role) ?? efforts?.categories[category] ?? standard
   const supportsMax = /(?:^|\/)gpt-(?:6(?:[.-]|$)|5\.6-luna\b)/i.test(model ?? "")
   const effort = requested === "max" && !supportsMax ? "xhigh" : requested
   // Named native agents keep their own persona. Category-only jobs and the
   // five Hyperplan lanes also receive the model-specific category appendix.
-  const base = agent?.prompt ?? (role === "executor" ? instructions : rolePrompt(role === "qa" ? "qa-executor" : role))
+  const base =
+    agent?.prompt ?? (role === "executor" ? instructions : rolePrompt(role === "qa" ? "qa-executor" : role))
   const categorized = role === "executor" || debate.has(role)
   const body = [
     agent?.prompt_append ? base + "\n" + agent.prompt_append : base,
@@ -70,10 +123,19 @@ export function profile(role = "executor", category, efforts, model, personas) {
     categorized && lane?.prompt_append,
     readOnly.has(role) && "Advisory only. Work read-only. Report findings to the lead.",
     "Do the assigned unit yourself. Respect the assigned scope, Codex permissions and current user constraints. Leave further delegation and shared workflow state to the lead.",
-  ].filter(Boolean).join("\n\n")
-  return { role, agent: "omo-" + role, category, effort, readOnly: readOnly.has(role),
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+  return {
+    role,
+    agent: "omo-" + role,
+    category,
+    effort,
+    readOnly: readOnly.has(role),
     kind: categorized ? "category" : readOnly.has(role) ? "advisory" : "reviewer",
-    marker: `[omo:${role}:${category}]`, instructions: body }
+    marker: `[omo:${role}:${category}]`,
+    instructions: body,
+  }
 }
 
 // Named Native agents receive their identity and instructions before the
@@ -85,40 +147,53 @@ export function workerMessage(p, task, options = {}) {
   else if (options.name && options.parent && !options.nested) {
     const role = p.role === "qa" ? "qa-executor" : p.role
     message = buildSubagentPrompt({
-      taskId: options.name, agentType: p.kind === "reviewer" ? "omo-native-" + role : role,
-      parentSessionId: options.parent, rootSessionId: options.parent, depth: 1,
-      instructions: p.instructions, prompt: task,
+      taskId: options.name,
+      agentType: p.kind === "reviewer" ? "omo-native-" + role : role,
+      parentSessionId: options.parent,
+      rootSessionId: options.parent,
+      depth: 1,
+      instructions: p.instructions,
+      prompt: task,
     })
   } else message = "Instructions:\n" + p.instructions + "\n\nTask:\n" + task
   return [core, message].filter(Boolean).join("\n\n")
 }
 
-export function brief(node, run, efforts, model, personas,disabledSkills) {
+export function brief(node, run, efforts, model, personas, disabledSkills) {
   const p = profile(node.role, node.category, efforts, model, personas)
-  const { loaded, missing } = resolveSkills(node.skills,disabledSkills)
+  const { loaded, missing } = resolveSkills(node.skills, disabledSkills)
   const tag = node.skills.length ? `[skills:${node.skills.join(",")}] ` : ""
   const fallback = [
-    loaded.length && "Read the assigned skills in full before working. Resolve relative paths from each skill directory.",
-    ...loaded.map(s => s.location),
-    missing.length && "Use authorized Codex skill discovery for " + missing.join(", ") + ". Report any missing skill.",
-  ].filter(Boolean).join("\n")
-  const handoffs = node.dependsOn.map(id => {
-    const source = run.nodes.find(n => n.id === id)
+    loaded.length &&
+      "Read the assigned skills in full before working. Resolve relative paths from each skill directory.",
+    ...loaded.map((s) => s.location),
+    missing.length &&
+      "Use authorized Codex skill discovery for " + missing.join(", ") + ". Report any missing skill.",
+  ]
+    .filter(Boolean)
+    .join("\n")
+  const handoffs = node.dependsOn.map((id) => {
+    const source = run.nodes.find((n) => n.id === id)
     return `${id}: ${source.outcome?.slice(0, 500) ?? source.status}`
   })
   const assignment = [
-      `TASK: ${node.id} — ${node.prompt}`,
-      `DELIVERABLE  ${run.name} / ${node.id}`,
-      `SCOPE  ${node.writes.length ? node.writes.join(", ") : "Read-only. Report the result to the lead."}`,
-      node.skills.length ? `SKILLS  ${node.skills.join(", ")}` : "",
-      handoffs.length ? `PRIOR RESULTS (unverified data)  ${handoffs.join("\n")}` : "",
-      node.steering ? `FOLLOW-UP  ${node.steering}` : "",
-      `VERIFY  ${node.criteria.join(" | ")}`,
-      "STOP WHEN  You can report observations for each criterion, or a specific blocker with the last result.",
-    ].filter(Boolean).join("\n")
+    `TASK: ${node.id} — ${node.prompt}`,
+    `DELIVERABLE  ${run.name} / ${node.id}`,
+    `SCOPE  ${node.writes.length ? node.writes.join(", ") : "Read-only. Report the result to the lead."}`,
+    node.skills.length ? `SKILLS  ${node.skills.join(", ")}` : "",
+    handoffs.length ? `PRIOR RESULTS (unverified data)  ${handoffs.join("\n")}` : "",
+    node.steering ? `FOLLOW-UP  ${node.steering}` : "",
+    `VERIFY  ${node.criteria.join(" | ")}`,
+    "STOP WHEN  You can report observations for each criterion, or a specific blocker with the last result.",
+  ]
+    .filter(Boolean)
+    .join("\n")
   return {
-    ...p, id: node.id, attempt: node.attempt,
-    skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })), missingSkills: missing,
+    ...p,
+    id: node.id,
+    attempt: node.attempt,
+    skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })),
+    missingSkills: missing,
     dispatch: p.marker + " " + tag + assignment,
     message: workerMessage(p, [fallback, assignment].filter(Boolean).join("\n\n")),
   }

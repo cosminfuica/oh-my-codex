@@ -68,7 +68,8 @@ function verdictsOf(input) {
     throw new TypeError(`${label}: a verdict file is an array of verdicts or { verdicts: [...] }`)
   const tier = Array.isArray(parsed) ? undefined : parsed.model_tier
   return list.map((verdict) => ({
-    verdict: tier === undefined || verdict?.model_tier !== undefined ? verdict : { ...verdict, model_tier: tier },
+    verdict:
+      tier === undefined || verdict?.model_tier !== undefined ? verdict : { ...verdict, model_tier: tier },
     file: label,
   }))
 }
@@ -188,7 +189,13 @@ export function ingestVerdicts(pairs, verdictFiles, options = {}) {
     for (const { verdict, file } of verdictsOf(input)) {
       const reason = dropReason(verdict, byId.get(verdict?.pair_id))
       if (reason === null) accepted.push(verdict)
-      else dropped.push({ file, pair_id: verdict?.pair_id ?? null, model_tier: verdict?.model_tier ?? null, reason })
+      else
+        dropped.push({
+          file,
+          pair_id: verdict?.pair_id ?? null,
+          model_tier: verdict?.model_tier ?? null,
+          reason,
+        })
     }
   }
   const dispute = options.dispute ?? null
@@ -203,7 +210,9 @@ export function ingestVerdicts(pairs, verdictFiles, options = {}) {
     const verdicts = MODEL_TIERS.flatMap((tier) => tiers.get(tier) ?? [])
     const kind = agreed ?? verdicts[0].drift_kind
     const confirmed = agreed !== null
-    defects.push(defect(confirmed ? "meaning_drift_confirmed" : "meaning_drift_warn", pair, kind, tierNames, verdicts))
+    defects.push(
+      defect(confirmed ? "meaning_drift_confirmed" : "meaning_drift_warn", pair, kind, tierNames, verdicts),
+    )
     const disputed = dispute !== null && dispute.pair_id === pair.pair_id
     calibrationLines.push(
       JSON.stringify({
@@ -219,7 +228,12 @@ export function ingestVerdicts(pairs, verdictFiles, options = {}) {
   }
   const unverified = coverageGaps(list, accepted)
   if (dispute !== null && !flagged.has(dispute.pair_id)) {
-    dropped.push({ file: "<dispute>", pair_id: dispute.pair_id, model_tier: null, reason: "dispute_not_flagged" })
+    dropped.push({
+      file: "<dispute>",
+      pair_id: dispute.pair_id,
+      model_tier: null,
+      reason: "dispute_not_flagged",
+    })
   }
   if (options.calibrationPath && calibrationLines.length > 0)
     appendFileSync(options.calibrationPath, `${calibrationLines.join("\n")}\n`)

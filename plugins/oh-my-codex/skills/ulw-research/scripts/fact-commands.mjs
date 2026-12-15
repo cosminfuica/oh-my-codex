@@ -98,7 +98,10 @@ function runAssumed(args) {
     rationale: args.required("rationale"),
   })
   writeLedger(sessionDir, ledger)
-  return { json: { command: "fact add", status: "pass", exitCode: 0, defects: [], data: { row } }, exitCode: 0 }
+  return {
+    json: { command: "fact add", status: "pass", exitCode: 0, defects: [], data: { row } },
+    exitCode: 0,
+  }
 }
 
 function runAdd(args, quote) {
@@ -110,7 +113,8 @@ function runAdd(args, quote) {
   const sessionDir = sessionDirOf(flags)
   const { meta, view, sha256, drift } = snapshotOf(sessionDir, id)
   const converted = view.mode === "converted"
-  if (drift.length > 0) return failure(command, "snapshot_hash_mismatch", { message: `${id}: ${drift.join("; ")}` })
+  if (drift.length > 0)
+    return failure(command, "snapshot_hash_mismatch", { message: `${id}: ${drift.join("; ")}` })
   if (view.mode === "legacy")
     return failure(command, "snapshot_not_raw", {
       message: `${id} is a legacy text.txt snapshot without raw.bin; snapshot the source again under a new id`,
@@ -127,7 +131,10 @@ function runAdd(args, quote) {
       candidates: found.candidates,
     })
   if (found.error)
-    return failure(command, found.error, { message: `no single match in ${id}`, candidates: found.candidates })
+    return failure(command, found.error, {
+      message: `no single match in ${id}`,
+      candidates: found.candidates,
+    })
   const altered = alteredIn(join(sessionDir, "sources", id), [found.raw, found.quote])
   if (altered.length > 0)
     return failure(command, "conversion_altered_number", {
@@ -219,12 +226,15 @@ function runRetract(args) {
   }
 }
 
-const csvCell = (value) => (/[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value))
+const csvCell = (value) =>
+  /[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value)
 
 /** "N of M sources snapshotted, by extractor ...": M also counts sources-ledger ids not yet snapshotted. */
 function coverageLine(sessionDir) {
   const dir = join(sessionDir, "sources")
-  const snapped = existsSync(dir) ? readdirSync(dir).filter((name) => existsSync(join(dir, name, "meta.json"))) : []
+  const snapped = existsSync(dir)
+    ? readdirSync(dir).filter((name) => existsSync(join(dir, name, "meta.json")))
+    : []
   const ledgerFile = join(sessionDir, "sources-ledger.md")
   const listed = existsSync(ledgerFile)
     ? [...readText(ledgerFile).matchAll(/^\[S(\d+)\]/gm)].map((match) => `S${match[1]}`)
@@ -247,7 +257,8 @@ function runExport(args) {
   if (args.flags.csv) {
     const rows = exportRows(ledger)
     text = `${["fact_id,label,plot_value,unit", ...rows.map((row) => [row.fact_id, row.label, row.plot_value, row.unit].map(csvCell).join(","))].join("\n")}\n`
-  } else text = `${JSON.stringify({ schemaVersion: ledger.schemaVersion, rows: ledger.rows, coverage }, null, 2)}\n`
+  } else
+    text = `${JSON.stringify({ schemaVersion: ledger.schemaVersion, rows: ledger.rows, coverage }, null, 2)}\n`
   if (args.flags.out === undefined) return { text, summary: coverage, exitCode: 0 }
   writeFileSync(args.flags.out, text)
   return {
@@ -255,7 +266,12 @@ function runExport(args) {
       command: "fact export",
       status: "pass",
       exitCode: 0,
-      data: { out: resolve(args.flags.out), format: args.flags.csv ? "csv" : "json", sha256: sha256Of(text), coverage },
+      data: {
+        out: resolve(args.flags.out),
+        format: args.flags.csv ? "csv" : "json",
+        sha256: sha256Of(text),
+        coverage,
+      },
     },
     summary: coverage,
     exitCode: 0,
@@ -267,7 +283,9 @@ function runDerive(args) {
   const op = args.required("op")
   // Time is the caller's: without --now the CLI refuses with the library's missing_now code (exit 2) and never reads the clock.
   if (flags.now === undefined)
-    throw new CliError("missing_now: fact derive needs --now <ISO timestamp> (the row's observed_at); no row written")
+    throw new CliError(
+      "missing_now: fact derive needs --now <ISO timestamp> (the row's observed_at); no row written",
+    )
   const sessionDir = sessionDirOf(flags)
   const ledger = readLedger(sessionDir)
   // The registry refuses any field outside the operation's inputFields, so only the given flags go in; --unit null declares a dimensionless result.

@@ -93,7 +93,11 @@ export function rowShape(row, rules) {
   if (row.kind !== rule.kind) return `kind ${row.kind} must be ${rule.kind} for ${row.operation}`
   const own = rule.shape(row)
   if (own) return own
-  if (!nonEmpty(row.formula) || !Array.isArray(row.derived_from) || row.derived_from.length !== operands.length)
+  if (
+    !nonEmpty(row.formula) ||
+    !Array.isArray(row.derived_from) ||
+    row.derived_from.length !== operands.length
+  )
     return "formula and derived_from are required audit fields"
   return null
 }

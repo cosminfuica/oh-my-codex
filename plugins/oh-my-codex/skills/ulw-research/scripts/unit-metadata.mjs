@@ -10,7 +10,10 @@ export const object = (value) => value !== null && typeof value === "object" && 
 export function metadataErrors(row) {
   return METADATA.filter((field) => {
     const value = row[field]
-    return value !== null && !(nonEmpty(value) || (["population", "snapshot_window"].includes(field) && object(value)))
+    return (
+      value !== null &&
+      !(nonEmpty(value) || (["population", "snapshot_window"].includes(field) && object(value)))
+    )
   }).map((field) => `${field} must be explicitly null or valid non-empty metadata`)
 }
 

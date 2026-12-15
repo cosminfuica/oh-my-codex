@@ -2,16 +2,23 @@ import { check, digest, json, now, read, slug, write } from "./storage.mjs"
 
 const marker = /^([-*][ \t]*\[)([ xX~])(\][ \t]+)(.+)(\r?)$/
 const taskLabel = /^((?:T|F|H)?[1-9]\d*(?:\.[1-9]\d*[a-z]?)?)(?:\.\s+|\s+(?:[-—]\s+)?)(.+)$/i
-const statusOf = m => m === "~" ? "blocked" : m === " " ? "pending" : "completed"
-const markOf = status => status === "blocked" ? "~" : status === "completed" ? "x" : " "
+const statusOf = (m) => (m === "~" ? "blocked" : m === " " ? "pending" : "completed")
+const markOf = (status) => (status === "blocked" ? "~" : status === "completed" ? "x" : " ")
 const finalRole = { F1: "gate-reviewer", F2: "code-reviewer", F3: "qa-executor", F4: "gate-reviewer" }
-const placeholder = /(?:^[-*]\s*\[.\]\s+(?:\w+\.\s+)?<title>|<fill last\b|<(?:workspace-relative paths|comma-separated task ids|exact command or assertion)\b)/im
+const placeholder =
+  /(?:^[-*]\s*\[.\]\s+(?:\w+\.\s+)?<title>|<fill last\b|<(?:workspace-relative paths|comma-separated task ids|exact command or assertion)\b)/im
 
 export function parsePlan(markdown) {
-  check(!placeholder.test(markdown), "Unfinished plan skeleton. Fill in the task, scope and verification details first.")
+  check(
+    !placeholder.test(markdown),
+    "Unfinished plan skeleton. Fill in the task, scope and verification details first.",
+  )
   const lines = markdown.split("\n")
   const rows = []
-  let fence, section, current, structured = false
+  let fence,
+    section,
+    current,
+    structured = false
   for (const [index, raw] of lines.entries()) {
     const line = raw.trimEnd()
     if (fence) {
@@ -25,7 +32,11 @@ export function parsePlan(markdown) {
     }
     if (/^#{1,2}(?:\s|$)/.test(line)) {
       const title = line.replace(/\s+#+$/, "")
-      section = /^##\s+TODOs$/i.test(title) ? "todo" : /^##\s+Final Verification Wave$/i.test(title) ? "final" : null
+      section = /^##\s+TODOs$/i.test(title)
+        ? "todo"
+        : /^##\s+Final Verification Wave$/i.test(title)
+          ? "final"
+          : null
       if (section) structured = true
       current = undefined
       continue
@@ -33,37 +44,68 @@ export function parsePlan(markdown) {
     const row = line.match(marker)
     if (row) {
       const label = row[4].match(taskLabel)
-      current = { index, section, label: label?.[1], prompt: label?.[2] ?? row[4],
-        status: statusOf(row[2]), criteria: [], writes: [] }
+      current = {
+        index,
+        section,
+        label: label?.[1],
+        prompt: label?.[2] ?? row[4],
+        status: statusOf(row[2]),
+        criteria: [],
+        writes: [],
+      }
       rows.push(current)
       continue
     }
     if (!current) continue
-    const text = line.trim().replace(/^[-*]\s+/, "").replaceAll("**", "").replaceAll("`", "")
-    const field = text.match(/^(depends on|dependencies|blocked by|writes|acceptance(?: criteria)?|qa scenarios|verify|category|recommended task executor category|skills)(?:\s+\([^)]*\))?:\s*(.+)$/i)
+    const text = line
+      .trim()
+      .replace(/^[-*]\s+/, "")
+      .replaceAll("**", "")
+      .replaceAll("`", "")
+    const field = text.match(
+      /^(depends on|dependencies|blocked by|writes|acceptance(?: criteria)?|qa scenarios|verify|category|recommended task executor category|skills)(?:\s+\([^)]*\))?:\s*(.+)$/i,
+    )
     if (/^(?:what to do|must not do|closes|references|parallelization|commit)\b/i.test(text)) {
       current.prompt += "\n" + text
       const blocking = text.match(/\bBlocked by:\s*([^|]+)/i)?.[1]?.trim()
-      if (blocking && current.dependsOn === undefined && /^(?:none|(?:[TtFfHh]?\d+[, ]*)+)$/i.test(blocking)) {
+      if (
+        blocking &&
+        current.dependsOn === undefined &&
+        /^(?:none|(?:[TtFfHh]?\d+[, ]*)+)$/i.test(blocking)
+      ) {
         current.dependsOn = /^none$/i.test(blocking) ? [] : blocking.split(/,\s*|\s+/)
       }
     }
     if (!field) continue
     const value = field[2].trim()
-    const csv = value.split(",").map(x => x.trim())
+    const csv = value.split(",").map((x) => x.trim())
     switch (field[1].toLowerCase()) {
-      case "depends on": case "dependencies": case "blocked by":
+      case "depends on":
+      case "dependencies":
+      case "blocked by":
         current.dependsOn = /^(none|-|n\/a)$/i.test(value) ? [] : csv
         break
-      case "writes": current.writes = /^none$/i.test(value) ? [] : csv; break
-      case "skills": current.skills = /^none$/i.test(value) ? [] : csv; break
-      case "verify": case "acceptance": case "acceptance criteria": case "qa scenarios":
-        current.criteria.push(value); break
-      default: current.category = value
+      case "writes":
+        current.writes = /^none$/i.test(value) ? [] : csv
+        break
+      case "skills":
+        current.skills = /^none$/i.test(value) ? [] : csv
+        break
+      case "verify":
+      case "acceptance":
+      case "acceptance criteria":
+      case "qa scenarios":
+        current.criteria.push(value)
+        break
+      default:
+        current.category = value
     }
   }
-  const labeled = rows.filter(r => r.label && (r.section === "todo" ? !/^[FH]/i.test(r.label)
-    : r.section === "final" && /^[FH]/i.test(r.label)))
+  const labeled = rows.filter(
+    (r) =>
+      r.label &&
+      (r.section === "todo" ? !/^[FH]/i.test(r.label) : r.section === "final" && /^[FH]/i.test(r.label)),
+  )
   const selected = structured && labeled.length ? labeled : rows
   check(selected.length, "Plan has no top-level tasks")
   const nodes = []
@@ -71,10 +113,22 @@ export function parsePlan(markdown) {
   for (const r of selected) {
     const id = r.label ?? `step-${nodes.length + 1}`
     const final = r.section === "final"
-    const dependsOn = r.dependsOn ?? (final ? nodes.filter(n => !n.final).map(n => n.id) : nodes.slice(-1).map(n => n.id))
-    nodes.push({ id, prompt: r.prompt, category: r.category, dependsOn, skills: r.skills,
-      writes: r.writes, criteria: r.criteria.length ? r.criteria : [r.prompt],
-      status: r.status, line: r.index, final, role: final ? (finalRole[id.toUpperCase()] ?? "gate-reviewer") : "executor" })
+    const dependsOn =
+      r.dependsOn ??
+      (final ? nodes.filter((n) => !n.final).map((n) => n.id) : nodes.slice(-1).map((n) => n.id))
+    nodes.push({
+      id,
+      prompt: r.prompt,
+      category: r.category,
+      dependsOn,
+      skills: r.skills,
+      writes: r.writes,
+      criteria: r.criteria.length ? r.criteria : [r.prompt],
+      status: r.status,
+      line: r.index,
+      final,
+      role: final ? (finalRole[id.toUpperCase()] ?? "gate-reviewer") : "executor",
+    })
     normalized[r.index] = lines[r.index].replace(marker, "$1 $3$4$5")
   }
   return { nodes, hash: digest(normalized.join("\n")), revision: digest(markdown), lines }
@@ -89,18 +143,33 @@ export function loadPlan(root, plan) {
 
 function boulderState(root, run, file) {
   const boulder = json(root, ".oh-my-codex/boulder.json") ?? { schema_version: 2, works: {} }
-  check(boulder.schema_version === 2 && boulder.works && !Array.isArray(boulder.works) &&
-    typeof boulder.works === "object", "Boulder is not v2. Back it up and migrate it before starting a plan.")
+  check(
+    boulder.schema_version === 2 &&
+      boulder.works &&
+      !Array.isArray(boulder.works) &&
+      typeof boulder.works === "object",
+    "Boulder is not v2. Back it up and migrate it before starting a plan.",
+  )
   const id = `codex-${run.key}`
-  const other = Object.values(boulder.works).find(w => w.work_id !== id &&
-    (w.active_plan === file || w.plan_name === run.plan) && w.status === "active")
+  const other = Object.values(boulder.works).find(
+    (w) => w.work_id !== id && (w.active_plan === file || w.plan_name === run.plan) && w.status === "active",
+  )
   check(!other, "This plan already has an active Boulder work")
   const old = boulder.works[id]
   check(!old || (old.plan_name === run.plan && old.agent === "oh-my-codex"), "Boulder work id already in use")
-  const state = { ...old, work_id: id, active_plan: file, plan_name: run.plan, agent: "oh-my-codex",
-    started_at: run.createdAt, updated_at: run.updatedAt,
-    status: ({ completed: "completed", cancelled: "abandoned", blocked: "paused", paused: "paused" })[run.status] ?? "active",
-    session_ids: [...new Set([...(old?.session_ids ?? []), "codex:" + run.session])] }
+  const state = {
+    ...old,
+    work_id: id,
+    active_plan: file,
+    plan_name: run.plan,
+    agent: "oh-my-codex",
+    started_at: run.createdAt,
+    updated_at: run.updatedAt,
+    status:
+      { completed: "completed", cancelled: "abandoned", blocked: "paused", paused: "paused" }[run.status] ??
+      "active",
+    session_ids: [...new Set([...(old?.session_ids ?? []), "codex:" + run.session])],
+  }
   if (["completed", "abandoned"].includes(state.status)) state.ended_at = now()
   boulder.works[id] = state
   // Avoid carrying over mirror-only timestamps or workers from another work.
@@ -118,11 +187,14 @@ export function planProjection(root, run, recovery = false) {
   if (run.status === "paused" || run.status === "cancelled") return saveBoulder
   const { hash, revision, lines, nodes } = loadPlan(root, run.plan)
   const light = run.profile === "light"
-  check(hash === run.planHash && (light || nodes.length === run.nodes.length) &&
-    (revision === run.planRevision || (recovery && revision === run.previousPlanRevision)),
-    "The plan changed outside OMO. Pause the run and review the plan before starting a new key.")
+  check(
+    hash === run.planHash &&
+      (light || nodes.length === run.nodes.length) &&
+      (revision === run.planRevision || (recovery && revision === run.previousPlanRevision)),
+    "The plan changed outside OMO. Pause the run and review the plan before starting a new key.",
+  )
   let changed = false
-  const byId = new Map(run.nodes.map(node => [node.id, node]))
+  const byId = new Map(run.nodes.map((node) => [node.id, node]))
   for (const [i, row] of nodes.entries()) {
     const task = light && row.final ? byId.get("final-verification") : byId.get(row.id)
     check(task && (light || row.id === run.nodes[i]?.id), "Plan task order changed")

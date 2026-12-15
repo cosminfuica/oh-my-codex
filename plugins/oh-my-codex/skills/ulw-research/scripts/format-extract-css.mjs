@@ -3,7 +3,14 @@
 // missing value stays undefined so the renderer writes `TODO: ask`.
 // Plain Node ESM, node: builtins and siblings only.
 
-import { customProperties, fontFamilies, hexColors, mediaBreakpoints, resolveVar, scanRules } from "./css-lite.mjs"
+import {
+  customProperties,
+  fontFamilies,
+  hexColors,
+  mediaBreakpoints,
+  resolveVar,
+  scanRules,
+} from "./css-lite.mjs"
 
 const ROLE_ORDER = ["body", "heading", "link", "background", "border", "accent"]
 const TOP_COLORS = 8
@@ -23,7 +30,9 @@ const isMonoSubject = (subject) => /^(?:code|pre|kbd|samp)(?![\w-])/.test(subjec
 const isLinkSubject = (subject) => /^a(?![\w-])/.test(subject)
 
 function formatStack(families) {
-  return families.map((family) => (/^-?[A-Za-z_][\w-]*$/.test(family) ? family : JSON.stringify(family))).join(", ")
+  return families
+    .map((family) => (/^-?[A-Za-z_][\w-]*$/.test(family) ? family : JSON.stringify(family)))
+    .join(", ")
 }
 
 /** { body?, heading?, mono? } from font-family / font declarations, var() resolved. */
@@ -33,7 +42,8 @@ function fontStacks(css) {
   const pick = (test) => entries.find((entry) => subjects(entry.selector).some(test))
   const body = pick(isBodySubject)
   const heading = pick(isHeadingSubject)
-  const mono = pick(isMonoSubject) ?? entries.find((entry) => entry.families.at(-1)?.toLowerCase() === "monospace")
+  const mono =
+    pick(isMonoSubject) ?? entries.find((entry) => entry.families.at(-1)?.toLowerCase() === "monospace")
   if (body) fonts.body = formatStack(body.families)
   if (heading) fonts.heading = formatStack(heading.families)
   if (mono) fonts.mono = formatStack(mono.families)
@@ -82,7 +92,11 @@ function rankColors(css, lightTokens) {
   return [...table.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, TOP_COLORS)
-    .map((entry) => ({ hex: entry.hex, count: entry.count, roles: ROLE_ORDER.filter((role) => entry.roles.has(role)) }))
+    .map((entry) => ({
+      hex: entry.hex,
+      count: entry.count,
+      roles: ROLE_ORDER.filter((role) => entry.roles.has(role)),
+    }))
 }
 
 /** { fontSize?, lineHeight?, maxWidth? }: body size and leading, plus the most used absolute max width. */

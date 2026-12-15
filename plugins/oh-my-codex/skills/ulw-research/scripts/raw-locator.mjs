@@ -22,7 +22,13 @@ export function rawLocated(view, found) {
   return {
     ...found,
     context: quoteContext(view.text, from, to),
-    locator: { ...found.locator, artifact: view.artifact, unit: "bytes", char_start: byteStart, char_end: byteEnd },
+    locator: {
+      ...found.locator,
+      artifact: view.artifact,
+      unit: "bytes",
+      char_start: byteStart,
+      char_end: byteEnd,
+    },
   }
 }
 
@@ -51,5 +57,7 @@ export function reanchor(view, row) {
     hits.push({ at, span: view.byteSpan(at, at + quote.length) })
   if (hits.some(({ span }) => span[0] === start && span[1] === end)) return { start, end, relocated: false }
   const matching = hits.filter(({ at }) => contextMatches(view.text, row, at, at + quote.length))
-  return matching.length === 1 ? { start: matching[0].span[0], end: matching[0].span[1], relocated: true } : null
+  return matching.length === 1
+    ? { start: matching[0].span[0], end: matching[0].span[1], relocated: true }
+    : null
 }

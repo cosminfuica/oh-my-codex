@@ -79,7 +79,8 @@ function hasCaption(ctx, figure) {
     .descendants(figure)
     .some(
       (node) =>
-        (node.tag === "figcaption" || ctx.util.classTokens(node).some((token) => CAPTION_CLASS.test(token))) &&
+        (node.tag === "figcaption" ||
+          ctx.util.classTokens(node).some((token) => CAPTION_CLASS.test(token))) &&
         proseText(node).length > 0,
     )
 }
@@ -119,7 +120,8 @@ function missingChartLabels(raw) {
     missing.push("title")
   const ticks = texts.filter((text) => NUMERIC.test(text.value)).length
   if (ticks < MIN_TICKS) missing.push(`numeric ticks (${ticks} < ${MIN_TICKS})`)
-  if (!texts.some((text) => /\p{L}/u.test(text.value) && !NUMERIC.test(text.value))) missing.push("text label")
+  if (!texts.some((text) => /\p{L}/u.test(text.value) && !NUMERIC.test(text.value)))
+    missing.push("text label")
   return missing
 }
 
@@ -148,7 +150,8 @@ function colorUses(ctx) {
     entry.count++
     uses.set(color, entry)
   }
-  for (const { node, css } of [...ctx.styleBlocks, ...ctx.styleAttrs]) for (const hex of hexColors(css)) add(hex, node)
+  for (const { node, css } of [...ctx.styleBlocks, ...ctx.styleAttrs])
+    for (const hex of hexColors(css)) add(hex, node)
   for (const node of ctx.all) {
     if (node.tag !== "svg") continue
     for (const key of ["fill", "stroke", "stop-color"]) if (node.attrs[key]) add(node.attrs[key], node)
@@ -162,7 +165,8 @@ function fontDeclarations(ctx) {
   for (const { node, css } of ctx.styleBlocks)
     for (const { families } of fontFamilies(css)) found.push({ node, families })
   for (const { node, css } of ctx.styleAttrs)
-    for (const { families } of fontFamilies(`x{${resolveVar(css, ctx.tokens)}}`)) found.push({ node, families })
+    for (const { families } of fontFamilies(`x{${resolveVar(css, ctx.tokens)}}`))
+      found.push({ node, families })
   for (const node of ctx.all) {
     if (node.tag !== "svg") continue
     const values = [
@@ -205,7 +209,11 @@ export const figureGates = [
           return !figure || !hasCaption(ctx, figure)
         })
         .map((node) =>
-          ctx.defect("chart_without_figure", node, `${label(node)} has no figure container with a non-empty caption`),
+          ctx.defect(
+            "chart_without_figure",
+            node,
+            `${label(node)} has no figure container with a non-empty caption`,
+          ),
         )
     },
   },
@@ -229,10 +237,16 @@ export const figureGates = [
         }
         const missing = missingChartLabels(node.raw ?? "")
         if (missing === null)
-          defects.push(ctx.defect("chart_svg_no_text", node, `${label(node)} chart has no <text> and no <title>`))
+          defects.push(
+            ctx.defect("chart_svg_no_text", node, `${label(node)} chart has no <text> and no <title>`),
+          )
         else if (missing.length)
           defects.push(
-            ctx.defect("chart_svg_missing_labels", node, `${label(node)} chart is missing: ${missing.join(", ")}`),
+            ctx.defect(
+              "chart_svg_missing_labels",
+              node,
+              `${label(node)} chart is missing: ${missing.join(", ")}`,
+            ),
           )
       }
       return defects
@@ -242,7 +256,9 @@ export const figureGates = [
     codes: ["report_without_visual"],
     run(ctx) {
       if (visuals(ctx).some((node) => !hasZeroDimension(node) && !isDecorative(node))) return []
-      return [ctx.defect("report_without_visual", ctx.body, "the report has no chart, diagram, or figure image")]
+      return [
+        ctx.defect("report_without_visual", ctx.body, "the report has no chart, diagram, or figure image"),
+      ]
     },
   },
   {

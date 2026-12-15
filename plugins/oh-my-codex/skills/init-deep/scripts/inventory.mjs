@@ -4,21 +4,37 @@ import { readFileSync } from "node:fs"
 import { safePath, stat, write } from "../../../lib/storage.mjs"
 
 const root = process.cwd()
-const git = (...args) => execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
-  { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10000 })
+const git = (...args) =>
+  execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 10000,
+  })
 const [flag, mode] = process.argv.slice(2)
 if (flag && (flag !== "--snapshot" || !["local", "committed"].includes(mode))) {
   throw new Error("Usage: node inventory.mjs [--snapshot local|committed]")
 }
 const tracked = git("ls-files", "-z").split("\0").filter(Boolean)
-const skip = /(^|\/)(?:node_modules|\.git|\.oh-my-codex|dist|build|out|vendor|target|coverage|generated|__pycache__)(?:\/|$)|(?:\.min\.\w+|\.lockb?|lock\.json|lock\.yaml)$/
-const code = new Set("js jsx mjs cjs ts tsx py rb php go rs java kt swift c h cpp cs scala lua ex exs zig dart css scss vue svelte sh sql".split(" "))
-const map = new Map(), existing = []
-let loc = 0, bytes = 0
+const skip =
+  /(^|\/)(?:node_modules|\.git|\.oh-my-codex|dist|build|out|vendor|target|coverage|generated|__pycache__)(?:\/|$)|(?:\.min\.\w+|\.lockb?|lock\.json|lock\.yaml)$/
+const code = new Set(
+  "js jsx mjs cjs ts tsx py rb php go rs java kt swift c h cpp cs scala lua ex exs zig dart css scss vue svelte sh sql".split(
+    " ",
+  ),
+)
+const map = new Map(),
+  existing = []
+let loc = 0,
+  bytes = 0
 for (const name of tracked) {
   if (skip.test(name)) continue
   let path
-  try { path = safePath(root, name) } catch { continue }
+  try {
+    path = safePath(root, name)
+  } catch {
+    continue
+  }
   const info = stat(path)
   if (!info?.isFile()) continue
   if (/^(?:AGENTS|CLAUDE)\.md$/.test(basename(name))) existing.push(name)
@@ -42,7 +58,10 @@ for (const name of tracked) {
     if (isCode) entry.sources++
     if (child) entry.children.add(child)
     else {
-      entry.ownConfig ||= /^(?:package\.json|tsconfig.*\.json|pyproject\.toml|go\.mod|Cargo\.toml|Makefile)$/.test(basename(name))
+      entry.ownConfig ||=
+        /^(?:package\.json|tsconfig.*\.json|pyproject\.toml|go\.mod|Cargo\.toml|Makefile)$/.test(
+          basename(name),
+        )
       entry.boundary ||= /^(?:index\.[jt]sx?|__init__\.py|lib\.rs|mod\.rs)$/.test(basename(name))
     }
     if (dir === ".") break
@@ -51,16 +70,38 @@ for (const name of tracked) {
   }
 }
 let commitSha = null
-try { commitSha = git("rev-parse", "--verify", "--quiet", "HEAD").trim() } catch { /* initial checkout */ }
+try {
+  commitSha = git("rev-parse", "--verify", "--quiet", "HEAD").trim()
+} catch {
+  /* initial checkout */
+}
 const snapshot = { commitSha, fileCount: tracked.length, loc, timestamp: Date.now(), mode }
-const directories = [...map.values()].map(({ children, ...d }) => ({
-  ...d, subdirs: children.size,
-  score: 3 * (d.files > 20) + 2 * (children.size > 5) + 2 * (d.sources / d.files > 0.7)
-    + Number(d.ownConfig) + 2 * d.boundary,
-})).sort((a, b) => b.score - a.score || b.files - a.files || a.dir.localeCompare(b.dir))
+const directories = [...map.values()]
+  .map(({ children, ...d }) => ({
+    ...d,
+    subdirs: children.size,
+    score:
+      3 * (d.files > 20) +
+      2 * (children.size > 5) +
+      2 * (d.sources / d.files > 0.7) +
+      Number(d.ownConfig) +
+      2 * d.boundary,
+  }))
+  .sort((a, b) => b.score - a.score || b.files - a.files || a.dir.localeCompare(b.dir))
 if (flag) {
   if (!commitSha) throw new Error("Cannot snapshot a repository without a commit.")
   write(root, ".oh-my-codex/init-deep.json", snapshot)
 }
-console.log(JSON.stringify({ ...snapshot, bytes, estimatedChunks: Math.ceil(bytes / 409600), existing,
-  directories: directories.filter(d => d.dir === "." || d.score >= 3).slice(0, 100) }, null, 2))
+console.log(
+  JSON.stringify(
+    {
+      ...snapshot,
+      bytes,
+      estimatedChunks: Math.ceil(bytes / 409600),
+      existing,
+      directories: directories.filter((d) => d.dir === "." || d.score >= 3).slice(0, 100),
+    },
+    null,
+    2,
+  ),
+)

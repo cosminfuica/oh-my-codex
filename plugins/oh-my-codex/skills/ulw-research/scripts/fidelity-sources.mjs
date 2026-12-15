@@ -107,7 +107,8 @@ export function sourceChecks(ctx, rows, cited, sourcesDir, flag, unreadable = ne
     }
     meta.set(id, snap.meta)
     if (snap.drift.length === 0) rowChecks(snap, id, backing, cited, flag)
-    else if (backing.length === 0) flag("snapshot_hash_mismatch", ctx.body, `snapshot ${id} ${snap.drift.join("; ")}`)
+    else if (backing.length === 0)
+      flag("snapshot_hash_mismatch", ctx.body, `snapshot ${id} ${snap.drift.join("; ")}`)
     else for (const row of backing) blocked(flag, cited, row, id, snap.drift.join("; "))
   }
   return meta

@@ -47,7 +47,9 @@ function assertValid(ledger) {
 
 /** The row's fields in ROW_FIELDS order, then any unknown field (which validation reports). */
 function ordered(row) {
-  const out = Object.fromEntries(ROW_FIELDS.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]))
+  const out = Object.fromEntries(
+    ROW_FIELDS.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]),
+  )
   for (const key of Object.keys(row)) if (!ROW_FIELDS.includes(key)) out[key] = row[key]
   return out
 }
@@ -93,7 +95,11 @@ export function nextId(ledger, kind) {
  * never one read back from the rounded value.
  */
 export function addRow(ledger, row) {
-  const filled = { ...structuredClone(ROW_DEFAULTS), ...row, fact_id: row.fact_id ?? nextId(ledger, row.kind) }
+  const filled = {
+    ...structuredClone(ROW_DEFAULTS),
+    ...row,
+    fact_id: row.fact_id ?? nextId(ledger, row.kind),
+  }
   if (!["derived", "converted"].includes(filled.kind)) {
     const normalized = normalizeInput(filled.unit, filled.value)
     if (normalized.value !== filled.value && filled.exact !== null)
@@ -111,7 +117,9 @@ export function addRow(ledger, row) {
   const added = ordered(filled)
   const flaws = readFlaws(added)
   if (flaws.length > 0)
-    throw new CliError(`invalid fact ledger: ${flaws.map((flaw) => `${flaw.shape}: ${flaw.detail}`).join("; ")}`)
+    throw new CliError(
+      `invalid fact ledger: ${flaws.map((flaw) => `${flaw.shape}: ${flaw.detail}`).join("; ")}`,
+    )
   assertValid({ ...ledger, rows: [...ledger.rows, added] })
   ledger.rows.push(added)
   return added
@@ -121,7 +129,10 @@ export function addRow(ledger, row) {
 function changeStatus(ledger, id, to, replacement, reason) {
   const row = ledger.rows.find((candidate) => candidate.fact_id === id)
   const event = { fact_id: id, from: row?.status ?? null, to, replacement: replacement ?? null, reason }
-  const problem = transitionError(new Map(ledger.rows.map((candidate) => [candidate.fact_id, candidate.status])), event)
+  const problem = transitionError(
+    new Map(ledger.rows.map((candidate) => [candidate.fact_id, candidate.status])),
+    event,
+  )
   if (problem) throw new CliError(problem)
   ledger.events.push(event)
   row.status = to

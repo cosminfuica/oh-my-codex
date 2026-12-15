@@ -61,7 +61,8 @@ export function parseArgs(argv, { repeatable = [], booleans = [] } = {}) {
         return fallback
       }
       const parsed = Number(flags[name])
-      if (!Number.isInteger(parsed) || parsed <= 0) throw new CliError(`--${name} requires a positive integer`)
+      if (!Number.isInteger(parsed) || parsed <= 0)
+        throw new CliError(`--${name} requires a positive integer`)
       return parsed
     },
     /** @param {string} name */
@@ -110,7 +111,8 @@ export function writeJsonAtomic(path, value) {
 
 /** Print a result: JSON on stdout, one summary line on stderr. */
 export function emit(result, { stdout = process.stdout, stderr = process.stderr } = {}) {
-  if (typeof result.text === "string") stdout.write(result.text.endsWith("\n") ? result.text : `${result.text}\n`)
+  if (typeof result.text === "string")
+    stdout.write(result.text.endsWith("\n") ? result.text : `${result.text}\n`)
   else stdout.write(`${JSON.stringify(result.json ?? result, null, 2)}\n`)
   if (result.summary) stderr.write(`${result.summary}\n`)
 }

@@ -93,7 +93,9 @@ export function runCheck(argv) {
 export function runLayoutProbe(argv) {
   const args = parseArgs(argv, { booleans: ["json"] })
   const source = buildProbeSource({ cap: args.int("cap", 400), root: args.flags.root ?? "main, article" })
-  return args.flags.json ? { json: { command: "layout-probe", source }, exitCode: 0 } : { text: source, exitCode: 0 }
+  return args.flags.json
+    ? { json: { command: "layout-probe", source }, exitCode: 0 }
+    : { text: source, exitCode: 0 }
 }
 
 export function runRepairDecide(argv) {
@@ -171,7 +173,10 @@ export async function runOutcome(argv) {
         startedAt: args.flags["started-at"],
       })
       outcome.writeManifest(file, manifest)
-      return { json: { command: "outcome init", path: file, deliverables: manifest.deliverables }, exitCode: 0 }
+      return {
+        json: { command: "outcome init", path: file, deliverables: manifest.deliverables },
+        exitCode: 0,
+      }
     }
     case "set": {
       const [format, status] = args.positionals
@@ -214,7 +219,10 @@ export async function runOutcome(argv) {
     case "render": {
       const [path] = args.positionals
       if (!path) throw new CliError("usage: outcome render <path> --page N")
-      outcome.writeManifest(file, outcome.addRender(outcome.readManifest(file), resolve(path), args.int("page")))
+      outcome.writeManifest(
+        file,
+        outcome.addRender(outcome.readManifest(file), resolve(path), args.int("page")),
+      )
       return { json: { command: "outcome render", path: resolve(path) }, exitCode: 0 }
     }
     case "state": {
@@ -240,7 +248,10 @@ export async function runOutcome(argv) {
     }
     case "finish": {
       const manifest = outcome.readManifest(file)
-      const refused = (await import("./fidelity-records.mjs")).fidelityProblems(sessionDirFrom(args.flags), manifest)
+      const refused = (await import("./fidelity-records.mjs")).fidelityProblems(
+        sessionDirFrom(args.flags),
+        manifest,
+      )
       if (refused.length > 0)
         return {
           json: { command: "outcome finish", refused: true, problems: refused },
@@ -270,7 +281,10 @@ export async function runOutcome(argv) {
       const ledger = existsSync(ledgerPath) ? readText(ledgerPath) : ""
       const now = nowFrom(args.flags)
       if (args.flags.json)
-        return { json: { command: "outcome briefing", ...outcome.briefingFacts(manifest, ledger, now) }, exitCode: 0 }
+        return {
+          json: { command: "outcome briefing", ...outcome.briefingFacts(manifest, ledger, now) },
+          exitCode: 0,
+        }
       return { text: outcome.buildBriefing(manifest, ledger, now), exitCode: 0 }
     }
     default:

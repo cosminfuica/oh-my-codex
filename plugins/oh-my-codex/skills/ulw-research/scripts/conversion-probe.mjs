@@ -78,7 +78,9 @@ function numericText(source, html) {
     for (const name of CARRIED) if (node.attrs?.[name] !== undefined) carried.push(node.attrs[name])
     if (node.tag === "ol") {
       const start = /^\s*\d+\s*$/u.test(node.attrs.start ?? "") ? Number(node.attrs.start) : 1
-      node.children.filter((child) => child.tag === "li").forEach((_, index) => listed.push(String(start + index)))
+      node.children
+        .filter((child) => child.tag === "li")
+        .forEach((_, index) => listed.push(String(start + index)))
     }
     const edge = edgeOf(node.tag)
     chunks.push(edge)
@@ -122,7 +124,10 @@ function referenceLabels(flat) {
   const defs = [...flat.matchAll(REF_DEF)]
   const used = new Set(uses.map((match) => match[1]))
   const defined = new Set(defs.map((match) => match[1]))
-  const paired = [...uses.filter((match) => defined.has(match[1])), ...defs.filter((match) => used.has(match[1]))]
+  const paired = [
+    ...uses.filter((match) => defined.has(match[1])),
+    ...defs.filter((match) => used.has(match[1])),
+  ]
   const noted = new Set([...flat.matchAll(NOTE_USE)].map((match) => match[1]))
   const notes = [...flat.matchAll(NOTE_DEF)].filter((match) => noted.has(match[1]))
   return new Set([...paired, ...notes].map((match) => match.index + match[0].search(/\d/u)))
@@ -159,7 +164,9 @@ function tokensOf(text, { links = false } = {}) {
         ...inlineLinkSpans(flat),
       ]
     : []
-  const markers = new Set([...flat.matchAll(LIST_MARKER)].map((match) => match.index + match[0].search(/\d/u)))
+  const markers = new Set(
+    [...flat.matchAll(LIST_MARKER)].map((match) => match.index + match[0].search(/\d/u)),
+  )
   const labels = referenceLabels(flat)
   let previousEnd = 0
   return [...flat.matchAll(NUMBERS)].map((match, n) => {
@@ -190,7 +197,9 @@ export function alteredIn(sourceDir, texts) {
     try {
       altered = JSON.parse(readFileSync(record, "utf8")).conversion_altered_numbers ?? []
     } catch (error) {
-      throw new CliError(`${record} is not a readable conversion record (${error.message}); snapshot the source again`)
+      throw new CliError(
+        `${record} is not a readable conversion record (${error.message}); snapshot the source again`,
+      )
     }
   }
   const keys = new Set(altered.map(numberKey))
@@ -205,7 +214,8 @@ function joinWrapped(tokens, raw) {
   const out = []
   for (const token of tokens) {
     const prev = out.at(-1)
-    const wrapped = prev?.n === token.n - 1 && /^ ?\u0001 ?$/u.test(token.gap) && !prev.linked && !token.linked
+    const wrapped =
+      prev?.n === token.n - 1 && /^ ?\u0001 ?$/u.test(token.gap) && !prev.linked && !token.linked
     const [joined, ...more] = wrapped ? tokensOf(`${prev.text} ${token.text}`) : []
     if (joined && more.length === 0 && raw.has(joined.key) && !(raw.has(prev.key) && raw.has(token.key))) {
       out[out.length - 1] = { ...joined, n: token.n, text: `${prev.text}\n${token.text}` }
@@ -240,7 +250,9 @@ export function probeConversion(raw, converted, { attributes = true } = {}) {
   const before = tokensOf(source.prose)
   const listed = new Set(source.listed)
   let items = attributes ? source.listed.length : 0
-  const syntax = tokensOf(attributes ? decodeEntities(inlineHtml(converted)) : converted, { links: attributes }).filter(
+  const syntax = tokensOf(attributes ? decodeEntities(inlineHtml(converted)) : converted, {
+    links: attributes,
+  }).filter(
     (token) => !(attributes && token.label) && !(token.marker && listed.has(token.key) && items-- > 0),
   )
   const after = attributes ? joinWrapped(syntax, countOf(before)) : syntax

@@ -119,7 +119,9 @@ function eyebrowNumber(heading) {
   const previous = siblings[siblings.indexOf(heading) - 1]
   if (!previous || previous.tag === "#text" || /^h[1-6]$/.test(previous.tag)) return null
   const text = proseText(previous)
-  return HEADING_NUMBER.test(text) && headingNumber(text) === text.replace(/\.$/, "") ? headingNumber(text) : null
+  return HEADING_NUMBER.test(text) && headingNumber(text) === text.replace(/\.$/, "")
+    ? headingNumber(text)
+    : null
 }
 
 /** Nearest `<figure>` or fig/chart-classed ancestor of an img or svg. */
@@ -187,7 +189,9 @@ export function extractFromHtml(source, { origin } = {}) {
   extract.citationStyle = citation.style
   extract.lineageMode = citation.lineage
   const h2 = headings.filter((node) => node.tag === "h2")
-  extract.headingNumbering = classifyNumbering(h2.map((node) => headingNumber(proseText(node)) ?? eyebrowNumber(node)))
+  extract.headingNumbering = classifyNumbering(
+    h2.map((node) => headingNumber(proseText(node)) ?? eyebrowNumber(node)),
+  )
   extract.skeleton = headings
     .filter((node) => node.tag === "h1" || node.tag === "h2")
     .map((node) => ({ level: Number(node.tag[1]), text: proseText(node) }))
@@ -219,7 +223,8 @@ export function extractFromMarkdown(source, { origin } = {}) {
     }
     prose.push(line.replace(/`[^`]*`/g, ""))
     const heading = MD_HEADING.exec(line)
-    if (heading && heading[1].length <= 2) extract.skeleton.push({ level: heading[1].length, text: heading[2] })
+    if (heading && heading[1].length <= 2)
+      extract.skeleton.push({ level: heading[1].length, text: heading[2] })
   }
   const text = prose.join("\n")
   extract.citationStyle = citationFacts(text, MD_FOOTNOTE.test(text), false).style
@@ -235,8 +240,10 @@ export function extractFromMarkdown(source, { origin } = {}) {
 /** Dispatch on the file extension: .html/.htm/.xhtml, .md/.markdown; anything else (PDF included) is unsupported. @returns {Extract} */
 export function extractFromPath(filePath) {
   const extension = extname(filePath).toLowerCase()
-  if (HTML_EXTENSIONS.has(extension)) return extractFromHtml(readFileSync(filePath, "utf8"), { origin: filePath })
-  if (MD_EXTENSIONS.has(extension)) return extractFromMarkdown(readFileSync(filePath, "utf8"), { origin: filePath })
+  if (HTML_EXTENSIONS.has(extension))
+    return extractFromHtml(readFileSync(filePath, "utf8"), { origin: filePath })
+  if (MD_EXTENSIONS.has(extension))
+    return extractFromMarkdown(readFileSync(filePath, "utf8"), { origin: filePath })
   throw new UnsupportedFormatError(`extension ${extension || "(none)"}: ${filePath}`)
 }
 

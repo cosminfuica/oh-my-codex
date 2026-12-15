@@ -3,7 +3,17 @@
 
 // Hedge tokens: a source hedge the report drops is hedge_dropped.
 export const HEDGES = Object.freeze([
-  ...["estimated", "about", "approximately", "may", "might", "expected", "forecast", "provisional", "not yet"],
+  ...[
+    "estimated",
+    "about",
+    "approximately",
+    "may",
+    "might",
+    "expected",
+    "forecast",
+    "provisional",
+    "not yet",
+  ],
   ...[
     "\uCD94\uC815",
     "\uC57D",
@@ -19,7 +29,18 @@ export const HEDGES = Object.freeze([
 
 // Closed qualifier list for the ledger qualifier field (bounding or approximation words).
 export const QUALIFIERS = Object.freeze([
-  ...["up to", "at least", "at most", "about", "approximately", "nearly", "over", "under", "more than", "less than"],
+  ...[
+    "up to",
+    "at least",
+    "at most",
+    "about",
+    "approximately",
+    "nearly",
+    "over",
+    "under",
+    "more than",
+    "less than",
+  ],
   ...[
     "\uCD5C\uB300",
     "\uCD5C\uC18C",
@@ -36,19 +57,34 @@ export const QUALIFIERS = Object.freeze([
 // Direction classes: a source in one class and an assertion in the other is direction_flipped.
 export const DIRECTION = Object.freeze({
   up: Object.freeze([...["increase", "rise", "grow", "up"], ...["\uC99D\uAC00", "\uC0C1\uC2B9", "\uB298"]]),
-  down: Object.freeze([...["decrease", "fall", "decline", "down"], ...["\uAC10\uC18C", "\uD558\uB77D", "\uC904"]]),
+  down: Object.freeze([
+    ...["decrease", "fall", "decline", "down"],
+    ...["\uAC10\uC18C", "\uD558\uB77D", "\uC904"],
+  ]),
 })
 
 // Causal connectives: one in the assertion but in no supporting quote is causality_added.
 export const CAUSAL = Object.freeze([
   ...["because", "due to", "leads to", "results in", "causes", "therefore"],
-  ...["\uB54C\uBB38\uC5D0", "\uB85C \uC778\uD574", "\uB530\uB77C\uC11C", "\uADF8\uB798\uC11C", "\uCD08\uB798"],
+  ...[
+    "\uB54C\uBB38\uC5D0",
+    "\uB85C \uC778\uD574",
+    "\uB530\uB77C\uC11C",
+    "\uADF8\uB798\uC11C",
+    "\uCD08\uB798",
+  ],
 ])
 
 // Concessive connectives for the hedge-position routing heuristic.
 export const CONCESSIVE = Object.freeze([
   ...["although", "but", "however", "despite", "while"],
-  ...["\uC73C\uB098", "\uC9C0\uB9CC", "\uC5D0\uB3C4 \uBD88\uAD6C\uD558\uACE0", "\uBC18\uBA74", "\uC640 \uB2EC\uB9AC"],
+  ...[
+    "\uC73C\uB098",
+    "\uC9C0\uB9CC",
+    "\uC5D0\uB3C4 \uBD88\uAD6C\uD558\uACE0",
+    "\uBC18\uBA74",
+    "\uC640 \uB2EC\uB9AC",
+  ],
 ])
 
 // Narrow-to-broad scope pairs [narrow, broad] for scope_widened_warn.

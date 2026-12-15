@@ -21,7 +21,14 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { CliError, parseArgs, readJsonFile, sha256Of, writeJsonAtomic, writeTextAtomic } from "./cli-support.mjs"
+import {
+  CliError,
+  parseArgs,
+  readJsonFile,
+  sha256Of,
+  writeJsonAtomic,
+  writeTextAtomic,
+} from "./cli-support.mjs"
 import { countDefects, DEFECT_CODES } from "./contracts.mjs"
 import { editionFormatOf, fillMapOf, ledgerFrom, markdownAsHtml, sessionOf } from "./fact-commands-verify.mjs"
 import { extractPairs } from "./fact-pairs.mjs"
@@ -60,7 +67,8 @@ const withSeverity = (entry) => ({
 })
 
 /** The first 60 characters of an edit's before, on one line. */
-const beforePreview = (before) => (typeof before === "string" ? before : "").replace(/\s+/gu, " ").slice(0, 60)
+const beforePreview = (before) =>
+  (typeof before === "string" ? before : "").replace(/\s+/gu, " ").slice(0, 60)
 
 /** One line per rejected edit: its index, the start of its before, and its reason verbatim. */
 const rejectionLine = (entry, edit) =>
@@ -96,7 +104,8 @@ function runPolishApply(args) {
     throw new CliError(
       `${mapPath} does not record the bytes of ${report} (artifact_sha256 differs); refusing to carry its brief binding to the polished edition`,
     )
-  const polishedFrom = map?.polishedFrom ?? (map && { map: resolve(mapPath), sha256: sha256Of(readText(mapPath)) })
+  const polishedFrom =
+    map?.polishedFrom ?? (map && { map: resolve(mapPath), sha256: sha256Of(readText(mapPath)) })
   writeTextAtomic(flags.out, result.out)
   if (map)
     writeJsonAtomic(`${resolve(flags.out)}.polished.fill-map.json`, {
@@ -105,7 +114,9 @@ function runPolishApply(args) {
       artifact_sha256: sha256Of(result.out),
       polishedFrom,
     })
-  const defects = [...result.rejected, ...result.unlocated].sort((a, b) => a.index - b.index).map(withSeverity)
+  const defects = [...result.rejected, ...result.unlocated]
+    .sort((a, b) => a.index - b.index)
+    .map(withSeverity)
   const counts = {
     applied: result.applied.length,
     rejected: result.rejected.length,
@@ -201,10 +212,12 @@ export function pairsChangedSince(pairs, mapPath, ledger, claims) {
   if (typeof map.artifact_sha256 !== "string")
     throw new CliError(`${path} fill map has no artifact_sha256; --changed-since needs the pre-polish hash`)
   const text = existsSync(map.artifact) ? readText(map.artifact) : null
-  if (text === null || sha256Of(text) !== map.artifact_sha256) return { pairs, fill_map: path, narrowed: false }
+  if (text === null || sha256Of(text) !== map.artifact_sha256)
+    return { pairs, fill_map: path, narrowed: false }
   const html = map.format === "md" ? markdownAsHtml(text, map.entries, ledger).html : text
   const before = new Map()
-  for (const pair of extractPairs(html, ledger, claims)) before.set(pairKey(pair), (before.get(pairKey(pair)) ?? 0) + 1)
+  for (const pair of extractPairs(html, ledger, claims))
+    before.set(pairKey(pair), (before.get(pairKey(pair)) ?? 0) + 1)
   const kept = pairs.filter((pair) => {
     const left = before.get(pairKey(pair)) ?? 0
     if (left === 0) return true

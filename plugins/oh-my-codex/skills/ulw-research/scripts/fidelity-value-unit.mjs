@@ -127,7 +127,8 @@ function unitAfter(text, row) {
   const first = unitOf(words[0])
   if (!first) return null
   // An ordinary word ("pounds", "won awards") counts only as the row's unit or beside a sign or header of its kind (boundUnits).
-  if (unitKey(first) !== unitKey(row.unit) && ordinary(stemOf(words[0]))) return { token: first, ordinary: true }
+  if (unitKey(first) !== unitKey(row.unit) && ordinary(stemOf(words[0])))
+    return { token: first, ordinary: true }
   const currency = words[1] ? unitOf(words[1]) : null
   if (dimensionOf(first) === "scale" && dimensionOf(currency)?.startsWith("currency:"))
     return { token: `${currency} ${words[0]}`, dimension: dimensionOf(currency), scale: first }
@@ -178,7 +179,8 @@ function headerUnit(node) {
   const table = cell && closest(cell, (cur) => cur.tag === "table")
   if (!table || cell.attrs.colspan || cell.attrs.rowspan) return null
   const rows = rowsOf(table)
-  if (rows.some((row) => row.children.some((cur) => cur.attrs?.rowspan && cur.attrs.rowspan !== "1"))) return null
+  if (rows.some((row) => row.children.some((cur) => cur.attrs?.rowspan && cur.attrs.rowspan !== "1")))
+    return null
   const header = rows.find(isHeaderRow)
   if (!header || header === cell.parent) return null
   const head = cellsOf(header)[cellsOf(cell.parent).indexOf(cell)]
@@ -198,7 +200,7 @@ function unitElementAfter(siblings, at, row) {
 /** The text after the element within its block, read through inline wrappers and line breaks ("320 <b>m</b>", "<b>320</b> m", "320<br>m"). */
 function textAfter(node) {
   let text = ""
-  for (let cur = node; text.length < 80;) {
+  for (let cur = node; text.length < 80; ) {
     const next = cur.parent?.children[cur.parent.children.indexOf(cur) + 1]
     if (next === undefined) {
       if (!INLINE.has(cur.parent?.tag) || cur.parent.attrs["data-fact"] !== undefined) break
@@ -229,13 +231,19 @@ function boundUnits(node, row) {
   const before = signBefore(prev?.tag === "#text" ? prev.text : "")
   // The element's own text is the row's render: a scale word in it ("3,234\uC5B5", "12 million") is part of the value.
   const inside = number
-    ? [signBefore(shown.slice(0, number.index)), currencyAfter(shown.slice(number.index + number[0].length), row)]
+    ? [
+        signBefore(shown.slice(0, number.index)),
+        currencyAfter(shown.slice(number.index + number[0].length), row),
+      ]
     : []
-  const read = unitAfter(textAfter(node), row) ?? (unitElementAfter(siblings, at, row) ? { token: row.unit } : null)
+  const read =
+    unitAfter(textAfter(node), row) ?? (unitElementAfter(siblings, at, row) ? { token: row.unit } : null)
   const header = headerUnit(node)
   const kind = (unit) => dimensionOf(unit.token)?.split(":")[0]
   const after =
-    read?.ordinary && ![before, ...inside, header].some((unit) => unit && kind(unit) === kind(read)) ? null : read
+    read?.ordinary && ![before, ...inside, header].some((unit) => unit && kind(unit) === kind(read))
+      ? null
+      : read
   return [
     ["preceded by", before],
     ["followed by", after],
@@ -300,6 +308,9 @@ export function valueUnitProblem(node, row, entry = null) {
     ]
   const wrong = found.find(([, unit]) => !agrees(unit, row))
   return wrong
-    ? ["unit_mismatch", `value-mode ${row.fact_id} is ${wrong[0]} "${wrong[1].token}", but its row is in "${row.unit}"`]
+    ? [
+        "unit_mismatch",
+        `value-mode ${row.fact_id} is ${wrong[0]} "${wrong[1].token}", but its row is in "${row.unit}"`,
+      ]
     : null
 }

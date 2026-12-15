@@ -66,7 +66,8 @@ export const structureGates = [
       for (const section of ctx.sections) {
         if (UNCHECKED_KINDS.has(section.kind)) continue
         const prose = section.prose.join(" ").replace(/\s+/g, " ").trim()
-        if (prose.length < MIN_SECTION_PROSE || section.anchors > 0 || ctx.util.citationMarker.test(prose)) continue
+        if (prose.length < MIN_SECTION_PROSE || section.anchors > 0 || ctx.util.citationMarker.test(prose))
+          continue
         const title = proseText(section.heading)
         defects.push(
           ctx.defect(
@@ -119,7 +120,8 @@ export const structureGates = [
       const defects = []
       for (const { node, url } of assetReferences(ctx)) {
         const problem = assetProblem(ctx.fs, localPath(ctx.baseDir, url))
-        if (problem) defects.push(ctx.defect("broken_asset_reference", node, `<${node.tag}> asset "${url}" ${problem}`))
+        if (problem)
+          defects.push(ctx.defect("broken_asset_reference", node, `<${node.tag}> asset "${url}" ${problem}`))
       }
       return defects
     },
@@ -131,7 +133,9 @@ export const structureGates = [
       const titles = headingNodes(ctx, ["h1", "h2", "h3", "h4", "h5", "h6"]).map((node) => proseText(node))
       return ctx.requireSections
         .filter((re) => !titles.some((title) => re.test(title)))
-        .map((re) => ctx.defect("missing_required_section", ctx.body, `no heading matches the required section ${re}`))
+        .map((re) =>
+          ctx.defect("missing_required_section", ctx.body, `no heading matches the required section ${re}`),
+        )
     },
   },
 ]

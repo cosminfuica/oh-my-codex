@@ -36,7 +36,11 @@ export class OutcomeError extends Error {
 
 function assertOneOf(code, label, value, allowed) {
   if (!allowed.includes(value)) {
-    throw new OutcomeError(code, `unknown ${label} ${JSON.stringify(value)}; allowed: ${allowed.join(", ")}`, allowed)
+    throw new OutcomeError(
+      code,
+      `unknown ${label} ${JSON.stringify(value)}; allowed: ${allowed.join(", ")}`,
+      allowed,
+    )
   }
 }
 
@@ -64,7 +68,8 @@ export function initManifest({ sessionDir, promised, lane, interview = null, now
   const startedAt = parseSessionStart(sessionDir, { startedAt: recorded, now }).toISOString()
   if (lane !== null && lane !== undefined) assertOneOf("unknown_lane", "lane", lane, LANES)
   const formats = [...new Set(promised)]
-  for (const format of formats) assertOneOf("unknown_format", "deliverable format", format, DELIVERABLE_FORMATS)
+  for (const format of formats)
+    assertOneOf("unknown_format", "deliverable format", format, DELIVERABLE_FORMATS)
   const updatedAt = stamp(now)
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -108,13 +113,22 @@ export function setDeliverable(manifest, format, status, detail = {}) {
 export function setGate(manifest, gate, status, detail = {}) {
   assertOneOf("unknown_gate", "gate", gate, GATE_NAMES)
   assertOneOf("unknown_gate_status", "gate status", status, GATE_STATUSES)
-  if (gate === "fidelity" && status === "not_run" && (typeof detail.reason !== "string" || !detail.reason.trim()))
+  if (
+    gate === "fidelity" &&
+    status === "not_run" &&
+    (typeof detail.reason !== "string" || !detail.reason.trim())
+  )
     throw new OutcomeError("gate_reason_required", "fidelity not_run requires a non-empty --reason")
   const next = clone(manifest)
   next.gates[gate] = status
   next.gateHistory = [
     ...(next.gateHistory ?? []),
-    { gate, status, ...(detail.reason !== undefined ? { reason: detail.reason.trim() } : {}), at: stamp(detail.now) },
+    {
+      gate,
+      status,
+      ...(detail.reason !== undefined ? { reason: detail.reason.trim() } : {}),
+      at: stamp(detail.now),
+    },
   ]
   return next
 }
@@ -125,7 +139,8 @@ export function addRender(manifest, path, page) {
   if (!Number.isInteger(page) || page < 1)
     throw new OutcomeError("invalid_render", `render page must be an integer >= 1, got ${page}`)
   const next = clone(manifest)
-  if (!next.renders.some((render) => render.path === path && render.page === page)) next.renders.push({ path, page })
+  if (!next.renders.some((render) => render.path === path && render.page === page))
+    next.renders.push({ path, page })
   return next
 }
 
@@ -240,7 +255,9 @@ export function buildBriefing(manifest, sourcesLedgerText, now) {
     "- Deliverables:",
     "  | format | status | detail |",
     "  |---|---|---|",
-    ...facts.deliverables.map((row) => `  | ${row.format} | ${row.status} | ${row.reason ?? row.path ?? ""} |`),
+    ...facts.deliverables.map(
+      (row) => `  | ${row.format} | ${row.status} | ${row.reason ?? row.path ?? ""} |`,
+    ),
     `- Gates: ${GATE_NAMES.map((gate) => `${gate} ${facts.gates[gate]}`).join(", ")}.`,
     `- Residual defects: ${facts.residualDefects}.`,
     `- Repair: ${repair}.`,

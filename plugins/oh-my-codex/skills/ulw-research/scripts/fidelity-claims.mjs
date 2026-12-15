@@ -11,7 +11,13 @@
 // unless every fact it cites is marked that kind; a sentence citing no fact warns unless its block
 // is marked. No model, no network.
 
-import { CLAIM_ATTRIBUTE, CLAIM_KINDS, claimSatisfied, unmarkedKinds, unmarkedRequires } from "./claim-kinds.mjs"
+import {
+  CLAIM_ATTRIBUTE,
+  CLAIM_KINDS,
+  claimSatisfied,
+  unmarkedKinds,
+  unmarkedRequires,
+} from "./claim-kinds.mjs"
 import { proseSentences } from "./fidelity-binding.mjs"
 import { clip } from "./fidelity-trace.mjs"
 import { isClaimSegment } from "./sources-citation.mjs"
@@ -71,7 +77,8 @@ export function claimChecks(ctx, rows, provenanceOf, flag) {
     const id = fact.attrs["data-fact"]
     if (!nearest) {
       const need = unmarkedRequires(rows.get(id))
-      const mark = need && `{{${CLAIM_KINDS[need].prefix}:${id}:${rows.get(id).label}}} (${CLAIM_ATTRIBUTE}="${need}")`
+      const mark =
+        need && `{{${CLAIM_KINDS[need].prefix}:${id}:${rows.get(id).label}}} (${CLAIM_ATTRIBUTE}="${need}")`
       if (need)
         flag(
           "claim_kind_mismatch",

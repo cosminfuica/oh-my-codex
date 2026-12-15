@@ -58,10 +58,14 @@ function selectQuote(quote, selector) {
 
 function quoteProblem(row, shown, selector) {
   const want = selectQuote(row.quote, selector)
-  if (want === null) return ["quote_not_verbatim", `selection "${selector}" does not resolve in ${row.fact_id}'s quote`]
+  if (want === null)
+    return ["quote_not_verbatim", `selection "${selector}" does not resolve in ${row.fact_id}'s quote`]
   return bare(shown) === bare(want)
     ? null
-    : ["quote_not_verbatim", `"${clip(shown)}" is not the ${selector} selection of ${row.fact_id}: "${clip(want)}"`]
+    : [
+        "quote_not_verbatim",
+        `"${clip(shown)}" is not the ${selector} selection of ${row.fact_id}: "${clip(want)}"`,
+      ]
 }
 
 function factProblem(row, shown, attrs = {}, rows = new Map()) {
@@ -80,7 +84,11 @@ function factProblem(row, shown, attrs = {}, rows = new Map()) {
   ]
     .filter(Boolean)
     .map(normalizeText)
-  if (forms.some((form) => text === form || (text.endsWith(` ${form}`) && !/\d/.test(text.slice(0, -form.length)))))
+  if (
+    forms.some(
+      (form) => text === form || (text.endsWith(` ${form}`) && !/\d/.test(text.slice(0, -form.length))),
+    )
+  )
     return null
   const parsed = parseNumeral(text)
   if (!parsed)
@@ -98,11 +106,13 @@ function factProblem(row, shown, attrs = {}, rows = new Map()) {
 const fillSiteFits = (rows) => (entry, tail) => {
   const [row, site, own] = [rows.get(entry.fact_id), parseNumeral(tail, 0), parseNumeral(entry.rendered, 0)]
   if (!row || row.kind === "quote" || !site || !own) return true
-  if (sameValue(site.value, own.value) && unitKey(site.unitRaw ?? "") === unitKey(own.unitRaw ?? "")) return true
+  if (sameValue(site.value, own.value) && unitKey(site.unitRaw ?? "") === unitKey(own.unitRaw ?? ""))
+    return true
   return factProblem(row, tail.slice(0, Math.max(entry.rendered.length, site.span[1]))) === null
 }
 
-const withoutFooter = (node) => proseText({ children: node.children.filter((child) => child.tag !== "footer") })
+const withoutFooter = (node) =>
+  proseText({ children: node.children.filter((child) => child.tag !== "footer") })
 
 /** One row per active value row, as `fact export --csv` writes it. */
 export function exportRows(ledger) {
@@ -133,10 +143,13 @@ function svgLabels(raw) {
 
 function onGrid(value, tick) {
   const [step, min, max] = [tick["data-tick-step"], tick["data-tick-min"], tick["data-tick-max"]]
-  if (![value, step, min, max].every((v) => DECIMAL.test(String(v ?? ""))) || /^-?0+(?:\.0+)?$/.test(step)) return false
+  if (![value, step, min, max].every((v) => DECIMAL.test(String(v ?? ""))) || /^-?0+(?:\.0+)?$/.test(step))
+    return false
   const offset = sub(fromDecimal(value), fromDecimal(min))
   return (
-    offset.num >= 0n && sub(fromDecimal(max), fromDecimal(value)).num >= 0n && div(offset, fromDecimal(step)).den === 1n
+    offset.num >= 0n &&
+    sub(fromDecimal(max), fromDecimal(value)).num >= 0n &&
+    div(offset, fromDecimal(step)).den === 1n
   )
 }
 
@@ -169,12 +182,16 @@ function chartProblem(ctx, fig, labels, ledger) {
   if (!csv) return `chart data ${source} is missing or lacks fact_id, plot_value, unit columns`
   const exported = new Map(exportRows(ledger).map((row) => [row.fact_id, row]))
   const drift = csv.find(
-    (row) => exported.get(row.fact_id)?.plot_value !== row.plot_value || exported.get(row.fact_id)?.unit !== row.unit,
+    (row) =>
+      exported.get(row.fact_id)?.plot_value !== row.plot_value ||
+      exported.get(row.fact_id)?.unit !== row.unit,
   )
   if (drift) return `chart data row ${drift.fact_id} differs from the ledger export`
   const plotted = (value) => csv.some((row) => sameValue(row.plot_value, value))
   for (const label of labels) {
-    const bad = numerals(label.text).find((value) => (label.tick ? !onGrid(value, label.tick) : !plotted(value)))
+    const bad = numerals(label.text).find((value) =>
+      label.tick ? !onGrid(value, label.tick) : !plotted(value),
+    )
     if (bad !== undefined)
       return `${label.tick ? "tick" : "label"} "${label.text}" is not ${label.tick ? "on the declared tick grid" : `a plot_value of ${source}`}`
   }
@@ -203,7 +220,8 @@ export function valueChecks(ctx, ledger, fillMap, sourcesDir, options = {}) {
     if (!row) return flag("unresolved_placeholder", node, `${id} names no ledger row`)
     if (!cited.has(id)) cited.set(id, node)
     const problem = problemOf(row)
-    if (problem) out.push({ ...ctx.defect(problem[0], node, problem[1]), ...(problem[2] ? { part: problem[2] } : {}) })
+    if (problem)
+      out.push({ ...ctx.defect(problem[0], node, problem[1]), ...(problem[2] ? { part: problem[2] } : {}) })
   }
   for (const node of ctx.all.filter((cur) => cur.attrs["data-fact"] !== undefined)) {
     const selector = node.attrs["data-quote-sel"] ?? "full"
@@ -211,7 +229,11 @@ export function valueChecks(ctx, ledger, fillMap, sourcesDir, options = {}) {
       isDerivedRow(row) &&
       node.attrs["data-fact-mode"] !== "value" &&
       followsOriginal(row, rows, fills)(textAfter(node))
-        ? ["value_mismatch", `another original follows ${row.fact_id}: "${clip(textAfter(node))}"`, "original"]
+        ? [
+            "value_mismatch",
+            `another original follows ${row.fact_id}: "${clip(textAfter(node))}"`,
+            "original",
+          ]
         : null
     check(node.attrs["data-fact"], node, (row) =>
       row.kind === "quote"
@@ -252,16 +274,26 @@ export function valueChecks(ctx, ledger, fillMap, sourcesDir, options = {}) {
       valueUnitProblem(node, row, entries.get(node))
     if (problem) flag(problem[0], node, problem[1])
   }
-  for (const tr of ctx.all.filter((node) => node.tag === "tr" && node.attrs["data-row-kind"] !== "comparison")) {
+  for (const tr of ctx.all.filter(
+    (node) => node.tag === "tr" && node.attrs["data-row-kind"] !== "comparison",
+  )) {
     const groups = new Set(
       ctx.util
         .descendants(tr)
         .map((node) => rows.get(node.attrs["data-fact"])?.observation_id)
         .filter(Boolean),
     )
-    if (groups.size > 1) flag("join_integrity_fail", tr, `one table row joins observations ${[...groups].join(", ")}`)
+    if (groups.size > 1)
+      flag("join_integrity_fail", tr, `one table row joins observations ${[...groups].join(", ")}`)
   }
-  const meta = sourceChecks(ctx, rows, cited, sourcesDir, flag, unreadableSnapshots(ctx, rows, cited, sourcesDir, out))
+  const meta = sourceChecks(
+    ctx,
+    rows,
+    cited,
+    sourcesDir,
+    flag,
+    unreadableSnapshots(ctx, rows, cited, sourcesDir, out),
+  )
   claimChecks(ctx, rows, (row) => provenance(sourcesDir, meta, row), flag)
   const charts = chartFigures(ctx)
   for (const { node, scope } of ctx.elements) {
@@ -291,12 +323,16 @@ function rowChecks(ctx, ledger, rows, cited, options, flag) {
     const row = rows.get(id)
     if (row.fuzzy === true)
       flag("quote_fuzzy_match", node, `${id} was registered from a similarity match on an OCR-noisy snapshot`)
-    const revision = typeof row.revision === "string" ? row.revision : (row.revision?.id ?? row.revision?.tag ?? null)
+    const revision =
+      typeof row.revision === "string" ? row.revision : (row.revision?.id ?? row.revision?.tag ?? null)
     const revisionPattern =
       revision && new RegExp(`(?<![\\w.-])${revision.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`, "u")
     if (asOf && revisionPattern && !revisionPattern.test(target))
       flag("quote_stale_version", node, `${id} is from revision ${revision}; the brief targets "${asOf}"`)
-    if ((row.kind === "derived" || row.kind === "converted") && options.recompute?.(ledger, row)?.ok === false)
+    if (
+      (row.kind === "derived" || row.kind === "converted") &&
+      options.recompute?.(ledger, row)?.ok === false
+    )
       flag("value_mismatch", node, `${id} does not recompute from its operands`)
     const window = row.snapshot_window
     if (window && typeof window === "object" && window.start && window.end) {
@@ -305,7 +341,8 @@ function rowChecks(ctx, ledger, rows, cited, options, flag) {
         (row.operands ?? []).filter((op) => !rows.has(op)),
         (row.operands ?? []).filter((op) => rows.has(op)),
       ]
-      for (const op of absent) flag("operand_missing", node, `operand ${op} of ${id} is not in the fact ledger`)
+      for (const op of absent)
+        flag("operand_missing", node, `operand ${op} of ${id} is not in the fact ledger`)
       const missing = present.filter((op) => !rows.get(op).observed_at)
       for (const op of missing)
         flag("operand_timestamp_missing", node, `operand ${op} of ${id} has no observed_at timestamp`)

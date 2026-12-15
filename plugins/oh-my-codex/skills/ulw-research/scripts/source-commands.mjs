@@ -104,11 +104,19 @@ function runCommand(argvJson, cwd) {
   } catch (error) {
     throw new CliError(`--command must be a JSON array of strings: ${error.message}`)
   }
-  if (!Array.isArray(argv) || argv.length === 0 || !argv.every((part) => typeof part === "string" && part.length > 0)) {
+  if (
+    !Array.isArray(argv) ||
+    argv.length === 0 ||
+    !argv.every((part) => typeof part === "string" && part.length > 0)
+  ) {
     throw new CliError("--command must be a non-empty JSON array of non-empty strings")
   }
   if (!cwd || cwd === true) throw new CliError("--command needs --cwd DIR")
-  const proc = spawnSync(argv[0], argv.slice(1), { cwd: resolve(cwd), shell: false, maxBuffer: 64 * 1024 * 1024 })
+  const proc = spawnSync(argv[0], argv.slice(1), {
+    cwd: resolve(cwd),
+    shell: false,
+    maxBuffer: 64 * 1024 * 1024,
+  })
   if (proc.error) throw new CliError(`--command could not start: ${proc.error.message}`)
   const receipt = {
     argv,
@@ -132,22 +140,38 @@ function readBytes(path) {
 export async function acquire(flags) {
   const given = ["url", "html", "text", "command"].filter((name) => flags[name] !== undefined)
   if (flags.raw !== undefined && given.some((name) => name !== "text"))
-    throw new CliError("--raw goes alone or with --text (--url, --html and --command already keep the raw bytes)")
+    throw new CliError(
+      "--raw goes alone or with --text (--url, --html and --command already keep the raw bytes)",
+    )
   if (given.length + (flags.raw !== undefined && flags.text === undefined ? 1 : 0) !== 1)
     throw new CliError(SNAPSHOT_USAGE)
-  if (flags.extractor !== undefined && flags.text === undefined) throw new CliError("--extractor goes with --text only")
+  if (flags.extractor !== undefined && flags.text === undefined)
+    throw new CliError("--extractor goes with --text only")
   if (flags.charset !== undefined && encodingOf(flags.charset) === null)
     throw new CliError(`--charset ${flags.charset} is not a known encoding`)
   const charset = flags.charset === undefined ? {} : { charset: encodingOf(flags.charset) }
-  if (flags.url !== undefined) return { ...(await fetchSource(flags.url)), ...charset, extractor: TOOL_EXTRACTOR }
+  if (flags.url !== undefined)
+    return { ...(await fetchSource(flags.url)), ...charset, extractor: TOOL_EXTRACTOR }
   if (flags.html !== undefined)
-    return { path: resolve(flags.html), raw: readBytes(flags.html), markup: true, ...charset, extractor: "model" }
+    return {
+      path: resolve(flags.html),
+      raw: readBytes(flags.html),
+      markup: true,
+      ...charset,
+      extractor: "model",
+    }
   if (flags.raw !== undefined && flags.text === undefined)
     return { path: resolve(flags.raw), raw: readBytes(flags.raw), ...charset, extractor: "model" }
   if (flags.text !== undefined) {
     const extractor = flags.extractor === undefined ? "model" : `extractor:${flags.extractor}`
     if (flags.raw !== undefined)
-      return { path: resolve(flags.raw), raw: readBytes(flags.raw), text: readInput(flags.text), ...charset, extractor }
+      return {
+        path: resolve(flags.raw),
+        raw: readBytes(flags.raw),
+        text: readInput(flags.text),
+        ...charset,
+        extractor,
+      }
     if (flags.kind !== undefined && flags.kind !== "converted-only")
       throw new CliError(
         "--text without --raw registers a converted-only source; pass --raw <original bytes> to keep a measurable snapshot",
@@ -164,13 +188,23 @@ export async function acquire(flags) {
  */
 function declareOverKeptRaw(sourcesDir, id, input) {
   const dir = join(sourcesDir, String(id))
-  if (input.kind !== "converted-only" || !existsSync(join(dir, "raw.bin")) || !existsSync(join(dir, "meta.json")))
+  if (
+    input.kind !== "converted-only" ||
+    !existsSync(join(dir, "raw.bin")) ||
+    !existsSync(join(dir, "meta.json"))
+  )
     return
   const before = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"))
   const raw = readFileSync(join(dir, "raw.bin"))
   if (sha256Of(raw) !== before.sha256)
     throw new CliError(`snapshot_hash_mismatch: ${id} raw.bin no longer matches its pinned hash`)
-  Object.assign(input, { url: before.url, raw, kind: before.kind, observed_at: before.observed_at, declared: true })
+  Object.assign(input, {
+    url: before.url,
+    raw,
+    kind: before.kind,
+    observed_at: before.observed_at,
+    declared: true,
+  })
   delete input.path
 }
 

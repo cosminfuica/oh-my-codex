@@ -105,15 +105,15 @@ The project folder is the root of the current thread. Start at the intended repo
 
 For an explicitly requested history lookup, the [session handoff skill](../plugins/oh-my-codex/skills/coding-agent-sessions/SKILL.md) includes an optional read-only JSONL reader for Codex and OMO. Supply a specific session directory. Results require an exact workspace match. Discovery checks up to 10,000 directory entries, four levels deep, and the newest 256 candidate files. The file cap is 128 MiB and the search budget is 256 MiB. The reader skips records over 2 MiB and clips returned messages at 2,048 characters. It cannot guarantee removal of personal information. No history is copied into plugin storage.
 
-| Location | Contents |
-| --- | --- |
-| `.oh-my-codex/plans`, `.oh-my-codex/drafts`, `.oh-my-codex/notepads` | Human-readable project plans, planning notes and execution context |
-| `.oh-my-codex/boulder.json`, `.oh-my-codex/ulw-execute/ledger.jsonl` | Active plan and execution progress compatible with the Native layout |
-| `.oh-my-codex/{runs,library,reviews,research}` | Run state, saved graphs, review rounds and claim ledgers |
-| `.oh-my-codex/ulw-loop/<thread>`, `.oh-my-codex/evidence` | Durable goals, steering, revisions and QA captures |
-| `.oh-my-codex/init-deep.json` | Optional guidance snapshot written by explicit inventory request |
+| Location                                                             | Contents                                                                                    |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `.oh-my-codex/plans`, `.oh-my-codex/drafts`, `.oh-my-codex/notepads` | Human-readable project plans, planning notes and execution context                          |
+| `.oh-my-codex/boulder.json`, `.oh-my-codex/ulw-execute/ledger.jsonl` | Active plan and execution progress compatible with the Native layout                        |
+| `.oh-my-codex/{runs,library,reviews,research}`                       | Run state, saved graphs, review rounds and claim ledgers                                    |
+| `.oh-my-codex/ulw-loop/<thread>`, `.oh-my-codex/evidence`            | Durable goals, steering, revisions and QA captures                                          |
+| `.oh-my-codex/init-deep.json`                                        | Optional guidance snapshot written by explicit inventory request                            |
 | `PLUGIN_DATA/threads`, `PLUGIN_DATA/children`, `PLUGIN_DATA/advisor` | Codex workspace and child bindings, mode, check metadata, agent handles and last suggestion |
-| `PLUGIN_DATA/memory` | Private, per-workspace Git history of plugin notes |
+| `PLUGIN_DATA/memory`                                                 | Private, per-workspace Git history of plugin notes                                          |
 
 `PLUGIN_DATA` is supplied by the plugin host. A child identified by its own thread id can inspect the bound project using status, AST search and language tools. The child binding is read-only. Workflow changes and private plugin notes remain with the lead. Observed final worker stops and lead interrupts revoke these bindings. Tool visibility and approval are separate host decisions.
 
@@ -126,6 +126,15 @@ The [rules reader](../plugins/oh-my-codex/lib/rules.mjs) recognizes `CONTEXT.md`
 `npm run verify:installed` queries Codex's plugin, skill and hook catalogs and compares each bundled file with the local cache. `complete` confirms matching files, skill and hook names and declared MCP servers. `trusted` means all eight hooks are enabled and reviewed or managed. Use `npm run verify:installed -- --strict` to fail on missing trust. This inspection leaves trust untouched and starts no model turn. Check the running tools with `omo_status` and the onboarding skill in a new thread.
 
 Add `--runtime` to ask Codex to initialize the enabled servers after checking the installation. The script checks the owning plugin, the reported name and version, capabilities and tool names. It never submits a remote query. A successful inspection outside a thread reports `initialized`. The [disposable host test](../test/codex-smoke.mjs) also checks the actual `connected` state within a running thread.
+
+After an upgrade, run `npm run verify:installed -- --runtime --strict`. A conversation that was already open can keep an older server process even after a successful check. If a role lookup refers to a removed version under `plugins/cache`, an AST search reports a missing `sgconfig.yml`, or the six `lsp_*` tools are absent, review the updated hooks and start a **new thread**. There is no need to add an AST configuration file to your project for this test.
+
+To check the active thread in a trusted clone of this repository, ask Codex to run these read-only operations without changing files or calling external services.
+
+1. Call `omo_status` and confirm that the workspace is the clone.
+2. Call `omo_role` with role `explore` and confirm that it returns the role instructions.
+3. If ast-grep is installed, search for `sessionContext($$$ARGS)` in `plugins/oh-my-codex/bin/server.mjs` with language `javascript`. Expect one match.
+4. With a JavaScript language server installed, call `lsp_symbols` with scope `document` on that file. Check for the `handle` function.
 
 Run the following examples at the root of the plugin checkout. To inspect another project, change to its directory and invoke the absolute path to the checkout's `plugins/oh-my-codex/bin/omc.mjs` with Node.
 

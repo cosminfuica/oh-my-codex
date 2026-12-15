@@ -9,21 +9,35 @@ import { shouldProposeRefresh } from "../plugins/oh-my-codex/lib/native/init-dee
 
 function checkout(t) {
   const f = fixture(t)
-  const opts = { cwd: f.root, encoding: "utf8",
-    env: { ...process.env, HOME: f.home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }
-  const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=local@example.test", ...args], opts).trim()
-  git("init", "--quiet")
-  const commit = () => { git("add", "."); git("commit", "--quiet", "-m", "fixture") }
-  function advice(fields) {
-    return f.fire("SessionStart", { source: "startup", ...fields }).hookSpecificOutput?.additionalContext ?? ""
+  const opts = {
+    cwd: f.root,
+    encoding: "utf8",
+    env: { ...process.env, HOME: f.home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
   }
-  const snapshot = () => JSON.parse(execFileSync(process.execPath, [
-    join(plugin, "skills/init-deep/scripts/inventory.mjs"), "--snapshot", "local",
-  ], opts))
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=local@example.test", ...args], opts).trim()
+  git("init", "--quiet")
+  const commit = () => {
+    git("add", ".")
+    git("commit", "--quiet", "-m", "fixture")
+  }
+  function advice(fields) {
+    return (
+      f.fire("SessionStart", { source: "startup", ...fields }).hookSpecificOutput?.additionalContext ?? ""
+    )
+  }
+  const snapshot = () =>
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(plugin, "skills/init-deep/scripts/inventory.mjs"), "--snapshot", "local"],
+        opts,
+      ),
+    )
   return { ...f, git, commit, advice, snapshot }
 }
 
-test("advisor reports uncovered directories at the native threshold once and only to a lead", t => {
+test("advisor reports uncovered directories at the native threshold once and only to a lead", (t) => {
   const f = checkout(t)
   for (let i = 0; i < 8; i++) f.put("src/" + i + ".js", "export {}")
   f.put("pkg/test/a.py", "x = 0\n".repeat(501))
@@ -38,7 +52,7 @@ test("advisor reports uncovered directories at the native threshold once and onl
   assert.equal(existsSync(join(f.root, ".oh-my-codex")), false)
 })
 
-test("advisor honors parent guidance, cooldown options and inaccessible sources", t => {
+test("advisor honors parent guidance, cooldown options and inaccessible sources", (t) => {
   const f = checkout(t)
   f.put("src/a.ts", "x\n".repeat(501))
   f.commit()
@@ -57,7 +71,7 @@ test("advisor honors parent guidance, cooldown options and inaccessible sources"
   assert.equal(h.advice(), "")
 })
 
-test("inventory writes a native snapshot and committed churn triggers a refresh", t => {
+test("inventory writes a native snapshot and committed churn triggers a refresh", (t) => {
   const f = checkout(t)
   f.put("lib/example.py", "pass\n".repeat(80))
   f.commit()
@@ -74,7 +88,7 @@ test("inventory writes a native snapshot and committed churn triggers a refresh"
   assert.equal(json(f.root, ".oh-my-codex/init-deep.json").commitSha, capture.commitSha)
 })
 
-test("old, malformed and missing-object snapshots suggest review without running untrusted Git args", t => {
+test("old, malformed and missing-object snapshots suggest review without running untrusted Git args", (t) => {
   for (const [update, expected] of [
     [{ timestamp: 0 }, /90 days/],
     [{ commitSha: "--help" }, /invalid/],
@@ -87,7 +101,7 @@ test("old, malformed and missing-object snapshots suggest review without running
     f.put(".oh-my-codex/init-deep.json", { ...json(f.root, ".oh-my-codex/init-deep.json"), ...update })
     assert.match(f.advice(), expected)
   }
-  const metrics = { kind: "valid", commitsSince: 30, touchedRatio: .15, daysSince: 0, churnLocRatio: 0 }
+  const metrics = { kind: "valid", commitsSince: 30, touchedRatio: 0.15, daysSince: 0, churnLocRatio: 0 }
   assert.equal(shouldProposeRefresh(metrics, "new", null, 0), true)
   assert.equal(shouldProposeRefresh({ ...metrics, commitsSince: 29 }, "new", null, 0), false)
   assert.equal(shouldProposeRefresh(metrics, "new", "new", 0), false)

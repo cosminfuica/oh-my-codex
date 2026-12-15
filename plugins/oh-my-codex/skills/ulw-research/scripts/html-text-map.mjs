@@ -85,7 +85,7 @@ function softBreak(line) {
 
 /** Append a text node's source range, decoding entities exactly as decodeEntities does. */
 function putText(line, src, from, to) {
-  for (let at = from; at < to;) {
+  for (let at = from; at < to; ) {
     if (src[at] === "&") {
       const semi = src.indexOf(";", at + 1)
       const decoded = semi !== -1 && semi < to && semi - at <= 12 ? decodeOne(src.slice(at + 1, semi)) : null

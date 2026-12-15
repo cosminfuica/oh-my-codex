@@ -1,224 +1,246 @@
 // Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
-import { resolveEvidenceArtifacts } from "./evidence-artifacts.mjs";
-import { essentialCriteriaOf, hasAllCriteriaPass, hasEssentialCriteriaPass } from "./goal-status.mjs";
-import { commit } from "./plan-commit.mjs";
-import { readUlwLoopPlan, withUlwLoopMutationLock } from "./plan-io.mjs";
-import { iso, UlwLoopError } from "./types.mjs";
+import { resolveEvidenceArtifacts } from "./evidence-artifacts.mjs"
+import { essentialCriteriaOf, hasAllCriteriaPass, hasEssentialCriteriaPass } from "./goal-status.mjs"
+import { commit } from "./plan-commit.mjs"
+import { readUlwLoopPlan, withUlwLoopMutationLock } from "./plan-io.mjs"
+import { iso, UlwLoopError } from "./types.mjs"
 function ulwLoopFail(message, code, details) {
-    throw new UlwLoopError(message, code, {
-        details
-    });
+  throw new UlwLoopError(message, code, {
+    details,
+  })
 }
 function ledgerKind(status) {
-    switch(status){
-        case "pass":
-            return "evidence_captured";
-        case "fail":
-            return "criterion_failed";
-        case "blocked":
-            return "criterion_blocked";
-        default:
-            return ulwLoopFail("Invalid criterion status.", "ULW_LOOP_CRITERION_STATUS_INVALID", {
-                status
-            });
-    }
+  switch (status) {
+    case "pass":
+      return "evidence_captured"
+    case "fail":
+      return "criterion_failed"
+    case "blocked":
+      return "criterion_blocked"
+    default:
+      return ulwLoopFail("Invalid criterion status.", "ULW_LOOP_CRITERION_STATUS_INVALID", {
+        status,
+      })
+  }
 }
 function findGoal(plan, goalId) {
-    const goal = plan.goals.find((candidate)=>candidate.id === goalId);
-    return goal ?? ulwLoopFail(`UlwLoop goal not found: ${goalId}.`, "ULW_LOOP_GOAL_NOT_FOUND", {
-        goalId
-    });
+  const goal = plan.goals.find((candidate) => candidate.id === goalId)
+  return (
+    goal ??
+    ulwLoopFail(`UlwLoop goal not found: ${goalId}.`, "ULW_LOOP_GOAL_NOT_FOUND", {
+      goalId,
+    })
+  )
 }
 function findCriterion(goal, criterionId) {
-    const criterion = goal.successCriteria.find((candidate)=>candidate.id === criterionId);
-    return criterion ?? ulwLoopFail(`Success criterion not found: ${criterionId}.`, "ULW_LOOP_CRITERION_NOT_FOUND", {
-        goalId: goal.id,
-        criterionId
-    });
+  const criterion = goal.successCriteria.find((candidate) => candidate.id === criterionId)
+  return (
+    criterion ??
+    ulwLoopFail(`Success criterion not found: ${criterionId}.`, "ULW_LOOP_CRITERION_NOT_FOUND", {
+      goalId: goal.id,
+      criterionId,
+    })
+  )
 }
 function nonEmptyEvidence(evidence) {
-    const trimmed = evidence.trim();
-    return trimmed || ulwLoopFail("Evidence must be a non-empty string.", "ULW_LOOP_EVIDENCE_REQUIRED", {});
+  const trimmed = evidence.trim()
+  return trimmed || ulwLoopFail("Evidence must be a non-empty string.", "ULW_LOOP_EVIDENCE_REQUIRED", {})
 }
 export async function recordEvidence(repoRoot, args, scope) {
-    return withUlwLoopMutationLock(repoRoot, scope, async ()=>{
-        const plan = await readUlwLoopPlan(repoRoot, scope);
-        const goal = findGoal(plan, args.goalId);
-        const criterion = findCriterion(goal, args.criterionId);
-        const evidence = nonEmptyEvidence(args.evidence);
-        const artifacts = resolveEvidenceArtifacts(repoRoot, args.artifacts);
-        const kind = ledgerKind(args.status);
-        const prevStatus = criterion.status;
-        const capturedAt = iso();
-        criterion.status = args.status;
-        criterion.capturedEvidence = evidence;
-        criterion.capturedAt = capturedAt;
-        if (args.notes !== undefined) criterion.notes = args.notes;
-        if (artifacts !== undefined) criterion.artifacts = artifacts;
-        else delete criterion.artifacts;
-        goal.updatedAt = capturedAt;
-        plan.updatedAt = capturedAt;
-        const ledgerEntry = {
-            at: capturedAt,
-            kind,
-            goalId: goal.id,
-            criterionId: criterion.id,
-            criterionStatus: args.status,
-            evidence,
-            capturedEvidence: evidence,
-            ...artifacts === undefined ? {} : {
-                artifacts
-            },
-            before: {
-                status: prevStatus
-            },
-            after: {
-                goalId: goal.id,
-                criterionId: criterion.id,
-                status: args.status,
-                evidence,
-                capturedAt,
-                prevStatus
-            }
-        };
-        await commit(repoRoot, scope, {
-            plan,
-            entries: [
-                ledgerEntry
-            ]
-        });
-        return {
-            plan,
-            goal,
-            criterion,
-            ledgerEntry
-        };
-    });
+  return withUlwLoopMutationLock(repoRoot, scope, async () => {
+    const plan = await readUlwLoopPlan(repoRoot, scope)
+    const goal = findGoal(plan, args.goalId)
+    const criterion = findCriterion(goal, args.criterionId)
+    const evidence = nonEmptyEvidence(args.evidence)
+    const artifacts = resolveEvidenceArtifacts(repoRoot, args.artifacts)
+    const kind = ledgerKind(args.status)
+    const prevStatus = criterion.status
+    const capturedAt = iso()
+    criterion.status = args.status
+    criterion.capturedEvidence = evidence
+    criterion.capturedAt = capturedAt
+    if (args.notes !== undefined) criterion.notes = args.notes
+    if (artifacts !== undefined) criterion.artifacts = artifacts
+    else delete criterion.artifacts
+    goal.updatedAt = capturedAt
+    plan.updatedAt = capturedAt
+    const ledgerEntry = {
+      at: capturedAt,
+      kind,
+      goalId: goal.id,
+      criterionId: criterion.id,
+      criterionStatus: args.status,
+      evidence,
+      capturedEvidence: evidence,
+      ...(artifacts === undefined
+        ? {}
+        : {
+            artifacts,
+          }),
+      before: {
+        status: prevStatus,
+      },
+      after: {
+        goalId: goal.id,
+        criterionId: criterion.id,
+        status: args.status,
+        evidence,
+        capturedAt,
+        prevStatus,
+      },
+    }
+    await commit(repoRoot, scope, {
+      plan,
+      entries: [ledgerEntry],
+    })
+    return {
+      plan,
+      goal,
+      criterion,
+      ledgerEntry,
+    }
+  })
 }
 export async function markCriteriaPendingResetForGoal(repoRoot, goalId, scope) {
-    return withUlwLoopMutationLock(repoRoot, scope, async ()=>{
-        const plan = await readUlwLoopPlan(repoRoot, scope);
-        const goal = findGoal(plan, goalId);
-        const now = iso();
-        const before = goal.successCriteria.map((criterion)=>({
-                id: criterion.id,
-                status: criterion.status,
-                capturedEvidence: criterion.capturedEvidence,
-                capturedAt: criterion.capturedAt ?? null
-            }));
-        for (const criterion of goal.successCriteria){
-            criterion.status = "pending";
-            criterion.capturedEvidence = null;
-            delete criterion.capturedAt;
-            delete criterion.notes;
-            delete criterion.artifacts;
-        }
-        goal.updatedAt = now;
-        plan.updatedAt = now;
-        await commit(repoRoot, scope, {
-            plan,
-            entries: [
-                {
-                    at: now,
-                    kind: "criteria_revised",
-                    goalId,
-                    message: `Reset ${goal.successCriteria.length} criteria to pending.`,
-                    before,
-                    after: {
-                        resetCount: goal.successCriteria.length
-                    }
-                }
-            ]
-        });
-        return {
-            plan,
-            resetCount: goal.successCriteria.length
-        };
-    });
+  return withUlwLoopMutationLock(repoRoot, scope, async () => {
+    const plan = await readUlwLoopPlan(repoRoot, scope)
+    const goal = findGoal(plan, goalId)
+    const now = iso()
+    const before = goal.successCriteria.map((criterion) => ({
+      id: criterion.id,
+      status: criterion.status,
+      capturedEvidence: criterion.capturedEvidence,
+      capturedAt: criterion.capturedAt ?? null,
+    }))
+    for (const criterion of goal.successCriteria) {
+      criterion.status = "pending"
+      criterion.capturedEvidence = null
+      delete criterion.capturedAt
+      delete criterion.notes
+      delete criterion.artifacts
+    }
+    goal.updatedAt = now
+    plan.updatedAt = now
+    await commit(repoRoot, scope, {
+      plan,
+      entries: [
+        {
+          at: now,
+          kind: "criteria_revised",
+          goalId,
+          message: `Reset ${goal.successCriteria.length} criteria to pending.`,
+          before,
+          after: {
+            resetCount: goal.successCriteria.length,
+          },
+        },
+      ],
+    })
+    return {
+      plan,
+      resetCount: goal.successCriteria.length,
+    }
+  })
 }
 export function criteriaSummary(plan) {
-    let totalCriteria = 0;
-    let passCount = 0;
-    let pendingCount = 0;
-    let failCount = 0;
-    let blockedCount = 0;
-    const goalsWithUnresolvedCriteria = [];
-    for (const goal of plan.goals){
-        let unresolved = false;
-        for (const criterion of goal.successCriteria){
-            totalCriteria += 1;
-            if (criterion.status !== "pass") unresolved = true;
-            switch(criterion.status){
-                case "pass":
-                    passCount += 1;
-                    break;
-                case "pending":
-                    pendingCount += 1;
-                    break;
-                case "fail":
-                    failCount += 1;
-                    break;
-                case "blocked":
-                    blockedCount += 1;
-                    break;
-                default:
-                    ulwLoopFail("Invalid criterion status.", "ULW_LOOP_CRITERION_STATUS_INVALID", {
-                        status: criterion.status
-                    });
-            }
-        }
-        if (unresolved) goalsWithUnresolvedCriteria.push(goal.id);
+  let totalCriteria = 0
+  let passCount = 0
+  let pendingCount = 0
+  let failCount = 0
+  let blockedCount = 0
+  const goalsWithUnresolvedCriteria = []
+  for (const goal of plan.goals) {
+    let unresolved = false
+    for (const criterion of goal.successCriteria) {
+      totalCriteria += 1
+      if (criterion.status !== "pass") unresolved = true
+      switch (criterion.status) {
+        case "pass":
+          passCount += 1
+          break
+        case "pending":
+          pendingCount += 1
+          break
+        case "fail":
+          failCount += 1
+          break
+        case "blocked":
+          blockedCount += 1
+          break
+        default:
+          ulwLoopFail("Invalid criterion status.", "ULW_LOOP_CRITERION_STATUS_INVALID", {
+            status: criterion.status,
+          })
+      }
     }
-    return {
-        totalCriteria,
-        passCount,
-        pendingCount,
-        failCount,
-        blockedCount,
-        goalsWithUnresolvedCriteria
-    };
+    if (unresolved) goalsWithUnresolvedCriteria.push(goal.id)
+  }
+  return {
+    totalCriteria,
+    passCount,
+    pendingCount,
+    failCount,
+    blockedCount,
+    goalsWithUnresolvedCriteria,
+  }
 }
 export function unresolvedCriteriaOf(goal) {
-    return goal.successCriteria.filter((criterion)=>criterion.status !== "pass");
+  return goal.successCriteria.filter((criterion) => criterion.status !== "pass")
 }
 export function unresolvedEssentialCriteriaOf(goal) {
-    const essentialCriteria = new Set(essentialCriteriaOf(goal).map((criterion)=>criterion.id));
-    return goal.successCriteria.filter((criterion)=>essentialCriteria.has(criterion.id) && criterion.status !== "pass");
+  const essentialCriteria = new Set(essentialCriteriaOf(goal).map((criterion) => criterion.id))
+  return goal.successCriteria.filter(
+    (criterion) => essentialCriteria.has(criterion.id) && criterion.status !== "pass",
+  )
 }
 export function requireAllCriteriaPass(goal) {
-    if (hasAllCriteriaPass(goal)) return;
-    throw new UlwLoopError(`Goal ${goal.id} has unresolved success criteria.`, "ulw_loop_criteria_not_all_pass", {
-        details: {
-            goalId: goal.id,
-            unresolved: unresolvedCriteriaOf(goal).map((criterion)=>({
-                    id: criterion.id,
-                    status: criterion.status
-                }))
-        }
-    });
+  if (hasAllCriteriaPass(goal)) return
+  throw new UlwLoopError(
+    `Goal ${goal.id} has unresolved success criteria.`,
+    "ulw_loop_criteria_not_all_pass",
+    {
+      details: {
+        goalId: goal.id,
+        unresolved: unresolvedCriteriaOf(goal).map((criterion) => ({
+          id: criterion.id,
+          status: criterion.status,
+        })),
+      },
+    },
+  )
 }
 export function requireAllPlanCriteriaPass(plan) {
-    const unresolved = plan.goals.flatMap((goal)=>unresolvedCriteriaOf(goal).map((criterion)=>({
-                goalId: goal.id,
-                id: criterion.id,
-                status: criterion.status
-            })));
-    if (unresolved.length === 0) return;
-    throw new UlwLoopError("Ulw-loop aggregate has unresolved success criteria.", "ulw_loop_criteria_not_all_pass", {
-        details: {
-            unresolved
-        }
-    });
+  const unresolved = plan.goals.flatMap((goal) =>
+    unresolvedCriteriaOf(goal).map((criterion) => ({
+      goalId: goal.id,
+      id: criterion.id,
+      status: criterion.status,
+    })),
+  )
+  if (unresolved.length === 0) return
+  throw new UlwLoopError(
+    "Ulw-loop aggregate has unresolved success criteria.",
+    "ulw_loop_criteria_not_all_pass",
+    {
+      details: {
+        unresolved,
+      },
+    },
+  )
 }
 export function requireEssentialCriteriaPass(goal) {
-    if (hasEssentialCriteriaPass(goal)) return;
-    throw new UlwLoopError(`Goal ${goal.id} has unresolved essential success criteria.`, "ulw_loop_criteria_not_all_pass", {
-        details: {
-            goalId: goal.id,
-            unresolved: unresolvedEssentialCriteriaOf(goal).map((criterion)=>({
-                    id: criterion.id,
-                    status: criterion.status
-                }))
-        }
-    });
+  if (hasEssentialCriteriaPass(goal)) return
+  throw new UlwLoopError(
+    `Goal ${goal.id} has unresolved essential success criteria.`,
+    "ulw_loop_criteria_not_all_pass",
+    {
+      details: {
+        goalId: goal.id,
+        unresolved: unresolvedEssentialCriteriaOf(goal).map((criterion) => ({
+          id: criterion.id,
+          status: criterion.status,
+        })),
+      },
+    },
+  )
 }

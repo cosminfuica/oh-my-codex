@@ -50,7 +50,11 @@ function sharedReference(rows, reference) {
   if (nonEmpty(reference)) return
   if (object(reference)) {
     const named = rows.map((r) => reference[r.fact_id])
-    if (Object.keys(reference).length === rows.length && named.every(nonEmpty) && named.every((v) => v === named[0]))
+    if (
+      Object.keys(reference).length === rows.length &&
+      named.every(nonEmpty) &&
+      named.every((v) => v === named[0])
+    )
       return
     refuse(
       "% operands name different references or missing/extra ids",
@@ -83,7 +87,8 @@ export const OPERATION_RULES = Object.freeze({
       if (unit === "%") {
         if (context.disjoint !== true) refuse("summing % operands needs disjoint shares: pass disjoint")
         sharedReference(rows, context.reference)
-        if (!nonEmpty(context.rationale)) refuse("summing % operands needs a rationale for the disjoint shares")
+        if (!nonEmpty(context.rationale))
+          refuse("summing % operands needs a rationale for the disjoint shares")
         const values = valuesOf(rows)
         if (
           values.some((r) => r.num < 0n || r.num > 100n * r.den) ||
@@ -142,7 +147,14 @@ export const OPERATION_RULES = Object.freeze({
       const [x, y] = idsOf(rows)
       return generated(mul(div(sub(b, a), a), 100n), `(${y} - ${x}) / ${x} * 100`)
     },
-    malformed: shapes("affine units", "unequal units", "entity mismatch", "one period", "from <= 0", "stray context"),
+    malformed: shapes(
+      "affine units",
+      "unequal units",
+      "entity mismatch",
+      "one period",
+      "from <= 0",
+      "stray context",
+    ),
   }),
   share: Object.freeze({
     ...binary,
@@ -160,7 +172,14 @@ export const OPERATION_RULES = Object.freeze({
       return "%"
     },
     calculate: (rows) => generated(mul(div(...valuesOf(rows)), 100n), `${idsOf(rows).join(" / ")} * 100`),
-    malformed: shapes("affine units", "unequal units", "whole <= 0", "part < 0", "part above whole", "stray context"),
+    malformed: shapes(
+      "affine units",
+      "unequal units",
+      "whole <= 0",
+      "part < 0",
+      "part above whole",
+      "stray context",
+    ),
   }),
   ratio: Object.freeze({
     ...binary,
@@ -172,7 +191,8 @@ export const OPERATION_RULES = Object.freeze({
       notAffine("ratio", rows, units)
       if (toBig(rows[1].exact).num === 0n) refuse(`ratio denominator ${rows[1].fact_id} is zero`)
       if (units[0] === units[1]) return null
-      if (units.some(isPercentish)) refuse(`a ratio over % or %p needs equal units: ${listed(rows, units)}; use expr`)
+      if (units.some(isPercentish))
+        refuse(`a ratio over % or %p needs equal units: ${listed(rows, units)}; use expr`)
       return unitOver(units[0], units[1])
     },
     calculate: (rows) => generated(div(...valuesOf(rows)), idsOf(rows).join(" / ")),
@@ -195,7 +215,10 @@ export const OPERATION_RULES = Object.freeze({
       const target = context.target
       if (from === target) refuse(`${rows[0].fact_id} is already in ${target}`)
       if ([from, target].some((u) => dimensionOf(u)?.startsWith("currency:")))
-        refuse(`${rows[0].fact_id} in ${show(from)} has no table conversion to ${target} (a currency)`, EXPR_HINT)
+        refuse(
+          `${rows[0].fact_id} in ${show(from)} has no table conversion to ${target} (a currency)`,
+          EXPR_HINT,
+        )
       if (!convertFactor(from, target))
         refuse(`${rows[0].fact_id} in ${show(from)} has no table conversion to ${target}`)
       return target
@@ -250,7 +273,10 @@ export const OPERATION_RULES = Object.freeze({
     },
     calculate(rows, _context, ast, formula) {
       const { units } = inferExpr(ast, new Map(rows.map((r) => [r.fact_id, r.unit])))
-      return generated(evaluate(ast, new Map(rows.map((r) => [r.fact_id, toBig(r.exact)])), units), formula.trim())
+      return generated(
+        evaluate(ast, new Map(rows.map((r) => [r.fact_id, toBig(r.exact)])), units),
+        formula.trim(),
+      )
     },
     shape: (row) => noContext(row) ?? exprShape(row),
     malformed: shapes(

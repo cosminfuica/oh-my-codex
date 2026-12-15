@@ -100,7 +100,9 @@ export async function runRefresh(argv) {
       )
   }
   writeLedger(sessionDir, ledger)
-  const failed = rows.filter((row) => row.status === "not_found" || row.status === "legacy_not_reanchored").length
+  const failed = rows.filter(
+    (row) => row.status === "not_found" || row.status === "legacy_not_reanchored",
+  ).length
   const exitCode = failed > 0 ? 1 : 0
   const data = {
     source_id: id,
@@ -109,7 +111,13 @@ export async function runRefresh(argv) {
     text_source: after.view.mode,
     rows,
   }
-  const json = { command: "source refresh", status: exitCode === 0 ? "pass" : "fail", exitCode, defects, data }
+  const json = {
+    command: "source refresh",
+    status: exitCode === 0 ? "pass" : "fail",
+    exitCode,
+    defects,
+    data,
+  }
   const moved = rows.filter((row) => row.status === "relocated").length
   return {
     json,

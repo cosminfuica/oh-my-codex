@@ -80,7 +80,11 @@ function findAcronyms(text, sentences) {
   for (const match of text.matchAll(ACRONYM_AFTER)) {
     const name = nameBefore(text, match.index, match[1].length)
     if (!name || name.expansion === match[1]) continue
-    entries.push({ acronym: match[1], expansion: name.expansion, span: [name.start, match.index + match[0].length] })
+    entries.push({
+      acronym: match[1],
+      expansion: name.expansion,
+      span: [name.start, match.index + match[0].length],
+    })
   }
   for (const match of text.matchAll(ACRONYM_BEFORE)) {
     const expansion = match[2].trim()
@@ -111,7 +115,8 @@ function bodiesOf(input) {
     return { mode: "declared", raw: Buffer.from(input.raw), textBody: Buffer.from(snapshotText(input)) }
   if (input.raw === undefined && typeof input.html === "string")
     return { mode: "html", raw: Buffer.from(input.html), textBody: null }
-  if (input.raw === undefined) return { mode: "decoded", raw: Buffer.from(snapshotText(input)), textBody: null }
+  if (input.raw === undefined)
+    return { mode: "decoded", raw: Buffer.from(snapshotText(input)), textBody: null }
   const raw = Buffer.from(input.raw)
   if (
     input.markup === true ||
@@ -133,8 +138,11 @@ function bodiesOf(input) {
 function checkInput(sourceId, input) {
   if (!SOURCE_ID.test(String(sourceId))) throw new TypeError(`source id must be S<n>, got ${sourceId}`)
   if (!EXTRACTOR.test(String(input.extractor)))
-    throw new TypeError(`extractor must be tool:source-snapshot@1, model, or extractor:<name>, got ${input.extractor}`)
-  if (typeof (input.url ?? input.path) !== "string") throw new TypeError("writeSnapshot needs a url or a path")
+    throw new TypeError(
+      `extractor must be tool:source-snapshot@1, model, or extractor:<name>, got ${input.extractor}`,
+    )
+  if (typeof (input.url ?? input.path) !== "string")
+    throw new TypeError("writeSnapshot needs a url or a path")
   if (input.kind !== undefined && !KINDS.has(input.kind))
     throw new TypeError(`kind must be page, command, document, or converted-only, got ${input.kind}`)
   if (input.provenance !== undefined && !PROVENANCE.has(input.provenance))
@@ -168,7 +176,8 @@ export function writeSnapshot(sourcesDir, sourceId, input, options = {}) {
   const dir = join(sourcesDir, sourceId)
   const pinned = pinnedHash(dir)
   if (pinned !== null && pinned !== sha256) {
-    if (options.replace !== true) throw new Error(`snapshot_exists: ${sourceId} already holds different snapshot bytes`)
+    if (options.replace !== true)
+      throw new Error(`snapshot_exists: ${sourceId} already holds different snapshot bytes`)
     rmSync(join(dir, "command.json"), { force: true })
   }
   mkdirSync(dir, { recursive: true })

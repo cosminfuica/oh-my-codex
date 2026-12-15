@@ -43,7 +43,10 @@ export function resultPrecision(rows, literals, exact, mode) {
 export function roundPlaces(r, places) {
   const digits = ((r.num < 0n ? -r.num : r.num) * 10n ** BigInt(places) * 2n + r.den) / (r.den * 2n)
   const text = digits.toString().padStart(places + 1, "0")
-  return (r.num < 0n && digits !== 0n ? "-" : "") + (places ? `${text.slice(0, -places)}.${text.slice(-places)}` : text)
+  return (
+    (r.num < 0n && digits !== 0n ? "-" : "") +
+    (places ? `${text.slice(0, -places)}.${text.slice(-places)}` : text)
+  )
 }
 export function renderValue(exact, precision, mode) {
   const plain = terminates(exact) ? toDecimal(exact) : null

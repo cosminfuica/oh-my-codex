@@ -26,7 +26,8 @@ const ANCHOR_TEXT = /^\[(?:\uCD9C\uCC98|Source\s*\d+|S\d+)\]$/i
  */
 const CLOSING_HEADING =
   /\b(?:method(?:ology)?|how)\b|\uB4B7\uBA74|\uBC29\uBC95|\uC5B4\uB5BB\uAC8C|\uB9CC\uB4E4\uC5B4|^\s*(?:closing|\uB9C8\uBB34\uB9AC)\s*$/i
-const SOURCES_HEADING = /references|sources|bibliography|\uCD9C\uCC98|\uCC38\uACE0\s*(?:\uBB38\uD5CC|\uC790\uB8CC)/i
+const SOURCES_HEADING =
+  /references|sources|bibliography|\uCD9C\uCC98|\uCC38\uACE0\s*(?:\uBB38\uD5CC|\uC790\uB8CC)/i
 /** Section kinds after sources and closing, in match order; HTML and Markdown share this table. */
 const OTHER_KINDS = Object.freeze([
   ["toc", /\b(?:contents|toc)\b|\uBAA9\uCC28/i],
@@ -122,7 +123,12 @@ function walkBody(ctx, node, state) {
       continue
     }
     if (child.tag === "h2") {
-      const section = { heading: child, kind: sectionKind(proseText(child), ctx.isClosing), prose: [], anchors: 0 }
+      const section = {
+        heading: child,
+        kind: sectionKind(proseText(child), ctx.isClosing),
+        prose: [],
+        anchors: 0,
+      }
       ctx.sections.push(section)
       ctx.scope = { section, closingH3: false }
     } else if (child.tag === "h3") {
@@ -144,7 +150,9 @@ export function buildContext(doc, options) {
   if (!LINEAGE_MODES.includes(lineageMode))
     throw new TypeError(`lineageMode must be one of ${LINEAGE_MODES.join(", ")}`)
   const all = descendants(doc)
-  const styleBlocks = all.filter((node) => node.tag === "style").map((node) => ({ node, css: node.raw ?? "" }))
+  const styleBlocks = all
+    .filter((node) => node.tag === "style")
+    .map((node) => ({ node, css: node.raw ?? "" }))
   const styleAttrs = all.filter((node) => node.attrs.style).map((node) => ({ node, css: node.attrs.style }))
   const ctx = {
     doc,
@@ -168,7 +176,14 @@ export function buildContext(doc, options) {
       const entry = DEFECT_CODES[code]
       const severity =
         code === "unsourced_number" && lineageMode === "section" ? SECTION_LINEAGE_SEVERITY : entry.severity
-      return { code, severity, selector: selectorPath(node) || node.tag, line: node.line, message, hint: entry.hint }
+      return {
+        code,
+        severity,
+        selector: selectorPath(node) || node.tag,
+        line: node.line,
+        message,
+        hint: entry.hint,
+      }
     },
   }
   walkBody(ctx, ctx.body, { skip: false, owner: null, cell: false, heading: false })
@@ -194,7 +209,10 @@ export function checkStatic(doc, options = {}) {
     }
     gatesRun.push(...gate.codes)
     const context = gate.codes.includes("unsourced_number")
-      ? { ...ctx, elements: ctx.elements.map(({ node, scope }) => ({ node, scope: proseScope(scope, node) })) }
+      ? {
+          ...ctx,
+          elements: ctx.elements.map(({ node, scope }) => ({ node, scope: proseScope(scope, node) })),
+        }
       : ctx
     defects.push(...gate.run(context))
   }

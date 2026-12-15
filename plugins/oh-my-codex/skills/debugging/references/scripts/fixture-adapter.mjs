@@ -80,7 +80,10 @@ function handle(request) {
       response(request, {
         variables: Array.from({ length: 250 }, (_, i) => ({
           name: `v${i + 1}`,
-          value: request.arguments?.variablesReference === 8 ? `${String(i + 1)} ${"x".repeat(500)}` : String(i + 1),
+          value:
+            request.arguments?.variablesReference === 8
+              ? `${String(i + 1)} ${"x".repeat(500)}`
+              : String(i + 1),
           variablesReference: 0,
         })),
       })

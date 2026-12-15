@@ -89,7 +89,8 @@ function validateRow(row, index, errors) {
   if (!isObject(row)) return errors.push(`${at} must be an object`)
   for (const key of ROW_FIELDS)
     check(errors, OPTIONAL_FIELDS.has(key) || Object.hasOwn(row, key), `${at}.${key} is required`)
-  for (const key of Object.keys(row)) check(errors, ROW_FIELDS.includes(key), `${at}.${key} is not a ledger field`)
+  for (const key of Object.keys(row))
+    check(errors, ROW_FIELDS.includes(key), `${at}.${key} is not a ledger field`)
   check(errors, FACT_KINDS.includes(row.kind), `${at}.kind must be one of ${FACT_KINDS.join(", ")}`)
   // Dimension 31 wins at read time: per-kind rules see the row as readRow normalizes it.
   errors.push(...kindRuleErrors(readRow(row), at))
@@ -98,7 +99,11 @@ function validateRow(row, index, errors) {
     const problem = malformed(row)
     if (problem) errors.push(`${at}: ${problem}`)
   }
-  check(errors, row.unit === undefined || nullOr(row.unit, isNonEmpty), `${at}.unit must be null or a non-empty token`)
+  check(
+    errors,
+    row.unit === undefined || nullOr(row.unit, isNonEmpty),
+    `${at}.unit must be null or a non-empty token`,
+  )
   for (const key of ["raw", "quote"])
     check(errors, row[key] === undefined || isString(row[key]), `${at}.${key} must be a string`)
   check(
@@ -119,7 +124,8 @@ function validateRow(row, index, errors) {
   const span = row.value_span
   check(
     errors,
-    span === undefined || nullOr(span, (v) => Array.isArray(v) && v.length === 2 && v.every(isCount) && v[0] <= v[1]),
+    span === undefined ||
+      nullOr(span, (v) => Array.isArray(v) && v.length === 2 && v.every(isCount) && v[0] <= v[1]),
     `${at}.value_span must be null or [start, end]`,
   )
   for (const key of [
@@ -132,7 +138,8 @@ function validateRow(row, index, errors) {
     "formula",
     "render",
   ]) {
-    if (row[key] !== undefined) check(errors, nullOr(row[key], isString), `${at}.${key} must be null or a string`)
+    if (row[key] !== undefined)
+      check(errors, nullOr(row[key], isString), `${at}.${key} must be null or a string`)
   }
   for (const key of ["population", "snapshot_window", "revision"]) {
     if (row[key] !== undefined)
@@ -223,7 +230,8 @@ export function transitionError(statuses, event) {
     if (!statuses.has(event.replacement)) return `no replacement row ${event.replacement} for ${id}`
     if (statuses.get(event.replacement) !== "active")
       return `replacement row ${event.replacement} is ${statuses.get(event.replacement)} (superseding ${id})`
-  } else if (event.replacement !== null) return `${id} is ${event.to} but names replacement ${event.replacement}`
+  } else if (event.replacement !== null)
+    return `${id} is ${event.to} but names replacement ${event.replacement}`
   if (!isNonEmpty(event.reason)) return `a reason is required to mark ${id} ${event.to}`
   return null
 }
@@ -243,7 +251,11 @@ function validateHistory(ledger, errors) {
     if (!isObject(row) || !FACT_STATUSES.includes(row.status)) return
     const to = statuses.get(row.fact_id)
     if (!counts.has(row.fact_id))
-      check(errors, row.status === "active", `rows[${index}]: ${row.fact_id} is ${row.status} but has no status event`)
+      check(
+        errors,
+        row.status === "active",
+        `rows[${index}]: ${row.fact_id} is ${row.status} but has no status event`,
+      )
     else
       check(
         errors,
@@ -294,7 +306,8 @@ function provenanceErrors(rows) {
       state.set(id, "open")
       path.push(id)
       stack.push({ id, finish: true })
-      for (const next of refs.get(id)) if (next !== id && refs.has(next)) stack.push({ id: next, finish: false })
+      for (const next of refs.get(id))
+        if (next !== id && refs.has(next)) stack.push({ id: next, finish: false })
     }
   }
   return errors
@@ -304,7 +317,11 @@ function provenanceErrors(rows) {
 export function validateLedger(ledger) {
   const errors = []
   if (!isObject(ledger)) return ["ledger must be an object"]
-  check(errors, ledger.schemaVersion === LEDGER_SCHEMA_VERSION, `schemaVersion must be ${LEDGER_SCHEMA_VERSION}`)
+  check(
+    errors,
+    ledger.schemaVersion === LEDGER_SCHEMA_VERSION,
+    `schemaVersion must be ${LEDGER_SCHEMA_VERSION}`,
+  )
   if (!Array.isArray(ledger.rows)) return [...errors, "rows must be an array"]
   ledger.rows.forEach((row, index) => validateRow(row, index, errors))
   const ids = new Set()

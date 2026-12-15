@@ -7,7 +7,13 @@
 // code remains, which blocks delivery. Time is always injected; this module never reads a
 // clock. Severities come from contracts.mjs only, so no caller can demote a defect.
 
-import { DEFECT_CODES, INTEGRITY_CODES, REPAIR_DEFAULTS, SCHEMA_VERSION, validateRepairState } from "./contracts.mjs"
+import {
+  DEFECT_CODES,
+  INTEGRITY_CODES,
+  REPAIR_DEFAULTS,
+  SCHEMA_VERSION,
+  validateRepairState,
+} from "./contracts.mjs"
 
 /**
  * @typedef {{ code: string, message?: string }} Defect
@@ -31,16 +37,26 @@ export class RepairTrackerError extends Error {
 
 function toIso(value, label) {
   const date =
-    value instanceof Date ? value : typeof value === "string" || typeof value === "number" ? new Date(value) : null
+    value instanceof Date
+      ? value
+      : typeof value === "string" || typeof value === "number"
+        ? new Date(value)
+        : null
   if (date === null || !Number.isFinite(date.getTime())) {
-    throw new RepairTrackerError("invalid_time", `${label} must be a Date, an ISO timestamp, or epoch milliseconds`)
+    throw new RepairTrackerError(
+      "invalid_time",
+      `${label} must be a Date, an ISO timestamp, or epoch milliseconds`,
+    )
   }
   return date.toISOString()
 }
 
 function assertKnownCode(code, label) {
   if (typeof code !== "string" || !Object.hasOwn(DEFECT_CODES, code)) {
-    throw new RepairTrackerError("unknown_defect_code", `${label} ${JSON.stringify(code)} is not a known defect code`)
+    throw new RepairTrackerError(
+      "unknown_defect_code",
+      `${label} ${JSON.stringify(code)} is not a known defect code`,
+    )
   }
 }
 
@@ -77,7 +93,12 @@ export function createTracker({ maxAttempts, plateauLimit, wallClockMs, integrit
 
 /** The artifact is worth delivering with residual defects only when it exists and was rendered. */
 export function isArtifactOk({ bytes, renders }) {
-  return Number.isFinite(bytes) && bytes >= MIN_ARTIFACT_BYTES && Number.isFinite(renders) && renders >= MIN_RENDERS
+  return (
+    Number.isFinite(bytes) &&
+    bytes >= MIN_ARTIFACT_BYTES &&
+    Number.isFinite(renders) &&
+    renders >= MIN_RENDERS
+  )
 }
 
 function measureOf(defects) {
@@ -120,7 +141,8 @@ export function decide(state, defects, now, { artifactOk = false } = {}) {
   const measure = measureOf(defects)
   const signature = signatureOf(defects)
   const previous = state.attempts.at(-1)
-  const consecutiveNonProgress = previous && !lessThan(measure, previous.measure) ? state.consecutiveNonProgress + 1 : 0
+  const consecutiveNonProgress =
+    previous && !lessThan(measure, previous.measure) ? state.consecutiveNonProgress + 1 : 0
   const repairsTaken = state.attempts.filter((attempt) => attempt.action === "repair").length
   const integrity = integritySet(state.integrityCodes)
   const blocking = defects.filter((defect) => integrity.has(defect.code))
@@ -132,7 +154,8 @@ export function decide(state, defects, now, { artifactOk = false } = {}) {
     const elapsedMs = Date.parse(at) - Date.parse(state.startedAt)
     const reason = stopReason(state, { signature, consecutiveNonProgress, repairsTaken, elapsedMs })
     if (reason === null) decision = { action: "repair", reason: null, residual: [...defects], blocking }
-    else if (blocking.length > 0) decision = { action: "block", reason: "blocking", residual: [...defects], blocking }
+    else if (blocking.length > 0)
+      decision = { action: "block", reason: "blocking", residual: [...defects], blocking }
     else decision = { action: artifactOk ? "deliver" : "block", reason, residual: [...defects], blocking }
   }
 

@@ -7,7 +7,8 @@ import { postorder } from "./fact-expr.mjs"
 import { checkMetadata, propagatedMetadata } from "./unit-metadata.mjs"
 
 export const show = (unit) => JSON.stringify(unit ?? null)
-export const listed = (rows, units) => rows.map((row, index) => `${row.fact_id} ${units[index] ?? "null"}`).join(", ")
+export const listed = (rows, units) =>
+  rows.map((row, index) => `${row.fact_id} ${units[index] ?? "null"}`).join(", ")
 
 export function equalUnits(rows, units) {
   if (units.some((unit) => unit !== units[0])) refuse(`unit differs across ${listed(rows, units)}`)
@@ -29,7 +30,8 @@ export function minusUnit(a, b, where) {
 
 function plusUnit(a, b, where) {
   if (isAffine(a) || isAffine(b)) refuse(`${where}: adding affine (temperature) values has no meaning`)
-  if (a === b && a === "%") refuse(`${where}: adding % values needs disjoint shares of one reference: use --op sum`)
+  if (a === b && a === "%")
+    refuse(`${where}: adding % values needs disjoint shares of one reference: use --op sum`)
   if (a === b) return a
   if ((a === "%" && b === "%p") || (a === "%p" && b === "%")) return "%"
   refuse(`${where}: ${show(a)} + ${show(b)} has no common unit`)
@@ -53,7 +55,8 @@ export function inferExpr(ast, unitsById, rowsById = null) {
       if (node.op === "+") unit = plusUnit(left, right, "expr")
       else if (node.op === "-") unit = minusUnit(left, right, "expr")
       else {
-        if (isAffine(left) || isAffine(right)) refuse(`expr: ${node.op} on affine (temperature) units has no meaning`)
+        if (isAffine(left) || isAffine(right))
+          refuse(`expr: ${node.op} on affine (temperature) units has no meaning`)
         const fraction = (value) => (isPercentish(value) ? null : value)
         unit = (node.op === "*" ? unitTimes : unitOver)(fraction(left), fraction(right))
       }

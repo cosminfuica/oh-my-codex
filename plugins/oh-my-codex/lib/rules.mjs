@@ -6,7 +6,8 @@ function matches(pattern, file) {
   // regex backtracking. The row at i describes matches ending before file[i].
   if (!pattern || pattern.length > 200 || file.length > 1024) return false
   const tokens = pattern.match(/\*\*\/|\*\*|\*|\?|./g)
-  let prev = new Uint8Array(file.length + 1), next = prev.slice()
+  let prev = new Uint8Array(file.length + 1),
+    next = prev.slice()
   prev[0] = 1
   for (const token of tokens) {
     const star = token === "*" || token === "**"
@@ -30,9 +31,16 @@ function scopedRule(text, files) {
   const header = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
   if (!header) return ""
   const field = header[1].match(/^(?:paths|globs):[ \t]*([^\r\n]*(?:\r?\n\s+-[^\r\n]*)*)/m)
-  const always = /^alwaysApply:\s*true\s*$/mi.test(header[1])
-  const patterns = field?.[1].replace(/[\[\]"']/g, "").split(/,|\r?\n/).map(x => x.trim().replace(/^-\s+/, "")).filter(Boolean)
-  const include = always || !patterns?.length ? !files : files?.some(f => patterns.slice(0, 32).some(p => matches(p, f)))
+  const always = /^alwaysApply:\s*true\s*$/im.test(header[1])
+  const patterns = field?.[1]
+    .replace(/[\[\]"']/g, "")
+    .split(/,|\r?\n/)
+    .map((x) => x.trim().replace(/^-\s+/, ""))
+    .filter(Boolean)
+  const include =
+    always || !patterns?.length
+      ? !files
+      : files?.some((f) => patterns.slice(0, 32).some((p) => matches(p, f)))
   return include ? text.slice(header[0].length) : ""
 }
 
@@ -43,26 +51,33 @@ export function projectRules(root, files) {
       const text = read(root, file, 32768)
       const content = scoped && text ? scopedRule(text, files) : text
       if (content?.trim()) entries.push({ file, text: content.trim().slice(0, 2500) })
-    } catch { /* Ignore oversized or linked files. */ }
+    } catch {
+      /* Ignore oversized or linked files. */
+    }
   }
   if (!files) add("CONTEXT.md")
   else {
     const dirs = new Set()
     for (const file of files) {
       let dir = dirname(file)
-      while (dir !== "." && dirs.size < 10) { dirs.add(dir); dir = dirname(dir) }
+      while (dir !== "." && dirs.size < 10) {
+        dirs.add(dir)
+        dir = dirname(dir)
+      }
     }
     for (const dir of dirs) add(dir + "/CONTEXT.md")
   }
   for (const ext of [".md", ".mdc"]) {
-    for (const name of list(root, ".oh-my-codex/rules", ext).slice(0, 25)) add(`.oh-my-codex/rules/${name}${ext}`, true)
+    for (const name of list(root, ".oh-my-codex/rules", ext).slice(0, 25))
+      add(`.oh-my-codex/rules/${name}${ext}`, true)
   }
   return entries
 }
 
 export function patchInfo(root, command, input = {}) {
-  const files = new Set(), warnings = new Set()
-  const add = name => {
+  const files = new Set(),
+    warnings = new Set()
+  const add = (name) => {
     if (typeof name !== "string" || /[\0\r\n]/.test(name)) return
     const path = relative(root, resolve(root, name.trim())).split(sep).join("/")
     if (path && path !== ".." && !path.startsWith("../") && !path.startsWith(".oh-my-codex/")) files.add(path)
@@ -70,10 +85,11 @@ export function patchInfo(root, command, input = {}) {
   for (const file of [input.path, input.file_path, input.filePath]) add(file)
   for (const list of [input.paths, input.filePaths]) if (Array.isArray(list)) list.slice(0, 32).forEach(add)
   for (const list of [input.files, input.changes]) {
-    if (Array.isArray(list)) for (const item of list.slice(0, 32)) {
-      if (typeof item === "string") add(item)
-      else for (const path of [item?.path, item?.filePath, item?.movePath]) add(path)
-    }
+    if (Array.isArray(list))
+      for (const item of list.slice(0, 32)) {
+        if (typeof item === "string") add(item)
+        else for (const path of [item?.path, item?.filePath, item?.movePath]) add(path)
+      }
   }
   if (!command && typeof input.input === "string") command = input.input
   if (!command && files.size) {
@@ -84,13 +100,18 @@ export function patchInfo(root, command, input = {}) {
     const match = line.match(/^\*\*\* (?:Update File|Add File|Move to|Delete File): (.+)/)
     if (match) add(match[1])
     if (!line.startsWith("+")) continue
-    if (/^\+.*(?:@ts-(?:ignore|nocheck)|eslint-disable|#\s*type:\s*ignore|noqa\b|\.skip\(|\.only\()/.test(line)) {
-      warnings.add("Review new suppressions or skipped/focused tests. Fix the cause or justify the exception.")
+    if (
+      /^\+.*(?:@ts-(?:ignore|nocheck)|eslint-disable|#\s*type:\s*ignore|noqa\b|\.skip\(|\.only\()/.test(line)
+    ) {
+      warnings.add(
+        "Review new suppressions or skipped/focused tests. Fix the cause or justify the exception.",
+      )
     }
     if (/^\+\s*(?:\/\/|#|\/\*|<!--)\s*(?:TODO|FIXME|HACK|removed\b|added\b|updated\b)/i.test(line)) {
       warnings.add("Check new placeholder or change-log comments. Keep explanations of enduring constraints.")
     }
-    if (/^\+\s*(?:<{7} |={7}$|>{7} )/.test(line)) warnings.add("Check the patch for unresolved conflict markers.")
+    if (/^\+\s*(?:<{7} |={7}$|>{7} )/.test(line))
+      warnings.add("Check the patch for unresolved conflict markers.")
   }
   return { files: [...files].slice(0, 32), warnings: [...warnings] }
 }

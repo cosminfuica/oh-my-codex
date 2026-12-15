@@ -8,7 +8,8 @@ import { hexColors } from "./css-lite.mjs"
 
 const TODO = "TODO: ask"
 // English and Korean section names (the requester writes specs in either language).
-const PALETTE_HEADING = /^(palette|tokens|colou?rs?|\uD1A0\uD070|\uD314\uB808\uD2B8|\uC0C9\uC0C1|\uCEEC\uB7EC)/i
+const PALETTE_HEADING =
+  /^(palette|tokens|colou?rs?|\uD1A0\uD070|\uD314\uB808\uD2B8|\uC0C9\uC0C1|\uCEEC\uB7EC)/i
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const TOKEN_DECLARATION = /--[\w-]+\s*:\s*([^;]*)/g
@@ -60,7 +61,8 @@ export function parsePalette(specMarkdown) {
       return
     }
     if (fenced)
-      for (const match of line.matchAll(TOKEN_DECLARATION)) for (const hex of hexColors(match[1])) palette.add(hex)
+      for (const match of line.matchAll(TOKEN_DECLARATION))
+        for (const hex of hexColors(match[1])) palette.add(hex)
     if (paletteLevel) for (const hex of hexColors(line)) palette.add(hex)
   })
   return palette
@@ -172,6 +174,7 @@ export function renderDesignSpec(extract = {}) {
   sections["Open questions"] = open.length ? open.map((label) => `- ${label}: ${TODO}`) : ["- None"]
 
   const out = ["# Design spec", ""]
-  for (const heading of DESIGN_SPEC_SECTIONS) out.push(`## ${heading}`, ...(sections[heading] ?? [`- ${TODO}`]), "")
+  for (const heading of DESIGN_SPEC_SECTIONS)
+    out.push(`## ${heading}`, ...(sections[heading] ?? [`- ${TODO}`]), "")
   return out.join("\n")
 }

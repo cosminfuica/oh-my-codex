@@ -10,8 +10,11 @@ import { DapFrameParser } from "../plugins/oh-my-codex/skills/debugging/referenc
 function run({ root, home }, script, args, { input, cwd = root, pass = true } = {}) {
   const cmd = join(plugin, "skills", script)
   const { status, signal, stdout, stderr, error } = spawnSync(process.execPath, [cmd, ...args], {
-    cwd, input, env: { HOME: home, SESSION_DIR: root, PATH: process.env.PATH },
-    timeout: 10000, encoding: "utf8",
+    cwd,
+    input,
+    env: { HOME: home, SESSION_DIR: root, PATH: process.env.PATH },
+    timeout: 10000,
+    encoding: "utf8",
   })
   assert.ifError(error)
   assert.equal(signal, null)
@@ -19,15 +22,26 @@ function run({ root, home }, script, args, { input, cwd = root, pass = true } = 
   return pass ? stdout : stdout + stderr
 }
 
-test("DAP session reaches a breakpoint, reports frames and scopes, then disconnects", t => {
+test("DAP session reaches a breakpoint, reports frames and scopes, then disconnects", (t) => {
   const info = fixture(t)
   const cwd = join(plugin, "skills/debugging/references")
   const input = [
-    "attach example.invalid:1234", "launch scripts/fixture-adapter.mjs demo.py", "break demo.py:12",
-    "continue", "stack", "scopes", "threads", "terminate", "quit", "",
+    "attach example.invalid:1234",
+    "launch scripts/fixture-adapter.mjs demo.py",
+    "break demo.py:12",
+    "continue",
+    "stack",
+    "scopes",
+    "threads",
+    "terminate",
+    "quit",
+    "",
   ].join("\n")
   const reply = run(info, "debugging/references/scripts/dap.mjs", [], { cwd, input })
-  assert.match(reply, /adapter-failed.*READY: launch.*reason=breakpoint.*42\tmain.*Locals\t7.*EXIT: terminated/s)
+  assert.match(
+    reply,
+    /adapter-failed.*READY: launch.*reason=breakpoint.*42\tmain.*Locals\t7.*EXIT: terminated/s,
+  )
 })
 
 test("DAP uses byte lengths across split UTF-8 frames with bounded headers and bodies", () => {
@@ -43,7 +57,11 @@ test("DAP uses byte lengths across split UTF-8 frames with bounded headers and b
 
 // Tiny lossless test vectors with known pixel values, no renderer required.
 function pixels(red) {
-  function int(n) { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
+  function int(n) {
+    const b = Buffer.alloc(4)
+    b.writeUInt32BE(n)
+    return b
+  }
   function chunk(name, data) {
     const body = Buffer.concat([Buffer.from(name), data])
     return Buffer.concat([int(data.length), body, int(crc32(body))])
@@ -56,7 +74,7 @@ function pixels(red) {
   ])
 }
 
-test("visual QA measures ANSI/CJK overflow and pinpoints the changed pixel", t => {
+test("visual QA measures ANSI/CJK overflow and pinpoints the changed pixel", (t) => {
   const info = fixture(t)
   const visual = (...args) => JSON.parse(run(info, "visual-qa/scripts/visual-qa.mjs", args))
   info.put("capture.txt", "\x1b[31mabc\x1b[0m\n你好abc\n")
@@ -72,10 +90,19 @@ test("visual QA measures ANSI/CJK overflow and pinpoints the changed pixel", t =
   assert.equal(diff.hotspots.length, 1)
 })
 
-test("research pipeline blocks an incomplete report and catches a silently changed number", t => {
+test("research pipeline blocks an incomplete report and catches a silently changed number", (t) => {
   const info = fixture(t)
   const report = (args, pass = true) => run(info, "ulw-research/scripts/report-tools.mjs", args, { pass })
-  report(["outcome", "init", "--promised", "md", "--lane", "template-vibe", "--started-at", new Date().toISOString()])
+  report([
+    "outcome",
+    "init",
+    "--promised",
+    "md",
+    "--lane",
+    "template-vibe",
+    "--started-at",
+    new Date().toISOString(),
+  ])
   assert.match(report(["outcome", "verify"], false), /pending|incomplete|not_run|failed/i)
   info.put("source.txt", "Observed 12 tasks.\n")
   report(["source", "snapshot", "--id", "S1", "--raw", join(info.root, "source.txt")])
@@ -83,7 +110,9 @@ test("research pipeline blocks an incomplete report and catches a silently chang
   info.put("draft.md", "Observed {{F1:task_count}} tasks.\n")
   const fill = ["fact", "fill", "draft.md", "--out", "report.md"]
   assert.match(report(fill, false), /brief|fidelity/i)
-  info.put("brief.md", `## Fidelity
+  info.put(
+    "brief.md",
+    `## Fidelity
 as of: latest at run start, 2026-10-23 (answered_by: default)
 meaning check: off (answered_by: default)
 source floor: standard (answered_by: default)
@@ -91,7 +120,8 @@ derived numbers: none (answered_by: default)
 languages: report en; sources en; quotes original (answered_by: default)
 identifier classes: version strings, package names, commit ids (answered_by: default)
 fallback: block-quote (answered_by: default)
-`)
+`,
+  )
   report(fill)
   const file = readFileSync(join(info.root, "report.md"), "utf8")
   assert.match(file, /Observed 12 tasks/)

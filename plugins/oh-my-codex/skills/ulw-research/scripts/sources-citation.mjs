@@ -90,7 +90,11 @@ const GROUPED = new RegExp(`^${DOT_GROUPED}$`)
 /** Letters that make a glued digit run a quantity; a Korean run may carry a particle after its unit. */
 function isUnit(letters) {
   if (!/^[\uAC00-\uD7A3]/.test(letters))
-    return UNIT_WORD.test(letters) || normalizeUnit(letters) !== null || normalizeUnit(letters.toLowerCase()) !== null
+    return (
+      UNIT_WORD.test(letters) ||
+      normalizeUnit(letters) !== null ||
+      normalizeUnit(letters.toLowerCase()) !== null
+    )
   if (UNIT_LEAD.test(letters)) return true
   for (let size = letters.length; size > 0; size--) if (normalizeUnit(letters.slice(0, size))) return true
   return false
@@ -98,7 +102,8 @@ function isUnit(letters) {
 /** A multiplier written before its number ("x3", "x1.5"): a standalone x, never a label ("w1:x02") or a leading zero. */
 const isMultiplierBefore = (before, left, run) =>
   dimensionOf(left) === "multiple" && /(?:^|[\s(])\p{L}+$/u.test(before) && !/^0\d/.test(run)
-const isCurrency = (letters) => /^currency:/.test(dimensionOf(letters) ?? dimensionOf(letters.toUpperCase()) ?? "")
+const isCurrency = (letters) =>
+  /^currency:/.test(dimensionOf(letters) ?? dimensionOf(letters.toUpperCase()) ?? "")
 
 /**
  * The digit run [start, end) is part of a name: a dotted version ("0.30.14", not the grouping
@@ -140,11 +145,16 @@ function lines(node, out = [""]) {
     else if (isFact(child)) out[out.length - 1] += ` ${FACT} `
     else if (child.tag === "cite" || child.tag === "i" || child.tag === "em" || child.tag === "a") {
       const [open, close] =
-        child.tag === "cite" ? [CITE_OPEN, CITE_CLOSE] : child.tag === "a" ? [A_OPEN, A_CLOSE] : [EM_OPEN, EM_CLOSE]
+        child.tag === "cite"
+          ? [CITE_OPEN, CITE_CLOSE]
+          : child.tag === "a"
+            ? [A_OPEN, A_CLOSE]
+            : [EM_OPEN, EM_CLOSE]
       out[out.length - 1] += open
       lines(child, out)
       out[out.length - 1] += close
-      if (child.tag === "a" && /^https?:\/\//i.test(child.attrs?.href ?? "")) out[out.length - 1] += ` ${LINK} `
+      if (child.tag === "a" && /^https?:\/\//i.test(child.attrs?.href ?? ""))
+        out[out.length - 1] += ` ${LINK} `
     } else {
       if (BREAK.has(child.tag)) out.push("")
       lines(child, out)
@@ -196,7 +206,11 @@ function sentences(line) {
 
 /** Each digit run of `text` with its class: "citation-field" (a container or a marker), "date", "name", or "numeral". */
 export function numeralKinds(text) {
-  const [containers, markers, dates] = [containerSpans(text), typedSpans(text, MARKERS), typedSpans(text, DATES)]
+  const [containers, markers, dates] = [
+    containerSpans(text),
+    typedSpans(text, MARKERS),
+    typedSpans(text, DATES),
+  ]
   return [...text.matchAll(NUMERAL)].map((match) => {
     const [start, end] = [match.index, match.index + match[0].length]
     const kind =

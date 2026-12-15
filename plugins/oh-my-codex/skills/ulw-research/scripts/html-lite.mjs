@@ -61,7 +61,17 @@ const LI_SCOPE = new Set(["ul", "ol", "menu", "body", "html"])
 const PROSE_SKIP = new Set(["code", "pre", "kbd", "samp", "script", "style", "svg"])
 const SAFE_ID = /^[A-Za-z_][\w-]*$/
 
-export const PROSE_TAGS = new Set(["p", "li", ...HEADINGS, "td", "th", "figcaption", "blockquote", "dd", "dt"])
+export const PROSE_TAGS = new Set([
+  "p",
+  "li",
+  ...HEADINGS,
+  "td",
+  "th",
+  "figcaption",
+  "blockquote",
+  "dd",
+  "dt",
+])
 export const PROSE_BREAKS = new Set([...P_CLOSERS, ...PROSE_TAGS, "br", "tr"])
 
 export function makeNode(tag, attrs, parent, line) {
@@ -114,7 +124,13 @@ export function readTag(source, start) {
       continue
     }
     let stop = at + 1
-    while (stop < end && !isSpace(source[stop]) && source[stop] !== "/" && source[stop] !== ">" && source[stop] !== "=")
+    while (
+      stop < end &&
+      !isSpace(source[stop]) &&
+      source[stop] !== "/" &&
+      source[stop] !== ">" &&
+      source[stop] !== "="
+    )
       stop++
     const key = source.slice(at, stop).toLowerCase()
     at = skipSpaces(source, stop)
@@ -220,7 +236,10 @@ export function parseHtml(source) {
       flushText(lt)
       const tag = readTag(src, lt + 1)
       at = textStart = tag.end
-      if ((tag.name === "html" || tag.name === "body" || tag.name === "head") && stack.some((n) => n.tag === tag.name))
+      if (
+        (tag.name === "html" || tag.name === "body" || tag.name === "head") &&
+        stack.some((n) => n.tag === tag.name)
+      )
         continue
       if (P_CLOSERS.has(tag.name)) closeWithin("p", P_SCOPE)
       if (tag.name === "li") closeWithin("li", LI_SCOPE)

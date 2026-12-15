@@ -10,7 +10,13 @@
 const GROUP_SEPARATORS = Object.freeze([",", ".", " ", "\u00A0", "\u202F", "\u2009", "\u2007"])
 
 const literal = (sep) =>
-  sep === "." ? "\\." : sep === " " ? " " : sep === "," ? "," : `\\u${sep.charCodeAt(0).toString(16).padStart(4, "0")}`
+  sep === "."
+    ? "\\."
+    : sep === " "
+      ? " "
+      : sep === ","
+        ? ","
+        : `\\u${sep.charCodeAt(0).toString(16).padStart(4, "0")}`
 const decimalAfter = (sep) => (sep === "," ? "\\." : sep === "." ? "," : "[.,]")
 
 /** Regex source of one grouped number using any of `separators` (one type per number); no flags needed. */

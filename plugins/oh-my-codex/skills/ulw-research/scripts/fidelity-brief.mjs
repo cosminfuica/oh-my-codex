@@ -82,12 +82,21 @@ function parseFieldLine({ text, line }, parsed, errors) {
  *   asked: string[], missing: string[], pending: string[], errors: string[] }}
  */
 export function parseFidelityBlock(briefMd) {
-  const parsed = { present: false, fields: {}, answered_by: {}, asked: [], missing: [], pending: [], errors: [] }
+  const parsed = {
+    present: false,
+    fields: {},
+    answered_by: {},
+    asked: [],
+    missing: [],
+    pending: [],
+    errors: [],
+  }
   const block = blockLines(briefMd)
   if (block !== null) {
     const { body, duplicates } = block
     parsed.present = true
-    for (const line of duplicates) parsed.errors.push(`line ${line}: duplicate ## Fidelity block, only one is allowed`)
+    for (const line of duplicates)
+      parsed.errors.push(`line ${line}: duplicate ## Fidelity block, only one is allowed`)
     let sawAsked = false
     for (const entry of body) {
       if (entry.text.trim() === "") continue
@@ -149,7 +158,8 @@ export function requireLockedBrief(briefPath) {
     if (error?.code !== "ENOENT") throw error
   }
   const parsed = parseFidelityBlock(markdown)
-  if (parsed.errors.length > 0) return { locked: false, exitCode: 2, defects: [], errors: parsed.errors, parsed }
+  if (parsed.errors.length > 0)
+    return { locked: false, exitCode: 2, defects: [], errors: parsed.errors, parsed }
   if (isLocked(parsed)) return { locked: true, exitCode: 0, defects: [], errors: [], parsed }
   return { locked: false, exitCode: 1, defects: [incompleteDefect(briefPath, parsed)], errors: [], parsed }
 }

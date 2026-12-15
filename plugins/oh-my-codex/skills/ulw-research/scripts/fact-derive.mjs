@@ -59,7 +59,12 @@ export function derive(ledger, spec) {
     if (!object(spec)) refuse("spec must be an object")
     const errors = validateLedger(ledger)
     if (errors.length)
-      refuse(errors.join("; "), undefined, "ledger_schema", "a ledger conforming to KIND_RULES and canonical storage")
+      refuse(
+        errors.join("; "),
+        undefined,
+        "ledger_schema",
+        "a ledger conforming to KIND_RULES and canonical storage",
+      )
     const rule = ruleOf(spec.op)
     const allowed = ["op", "unit", "rationale", "label", "now", "context", ...rule.inputFields]
     if (Object.keys(spec).some((key) => !allowed.includes(key)))
@@ -88,7 +93,10 @@ export function derive(ledger, spec) {
         "context_or_formula",
         "the operation's declared context and matching formula operand set",
       )
-    const expected = expectedUnit(spec.op, rows, { ast, context: { ...context, rationale: spec.rationale ?? null } })
+    const expected = expectedUnit(spec.op, rows, {
+      ast,
+      context: { ...context, rationale: spec.rationale ?? null },
+    })
     const declared = declaredUnit(spec, rule)
     if (declared !== expected)
       refuse(unitMismatch(spec.op, rows, declared, expected), undefined, "result_unit", { unit: expected })

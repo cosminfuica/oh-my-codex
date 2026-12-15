@@ -2,23 +2,28 @@ import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, normalize } from "node:path"
 import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
-import {skillAlias} from "./skills.mjs"
+import { skillAlias } from "./skills.mjs"
 
 // Tokenize strings first, so URLs and commas inside strings survive JSONC.
 export function parseConfig(text) {
   const strings = /"(?:\\.|[^"\\])*"/g
-  const keepStrings = token => token[0] === '"' ? token : " "
-  return JSON.parse(text
-    .replace(new RegExp(strings.source + String.raw`|//[^\r\n]*|/\*[\s\S]*?\*/`, "g"), keepStrings)
-    .replace(new RegExp(strings.source + String.raw`|,(?=\s*[}\]])`, "g"), keepStrings))
+  const keepStrings = (token) => (token[0] === '"' ? token : " ")
+  return JSON.parse(
+    text
+      .replace(new RegExp(strings.source + String.raw`|//[^\r\n]*|/\*[\s\S]*?\*/`, "g"), keepStrings)
+      .replace(new RegExp(strings.source + String.raw`|,(?=\s*[}\]])`, "g"), keepStrings),
+  )
 }
 
 // Import known reasoning grades without forwarding provider ids or credentials.
 function effort(entry, selected) {
   const choices = Array.isArray(entry?.models) ? entry.models : []
-  const candidates = choices.filter(item => typeof item?.model === "string" && /(?:^|\/)gpt-/i.test(item.model))
+  const candidates = choices.filter(
+    (item) => typeof item?.model === "string" && /(?:^|\/)gpt-/i.test(item.model),
+  )
   const id = typeof selected === "string" && selected.split("/").at(-1).toLowerCase()
-  const gpt = candidates.find(item => id && item.model.split("/").at(-1).toLowerCase() === id) ?? candidates[0]
+  const gpt =
+    candidates.find((item) => id && item.model.split("/").at(-1).toLowerCase() === id) ?? candidates[0]
   const value = gpt?.reasoning ?? entry?.reasoning ?? entry?.reasoningEffort ?? entry?.model_reasoning_effort
   if (["low", "medium", "high", "xhigh", "max"].includes(value)) return value
 }
@@ -41,7 +46,8 @@ function persona(entry, kind, current) {
   const result = { ...current }
   for (const field of kind === "agents" ? ["prompt", "prompt_append"] : ["prompt_append"]) {
     const text = entry?.[field]
-    if (typeof text === "string" && text.trim() && text.length <= 32768 && !/^\s*file:\/\//i.test(text)) result[field] = text
+    if (typeof text === "string" && text.trim() && text.length <= 32768 && !/^\s*file:\/\//i.test(text))
+      result[field] = text
   }
   if (typeof entry?.disable === "boolean") result.disable = entry.disable
   return Object.keys(result).length ? result : undefined
@@ -74,14 +80,30 @@ export function settingsText(dir, base) {
 }
 
 export function config(root, home, model) {
-  const options = { presets: true, keywords: true, memory: true, recall: true, rules: true, checks: true,
-    continuation: true, advisor: true, concurrency: 4, diagnostics: true, claimReceiptNudge:false, githubReminder:true,
-    disabledSkills:[], format: { languages: {} } }
+  const options = {
+    presets: true,
+    keywords: true,
+    memory: true,
+    recall: true,
+    rules: true,
+    checks: true,
+    continuation: true,
+    advisor: true,
+    concurrency: 4,
+    diagnostics: true,
+    claimReceiptNudge: false,
+    githubReminder: true,
+    disabledSkills: [],
+    format: { languages: {} },
+  }
   const efforts = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
   let custom = true
   const warnings = []
-  for (const [dir, base, personal] of [[profileRoot(home), "oh-my-codex", true], [root, ".oh-my-codex", false]]) {
+  for (const [dir, base, personal] of [
+    [profileRoot(home), "oh-my-codex", true],
+    [root, ".oh-my-codex", false],
+  ]) {
     if (!dir) continue
     try {
       const text = settingsText(dir, base)
@@ -89,7 +111,10 @@ export function config(root, home, model) {
       const settings = parseConfig(text)
       for (const layer of [settings, settings["[native]"], settings["[codex]"]]) {
         if (!layer) continue
-        for (const [kind, known] of [["agents", roles], ["categories", categories]]) {
+        for (const [kind, known] of [
+          ["agents", roles],
+          ["categories", categories],
+        ]) {
           const entries = kind === "categories" ? categoryEntries(layer.categories) : layer.agents
           for (const name of Object.keys(known)) {
             const entry = entries?.[name] ?? (kind === "agents" ? entries?.["omo-native-" + name] : undefined)
@@ -103,23 +128,40 @@ export function config(root, home, model) {
         }
         if (personal && layer.oh_my_codex?.custom_prompts === false) custom = false
         const checker = layer.oh_my_codex?.comment_checker_path
-        if(personal && typeof checker==="string" && isAbsolute(checker)) options.commentChecker=checker
-        if(layer.github_cli_reminder?.enabled===false) options.githubReminder=false
+        if (personal && typeof checker === "string" && isAbsolute(checker)) options.commentChecker = checker
+        if (layer.github_cli_reminder?.enabled === false) options.githubReminder = false
         if (Array.isArray(layer.disabled_skills)) {
-          options.disabledSkills = [...new Set([...options.disabledSkills,
-            ...layer.disabled_skills.filter(s=>typeof s==="string" && /^[a-z0-9-]{1,80}$/.test(s)).map(skillAlias)])]
+          options.disabledSkills = [
+            ...new Set([
+              ...options.disabledSkills,
+              ...layer.disabled_skills
+                .filter((s) => typeof s === "string" && /^[a-z0-9-]{1,80}$/.test(s))
+                .map(skillAlias),
+            ]),
+          ]
         }
-        if(personal && typeof layer.oh_my_codex?.claim_receipt_nudge==="boolean") {
-          options.claimReceiptNudge=layer.oh_my_codex.claim_receipt_nudge
+        if (personal && typeof layer.oh_my_codex?.claim_receipt_nudge === "boolean") {
+          options.claimReceiptNudge = layer.oh_my_codex.claim_receipt_nudge
         }
         const detector = layer.keyword_detector
-        if (detector?.disabled_keywords?.includes("ultrawork") ||
-            (Array.isArray(detector?.enabled_expansions) && !detector.enabled_expansions.includes("ultrawork"))) {
+        if (
+          detector?.disabled_keywords?.includes("ultrawork") ||
+          (Array.isArray(detector?.enabled_expansions) && !detector.enabled_expansions.includes("ultrawork"))
+        ) {
           options.keywords = false
         }
         // A checkout cannot turn an opted-out feature back on.
         if (layer.memory?.enabled === false) options.memory = false
-        for (const key of ["presets", "keywords", "recall", "rules", "checks", "continuation", "advisor", "diagnostics"]) {
+        for (const key of [
+          "presets",
+          "keywords",
+          "recall",
+          "rules",
+          "checks",
+          "continuation",
+          "advisor",
+          "diagnostics",
+        ]) {
           if (layer.oh_my_codex?.[key] === false) options[key] = false
         }
         const format = layer.formatOnMutation
@@ -128,17 +170,24 @@ export function config(root, home, model) {
             options.format.mode = format.mode
           }
           for (const [lang, enabled] of Object.entries(format.languages ?? {})) {
-            if (/^[a-z][a-z0-9-]{0,40}$/i.test(lang) && enabled === false) options.format.languages[lang] = false
+            if (/^[a-z][a-z0-9-]{0,40}$/i.test(lang) && enabled === false)
+              options.format.languages[lang] = false
           }
-          for (const [field, upper] of [["maxFileBytes", 16777216], ["timeoutMs", 30000]]) {
-            if (Number.isSafeInteger(format[field]) && format[field] > 0) options.format[field] = Math.min(upper, format[field])
+          for (const [field, upper] of [
+            ["maxFileBytes", 16777216],
+            ["timeoutMs", 30000],
+          ]) {
+            if (Number.isSafeInteger(format[field]) && format[field] > 0)
+              options.format[field] = Math.min(upper, format[field])
           }
         }
         const cap = layer.oh_my_codex?.concurrency
         if (Number.isInteger(cap) && cap >= 1 && cap <= 32) options.concurrency = cap
       }
     } catch (error) {
-      warnings.push(`Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`)
+      warnings.push(
+        `Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`,
+      )
       options.recall = false
       options.continuation = false
     }

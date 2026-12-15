@@ -3,7 +3,8 @@
 // Never throws on malformed input: an unbalanced stylesheet yields the rules closed so far.
 // Plain Node ESM, no imports.
 
-const GROUP_AT = /^@(?:-[a-z]+-)?(?:media|supports|container|layer|document|scope|starting-style|keyframes)\b/i
+const GROUP_AT =
+  /^@(?:-[a-z]+-)?(?:media|supports|container|layer|document|scope|starting-style|keyframes)\b/i
 const HEX = /(?<![\w&])#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])/gi
 const DARK_MEDIA = /prefers-color-scheme\s*:\s*dark/i
 const DARK_THEME = /\[data-theme\s*=\s*["']?dark/i
@@ -206,7 +207,8 @@ export function resolveVar(value, props, depth = 0) {
     const replacement = lookup(props, name.trim()) ?? fallback
     const original = value.slice(start, end)
     out +=
-      value.slice(cursor, start) + (replacement === undefined ? original : resolveVar(replacement, props, depth + 1))
+      value.slice(cursor, start) +
+      (replacement === undefined ? original : resolveVar(replacement, props, depth + 1))
     cursor = end
   }
 }

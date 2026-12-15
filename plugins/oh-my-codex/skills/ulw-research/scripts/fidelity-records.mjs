@@ -30,7 +30,13 @@ export const MEANING_RECORD = "fidelity-meaning-defects.json"
 export const meaningRecordName = (format) => `fidelity-meaning-defects.${format}.json`
 
 /** The fields every fidelity record carries, whatever its kind. */
-export const RECORD_ENVELOPE = Object.freeze(["record_kind", "artifact_sha256", "report", "written_at", "defects"])
+export const RECORD_ENVELOPE = Object.freeze([
+  "record_kind",
+  "artifact_sha256",
+  "report",
+  "written_at",
+  "defects",
+])
 
 /** Formats that need a fidelity record even in a session with no ledger and no record. */
 const GATED_FORMATS = Object.freeze(["html", "pdf", "docx"])
@@ -118,7 +124,9 @@ function perEditionMeaning(sessionDir, delivered) {
   const editions = readdirSync(sessionDir)
     .filter((name) => EDITION_MEANING.test(name))
     .map((name) => join(sessionDir, name))
-  const claims = [...editions, ...(existsSync(legacy) ? [legacy] : [])].map(claimOf).filter((claim) => claim !== null)
+  const claims = [...editions, ...(existsSync(legacy) ? [legacy] : [])]
+    .map(claimOf)
+    .filter((claim) => claim !== null)
   return perEdition(sessionDir, delivered).map((target) => {
     const own = join(sessionDir, meaningRecordName(target.format))
     const bytes = target.subjects.length > 0 ? hashOf(target.subjects[0]) : null
@@ -139,7 +147,8 @@ export const FIDELITY_RECORDS = Object.freeze([
     step: "fidelity gate",
     targets: perEditionAndSession,
     requiredWhen: ({ hasFidelity }, target) => hasFidelity || GATED_FORMATS.includes(target.format),
-    remedy: (target) => `run fact verify on ${target.subjects[0] ?? "the edition"} and set it with --verified-by`,
+    remedy: (target) =>
+      `run fact verify on ${target.subjects[0] ?? "the edition"} and set it with --verified-by`,
     bindsTo: "artifact_sha256",
     blocking: blocksDelivery,
     payload: Object.freeze(["command", "status", "exitCode", "format", "counts", "gatesRun"]),
@@ -190,9 +199,12 @@ function envelopeProblem(record, entry) {
   if (record === null || typeof record !== "object" || Array.isArray(record)) return "not a record object"
   const missing = RECORD_ENVELOPE.filter((key) => !Object.hasOwn(record, key))
   if (missing.length > 0) return `missing ${missing.join(", ")}`
-  const unknown = Object.keys(record).filter((key) => !RECORD_ENVELOPE.includes(key) && !entry.payload.includes(key))
+  const unknown = Object.keys(record).filter(
+    (key) => !RECORD_ENVELOPE.includes(key) && !entry.payload.includes(key),
+  )
   if (unknown.length > 0) return `unknown field(s) ${unknown.join(", ")}`
-  if (record.record_kind !== entry.kind) return `record_kind ${JSON.stringify(record.record_kind)} is not ${entry.kind}`
+  if (record.record_kind !== entry.kind)
+    return `record_kind ${JSON.stringify(record.record_kind)} is not ${entry.kind}`
   if (typeof record.artifact_sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(record.artifact_sha256))
     return "artifact_sha256 is not a sha256 hex digest"
   if (typeof record.report !== "string" || record.report === "") return "report is not a path"
@@ -209,9 +221,21 @@ function envelopeProblem(record, entry) {
  * @param {string} kind a FIDELITY_RECORDS kind
  * @param {{ artifact_sha256: string, report: string, defects: object[], [field: string]: unknown }} fields the envelope values plus the kind's payload
  */
-export function writeFidelityRecord(path, kind, { artifact_sha256, report, defects, ...payload }, now = new Date()) {
+export function writeFidelityRecord(
+  path,
+  kind,
+  { artifact_sha256, report, defects, ...payload },
+  now = new Date(),
+) {
   const entry = entryOf(kind)
-  const record = { record_kind: kind, artifact_sha256, report, written_at: now.toISOString(), defects, ...payload }
+  const record = {
+    record_kind: kind,
+    artifact_sha256,
+    report,
+    written_at: now.toISOString(),
+    defects,
+    ...payload,
+  }
   const problem = envelopeProblem(record, entry)
   if (problem !== null) throw new CliError(`refusing to write a malformed ${kind} record: ${problem}`)
   writeJsonAtomic(path, record)
@@ -262,7 +286,12 @@ export function fidelityProblems(sessionDir, manifest) {
   for (const [entry, list] of targets) {
     for (const target of list) {
       const refuse = (message, path = target.path) =>
-        problems.push({ code: "edition_unverified", format: target.format, message: `${target.at}${message}`, path })
+        problems.push({
+          code: "edition_unverified",
+          format: target.format,
+          message: `${target.at}${message}`,
+          path,
+        })
       if (target.path === null || !existsSync(target.path)) {
         if (target.declared) refuse(`${entry.kind} record ${target.path} is missing`)
         else if (delivered.length > 0 && !exempt && entry.requiredWhen(context, target))
@@ -276,7 +305,10 @@ export function fidelityProblems(sessionDir, manifest) {
         refuse(error.message)
         continue
       }
-      if (target.subjects.length > 0 && !target.subjects.some((subject) => hashOf(subject) === record[entry.bindsTo])) {
+      if (
+        target.subjects.length > 0 &&
+        !target.subjects.some((subject) => hashOf(subject) === record[entry.bindsTo])
+      ) {
         refuse(
           `${entry.kind} record ${target.path} is for a different edition than ${target.subjects.join(", ")}; ${entry.remedy(target)}`,
         )

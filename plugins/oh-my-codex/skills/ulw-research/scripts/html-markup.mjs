@@ -156,7 +156,8 @@ export function ambiguousMarkup(html) {
   if (src.includes("<?")) found.add("<?")
   if (src.includes("--!>")) found.add("--!>")
   scan(src, 0, (kind, start, end, tag) => {
-    if (kind !== "skip" && src.slice(start + 1, end).includes("<")) found.add("< inside a tag or attribute value")
+    if (kind !== "skip" && src.slice(start + 1, end).includes("<"))
+      found.add("< inside a tag or attribute value")
     if (kind === "open" && RAW.has(tag.name) && src.slice(end, closeOf(src, end, tag.name)).includes("<!--"))
       found.add(`<!-- inside ${tag.name}`)
     return undefined

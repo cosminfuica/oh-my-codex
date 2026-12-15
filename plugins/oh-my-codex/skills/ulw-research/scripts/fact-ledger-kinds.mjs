@@ -119,7 +119,11 @@ export const RULES = Object.freeze({
     says: "a reduced { num: integer string, den: positive integer string }",
     test: isRational,
   },
-  context_by_derive: { cell: "written by derive (object or null)", says: "null or an object", test: orNull(isObject) },
+  context_by_derive: {
+    cell: "written by derive (object or null)",
+    says: "null or an object",
+    test: orNull(isObject),
+  },
   source_context: {
     cell: "quote context or null (legacy)",
     says: "null or { prefix, suffix } up to 32 characters each",
@@ -154,7 +158,8 @@ export const RULES = Object.freeze({
   compatibility: {
     cell: "checked or unchecked (expr)",
     says: "the operation's compatibility",
-    test: (v, r) => Object.hasOwn(OPERATION_RULES, r.operation) && v === OPERATION_RULES[r.operation].compatibility,
+    test: (v, r) =>
+      Object.hasOwn(OPERATION_RULES, r.operation) && v === OPERATION_RULES[r.operation].compatibility,
   },
 })
 
@@ -174,7 +179,11 @@ export const KIND_COLUMNS = Object.freeze([
 ])
 
 const sourced = { source_id: "source", locator: "locator", snapshot_sha256: "sha256" }
-const unsourced = { source_id: "source_or_null", locator: "locator_or_null", snapshot_sha256: "sha256_or_null" }
+const unsourced = {
+  source_id: "source_or_null",
+  locator: "locator_or_null",
+  snapshot_sha256: "sha256_or_null",
+}
 const row = (cells) =>
   Object.freeze(
     Object.fromEntries(
@@ -250,13 +259,19 @@ const PRE_REGISTRY_COLUMNS = KIND_COLUMNS.slice(0, KIND_COLUMNS.indexOf("exact")
 
 /** A derived or converted row written before the later columns existed: loadable, never an operand. */
 export const isLegacyDerived = (row) =>
-  isObject(row) && DERIVED_KINDS.includes(row.kind) && LATER_COLUMNS.every((column) => !Object.hasOwn(row, column))
+  isObject(row) &&
+  DERIVED_KINDS.includes(row.kind) &&
+  LATER_COLUMNS.every((column) => !Object.hasOwn(row, column))
 /** A derived or converted row carrying this version's columns: the only rows checked strictly at read time. */
-export const isCurrentDerived = (row) => isObject(row) && DERIVED_KINDS.includes(row.kind) && !isLegacyDerived(row)
+export const isCurrentDerived = (row) =>
+  isObject(row) && DERIVED_KINDS.includes(row.kind) && !isLegacyDerived(row)
 
 /** An exact carrying keys beyond num and den: never normalized, never silently stripped, flagged on use. */
 const hasUnknownExactKeys = (exact) =>
-  isObject(exact) && isString(exact.num) && isString(exact.den) && Object.keys(exact).sort().join(",") !== "den,num"
+  isObject(exact) &&
+  isString(exact.num) &&
+  isString(exact.den) &&
+  Object.keys(exact).sort().join(",") !== "den,num"
 /** Any integer pair dev's writer accepted, reduced: sign on num, no leading zeros, gcd 1; anything else as given. */
 function readExact(exact) {
   if (
@@ -315,7 +330,8 @@ const carriesDerivation = (row) =>
 function valueExactDisagreement(row) {
   const exact = readExact(row.exact)
   const value = isString(row.value) ? readDecimal(row.value).replace(/^-(0+(?:\.0+)?)$/, "$1") : row.value
-  if (!isRational(exact) || !isDecimal(value) || roundPlaces(toBig(exact), placesOf(value)) === value) return null
+  if (!isRational(exact) || !isDecimal(value) || roundPlaces(toBig(exact), placesOf(value)) === value)
+    return null
   return `value ${value} disagrees with exact ${exact.num}/${exact.den} at ${placesOf(value)} decimal places`
 }
 function unitFlaw(unit) {
@@ -344,9 +360,18 @@ export function readFlaws(row) {
       expected: "null operation and empty derivation fields on measured, quote, and assumed rows",
     })
   const unit = unitFlaw(row.unit)
-  if (unit) flaws.push({ shape: "dimension 6", detail: unit, expected: "a registered or canonical unit without scale" })
+  if (unit)
+    flaws.push({
+      shape: "dimension 6",
+      detail: unit,
+      expected: "a registered or canonical unit without scale",
+    })
   for (const detail of metadataErrors(row))
-    flaws.push({ shape: "dimension 18", detail, expected: "present, type-valid metadata; explicit null when unknown" })
+    flaws.push({
+      shape: "dimension 18",
+      detail,
+      expected: "present, type-valid metadata; explicit null when unknown",
+    })
   const unknownKeys = hasUnknownExactKeys(row.exact)
   const disagreement = unknownKeys ? null : valueExactDisagreement(row)
   if (unknownKeys)
@@ -381,7 +406,12 @@ export function kindRuleErrors(candidate, at) {
     const value = candidate[column] === undefined && LATER_COLUMNS.includes(column) ? null : candidate[column]
     const rule = RULES[legacy && column === "exact" ? "rational_or_null" : rules[column]]
     // An exact with unknown keys loads as written (never stripped); readFlaws refuses it at use and at write.
-    if (column === "exact" && rules[column] !== "null" && hasUnknownExactKeys(value) && !isCurrentDerived(candidate))
+    if (
+      column === "exact" &&
+      rules[column] !== "null" &&
+      hasUnknownExactKeys(value) &&
+      !isCurrentDerived(candidate)
+    )
       continue
     if (rule.test(value, candidate)) continue
     errors.push(`${at}.${column} must be ${rule.says} for a ${candidate.kind} row`)
@@ -395,7 +425,8 @@ export function storedErrors(row) {
   if (!isCurrentDerived(row)) return []
   const errors = metadataErrors(row)
   try {
-    if (canonicalUnit(row.unit) !== row.unit || inputScale(row.unit)) errors.push("unit must be canonical stored text")
+    if (canonicalUnit(row.unit) !== row.unit || inputScale(row.unit))
+      errors.push("unit must be canonical stored text")
   } catch (error) {
     errors.push(error.message)
   }
@@ -415,7 +446,8 @@ export function renderKindTable() {
 }
 
 if (isCliEntry(import.meta.url)) {
-  if (process.argv[2] === "--render-grammar" && process.argv.length === 3) process.stdout.write(renderKindTable())
+  if (process.argv[2] === "--render-grammar" && process.argv.length === 3)
+    process.stdout.write(renderKindTable())
   else {
     process.stderr.write("usage: node fact-ledger-kinds.mjs --render-grammar\n")
     process.exitCode = 2

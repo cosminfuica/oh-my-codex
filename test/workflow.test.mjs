@@ -9,7 +9,7 @@ import { fixture, cli } from "./fixture.mjs"
 const node = (id, opts = {}) => ({ id, prompt: "Check " + id, ...opts })
 const done = (id, attempt = 1) => ({ id, attempt, evidence: "Verified " + id })
 
-test("run keys are idempotent and reject a different objective", t => {
+test("run keys are idempotent and reject a different objective", (t) => {
   const { workflow, task } = fixture(t)
   const nodes = [node("a")]
   workflow("start", { nodes })
@@ -21,13 +21,13 @@ test("run keys are idempotent and reject a different objective", t => {
   assert.throws(() => workflow("resume"), /ended/)
 })
 
-test("read the entire notepad after compaction even if new events arrive between pages", t => {
+test("read the entire notepad after compaction even if new events arrive between pages", (t) => {
   const { workflow, task, status } = fixture(t)
   workflow("start", { nodes: [node("a")] })
   task("claim")
-  const note = evidence => task("note", { id: "a", attempt: 1, evidence })
+  const note = (evidence) => task("note", { id: "a", attempt: 1, evidence })
   for (let i = 1; i <= 56; i++) note("measurement " + i)
-  const page = args => status({ detail: "ledger", ...args })
+  const page = (args) => status({ detail: "ledger", ...args })
   const { ledgerPage, ledger } = page()
   assert.deepEqual(ledgerPage, { first: 9, last: 58, total: 58, nextBefore: 9 })
   assert.equal(ledger.length, 50)
@@ -37,13 +37,16 @@ test("read the entire notepad after compaction even if new events arrive between
   assert.equal(first.ledgerPage.nextBefore, null)
   assert.equal(first.ledgerPage.total, 59)
   const observations = [...first.ledger, ...middle.ledger, ...ledger].slice(2)
-  assert.deepEqual(observations.map(e => e.text), Array.from({ length: 56 }, (_, i) => "measurement " + (i + 1)))
+  assert.deepEqual(
+    observations.map((e) => e.text),
+    Array.from({ length: 56 }, (_, i) => "measurement " + (i + 1)),
+  )
   assert.throws(() => page({ limit: 51 }), /limit/)
   assert.throws(() => page({ before: 61 }), /cursor/)
   assert.throws(() => status({ before: 3 }), /Pagination/)
 })
 
-test("reject broken graphs, unrecognized model options, unknown roles and unsafe scopes", t => {
+test("reject broken graphs, unrecognized model options, unknown roles and unsafe scopes", (t) => {
   const { workflow, root } = fixture(t)
   for (const [nodes, error] of [
     [[node("a"), node("a")], /Duplicate/],
@@ -56,18 +59,26 @@ test("reject broken graphs, unrecognized model options, unknown roles and unsafe
     [[node("a", { writes: ["../elsewhere"] })], /path segment/],
     [[node("a", { writes: ["src/**"] })], /concrete/],
     [[node("a", { criteria: [] })], /criterion/],
-  ]) assert.throws(() => workflow("start", { nodes }), error)
+  ])
+    assert.throws(() => workflow("start", { nodes }), error)
   assert.throws(() => workflow("start", { nodes: [node("a")], key: "../bad" }), /Invalid key/)
   assert.ok(!existsSync(join(root, ".oh-my-codex/runs/work.json")))
 })
 
-test("only disjoint writers run together, deps unlock without a global barrier", t => {
+test("only disjoint writers run together, deps unlock without a global barrier", (t) => {
   const { workflow, task, status, put } = fixture(t)
   put(".oh-my-codex/settings.jsonc", '{ "oh_my_codex": { "concurrency": 2 } }')
-  const nodes = [node("a", { writes: ["src"] }), node("b", { writes: ["Src/file.ts"] }),
-    node("c", { writes: ["src2"] }), node("d", { dependsOn: ["a", "c"] })]
+  const nodes = [
+    node("a", { writes: ["src"] }),
+    node("b", { writes: ["Src/file.ts"] }),
+    node("c", { writes: ["src2"] }),
+    node("d", { dependsOn: ["a", "c"] }),
+  ]
   assert.deepEqual(workflow("start", { nodes }).ready, ["a", "c"])
-  assert.deepEqual(task("claim", { limit: 32 }).assignments.map(n => n.id), ["a", "c"])
+  assert.deepEqual(
+    task("claim", { limit: 32 }).assignments.map((n) => n.id),
+    ["a", "c"],
+  )
   assert.throws(() => task("claim"), /ready/)
   task("assign", { id: "c", attempt: 1, worker: "agent-91" })
   task("note", { id: "c", attempt: 1, evidence: "Checked the caller" })
@@ -78,14 +89,14 @@ test("only disjoint writers run together, deps unlock without a global barrier",
   assert.match(task("claim").assignments[0].message, /Verified a/)
 })
 
-test("dense acyclic graphs settle in linear traversal", t => {
+test("dense acyclic graphs settle in linear traversal", (t) => {
   const { workflow } = fixture(t)
   const nodes = []
-  for (let i = 0; i < 80; i++) nodes.push(node("n" + i, { dependsOn: nodes.map(n => n.id) }))
+  for (let i = 0; i < 80; i++) nodes.push(node("n" + i, { dependsOn: nodes.map((n) => n.id) }))
   assert.deepEqual(workflow("start", { nodes }).ready, ["n0"])
 })
 
-test("loop chains goals, keeps amendments and preserves a retry ledger", t => {
+test("loop chains goals, keeps amendments and preserves a retry ledger", (t) => {
   const { workflow, task, status } = fixture(t)
   assert.deepEqual(workflow("start", { mode: "loop", nodes: [node("a"), node("b")] }).ready, ["a"])
   workflow("add", { nodes: [node("c")] })
@@ -99,10 +110,10 @@ test("loop chains goals, keeps amendments and preserves a retry ledger", t => {
   task("complete", done("a", 2))
   assert.match(task("claim").assignments[0].message, /also check Unicode/)
   assert.deepEqual(task("complete", done("b")).ready, ["c"])
-  assert.ok(status({ id: "a" }).history.some(e => e.event === "fail"))
+  assert.ok(status({ id: "a" }).history.some((e) => e.event === "fail"))
 })
 
-test("repeated failure blocks a loop and retry re-opens dependents", t => {
+test("repeated failure blocks a loop and retry re-opens dependents", (t) => {
   const { workflow, task } = fixture(t)
   workflow("start", { mode: "loop", nodes: [node("a"), node("b")] })
   task("claim")
@@ -115,7 +126,7 @@ test("repeated failure blocks a loop and retry re-opens dependents", t => {
   assert.deepEqual(workflow("retry", { id: "a", reason: "dependency restored" }).counts, { pending: 2 })
 })
 
-test("checkpoint rejects missing, failing, stale and outside evidence", t => {
+test("checkpoint rejects missing, failing, stale and outside evidence", (t) => {
   const { workflow, task, status, put, root, temp } = fixture(t)
   put("out", "original")
   workflow("start", { nodes: [node("a", { criteria: ["first", "second"], writes: ["out"] })] })
@@ -141,10 +152,24 @@ test("checkpoint rejects missing, failing, stale and outside evidence", t => {
   assert.equal(status({ id: "a" }).task.proofs[1].artifacts[0].sha256.length, 64)
 })
 
-test("evidence follows tree contents across commits", t => {
+test("evidence follows tree contents across commits", (t) => {
   const { workflow, task, put, root } = fixture(t)
-  const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@localhost",
-    "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root })
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=t@localhost",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { cwd: root },
+    )
   git("init", "-q")
   put("a.txt", "a")
   git("add", "a.txt")
@@ -160,7 +185,7 @@ test("evidence follows tree contents across commits", t => {
   assert.equal(task("complete", done("a")).status, "completed")
 })
 
-test("saved definitions omit progress and resume transfers ownership safely", t => {
+test("saved definitions omit progress and resume transfers ownership safely", (t) => {
   const { workflow, task, call, status } = fixture(t)
   const other = { session: "thread-2" }
   workflow("start", { nodes: [node("a")] })
@@ -180,19 +205,31 @@ test("saved definitions omit progress and resume transfers ownership safely", t 
   assert.equal(workflow("cancel", { key: "new" }).status, "cancelled")
 })
 
-test("concurrent processes cannot double-claim or lose evidence", async t => {
+test("concurrent processes cannot double-claim or lose evidence", async (t) => {
   const { workflow, root, status } = fixture(t)
-  workflow("start", { nodes: Array.from("abcd", id => node(id)) })
-  const run = async args => JSON.parse((await promisify(execFile)("node", [cli, "task", JSON.stringify({ key: "work", ...args })],
-    { cwd: root, env: { HOME: root, CODEX_HOME: join(root, ".codex"), PATH: process.env.PATH, CODEX_THREAD_ID: "thread-1" } })).stdout)
+  workflow("start", { nodes: Array.from("abcd", (id) => node(id)) })
+  const run = async (args) =>
+    JSON.parse(
+      (
+        await promisify(execFile)("node", [cli, "task", JSON.stringify({ key: "work", ...args })], {
+          cwd: root,
+          env: {
+            HOME: root,
+            CODEX_HOME: join(root, ".codex"),
+            PATH: process.env.PATH,
+            CODEX_THREAD_ID: "thread-1",
+          },
+        })
+      ).stdout,
+    )
   const claims = await Promise.all(Array.from({ length: 4 }, () => run({ action: "claim" })))
-  assert.deepEqual(claims.map(r => r.assignments[0].id).sort(), Array.from("abcd"))
-  await Promise.all(Array.from("abcd", id => run({ action: "complete", ...done(id) })))
+  assert.deepEqual(claims.map((r) => r.assignments[0].id).sort(), Array.from("abcd"))
+  await Promise.all(Array.from("abcd", (id) => run({ action: "complete", ...done(id) })))
   assert.equal(status().status, "completed")
-  assert.equal(status({ detail: "ledger" }).ledger.filter(e => e.event === "complete").length, 4)
+  assert.equal(status({ detail: "ledger" }).ledger.filter((e) => e.event === "complete").length, 4)
 })
 
-test("never follow a linked .oh-my-codex or replace corrupt state", t => {
+test("never follow a linked .oh-my-codex or replace corrupt state", (t) => {
   const { workflow, root, temp } = fixture(t)
   symlinkSync(temp, join(root, ".oh-my-codex"))
   assert.throws(() => workflow("start", { nodes: [node("a")] }), /symlink/)

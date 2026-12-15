@@ -7,7 +7,7 @@ import { normalizeUlwLoopSessionId } from "./native/ulw-loop/paths.mjs"
 import { check, json, locked, safePath, sessionFile, stat, string, write } from "./storage.mjs"
 
 const operations = ULW_LOOP_MANIFEST.operations
-export const loopOperations = operations.map(op => op.name)
+export const loopOperations = operations.map((op) => op.name)
 
 function scope(ctx) {
   const id = normalizeUlwLoopSessionId(ctx.session)
@@ -29,29 +29,53 @@ function inspectState(ctx) {
       check(!item.isSymbolicLink(), "Refusing symlink in ULW loop state")
       if (!item.isFile()) continue
       const info = stat(safePath(ctx.root, prefix + "/" + item.name))
-      check(info?.nlink === 1 && info.size <= 16 * 1024 * 1024, "Expected unlinked regular loop state under 16 MiB")
+      check(
+        info?.nlink === 1 && info.size <= 16 * 1024 * 1024,
+        "Expected unlinked regular loop state under 16 MiB",
+      )
     }
   }
 }
 
 function validateArgs(ctx, operation, args) {
-  const spec = operations.find(op => op.name === operation)
+  const spec = operations.find((op) => op.name === operation)
   check(spec, "Unknown loop operation")
   const template = operation === "checkpoint" && args.printTemplate === true
-  check(ctx.permission !== "plan" || !spec.mutating || template, "Loop mutations are disabled in Codex Plan mode")
-  check(!ctx.planOnly || !spec.mutating || template, "Planning only. Do not execute a loop before the user requests implementation.")
+  check(
+    ctx.permission !== "plan" || !spec.mutating || template,
+    "Loop mutations are disabled in Codex Plan mode",
+  )
+  check(
+    !ctx.planOnly || !spec.mutating || template,
+    "Planning only. Do not execute a loop before the user requests implementation.",
+  )
   for (const [field, type] of Object.entries(spec.args)) {
-    if (!type.endsWith("?") && !type.includes("? (") && !template) check(args[field] !== undefined, "Missing " + field)
+    if (!type.endsWith("?") && !type.includes("? (") && !template)
+      check(args[field] !== undefined, "Missing " + field)
   }
   for (const [field, value] of Object.entries(args)) {
     const format = Object.hasOwn(spec.args, field) && spec.args[field]
-    check(format && (!template || ["printTemplate", "goalId"].includes(field)), `Unexpected ${field} for ${operation}`)
-    if (format.startsWith('"')) check(format.split('"').filter((_, i) => i % 2).includes(value), "Invalid " + field)
+    check(
+      format && (!template || ["printTemplate", "goalId"].includes(field)),
+      `Unexpected ${field} for ${operation}`,
+    )
+    if (format.startsWith('"'))
+      check(
+        format
+          .split('"')
+          .filter((_, i) => i % 2)
+          .includes(value),
+        "Invalid " + field,
+      )
     if (typeof value === "string") {
       string(value, field, 262144)
       if (field.endsWith("Json")) {
         let parsed
-        try { parsed = JSON.parse(value) } catch { throw new Error(field + " must be inline JSON, not a path") }
+        try {
+          parsed = JSON.parse(value)
+        } catch {
+          throw new Error(field + " must be inline JSON, not a path")
+        }
         check(parsed !== null && typeof parsed === "object", field + " must encode an object or array")
       }
     }
@@ -63,7 +87,10 @@ function validateArgs(ctx, operation, args) {
   if (args.qualityGateJson) {
     const parsed = JSON.parse(args.qualityGateJson)
     const gate = parsed.qualityGate ?? parsed
-    for (const file of [gate.gateReview?.reportPath, ...(gate.manualQa?.artifactRefs ?? []).map(item => item.path)]) {
+    for (const file of [
+      gate.gateReview?.reportPath,
+      ...(gate.manualQa?.artifactRefs ?? []).map((item) => item.path),
+    ]) {
       if (file) safePath(ctx.root, file)
     }
   }
@@ -73,7 +100,7 @@ function validateArgs(ctx, operation, args) {
 export function remainingLoop(ctx) {
   const plan = json(ctx.root, scope(ctx) + "/goals.json")
   if (!plan?.goals || plan.aggregateCompletion?.status === "complete") return
-  return plan.goals.find(g => !g.steeringStatus && ["pending", "in_progress"].includes(g.status))?.id
+  return plan.goals.find((g) => !g.steeringStatus && ["pending", "in_progress"].includes(g.status))?.id
 }
 
 function bind(ctx) {

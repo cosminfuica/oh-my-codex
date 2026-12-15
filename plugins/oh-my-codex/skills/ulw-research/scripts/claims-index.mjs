@@ -42,7 +42,8 @@ function normalizeHeader(value) {
 function columnIndexes(header) {
   const names = header.map(normalizeHeader)
   const indexes = {}
-  for (const [key, name] of Object.entries(REQUIRED_COLUMNS)) indexes[key] = names.indexOf(normalizeHeader(name))
+  for (const [key, name] of Object.entries(REQUIRED_COLUMNS))
+    indexes[key] = names.indexOf(normalizeHeader(name))
   return Object.values(indexes).every((index) => index >= 0) ? indexes : null
 }
 
@@ -86,7 +87,8 @@ function unfenced(lines) {
       if (marker) fence = marker[1]
       return marker ? "" : line
     }
-    const closes = marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && line.trim() === marker[1]
+    const closes =
+      marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && line.trim() === marker[1]
     if (closes) fence = null
     return ""
   })
@@ -96,17 +98,22 @@ function unfenced(lines) {
 export function indexClaims(markdown) {
   const lines = unfenced(markdown.split(/\r?\n/))
   const errors = []
-  const headerAt = lines.findIndex((line) => line.trim().startsWith("|") && columnIndexes(splitRow(line)) !== null)
+  const headerAt = lines.findIndex(
+    (line) => line.trim().startsWith("|") && columnIndexes(splitRow(line)) !== null,
+  )
   if (headerAt < 0) {
     return {
       claims: [],
-      errors: ["no claim table: a Markdown table with claim_id, statement, risk tier, and status columns is required"],
+      errors: [
+        "no claim table: a Markdown table with claim_id, statement, risk tier, and status columns is required",
+      ],
     }
   }
   const header = splitRow(lines[headerAt])
   const columns = columnIndexes(header)
   const hasSeparator = isSeparator(lines[headerAt + 1] ?? "")
-  if (!hasSeparator) errors.push(`line ${headerAt + 2}: claim table header must be followed by a separator row`)
+  if (!hasSeparator)
+    errors.push(`line ${headerAt + 2}: claim table header must be followed by a separator row`)
   const firstRow = headerAt + (hasSeparator ? 2 : 1)
   const rows = []
   let tableEnd = firstRow
@@ -142,7 +149,8 @@ export function indexClaims(markdown) {
     ]),
   ]
   for (const id of verified) {
-    if (!rows.some((row) => row.claim_id === id)) errors.push(`verified-claims lists ${id}, which has no claim row`)
+    if (!rows.some((row) => row.claim_id === id))
+      errors.push(`verified-claims lists ${id}, which has no claim row`)
   }
   const claims = rows.map((row) => ({ ...row, in_verified: verified.includes(row.claim_id) }))
   return { claims, errors }

@@ -2,13 +2,19 @@ import { execFileSync } from "node:child_process"
 import { dirname, extname } from "node:path"
 import { json, read, safePath, stat, write } from "./storage.mjs"
 import {
-  CANDIDATE_MAX_DEPTH, CANDIDATE_MIN_FILES, CANDIDATE_MIN_LOC, COOLDOWN_DAYS,
-  DAYS_SINCE_THRESHOLD, EXCLUDED_DIR_NAMES, MS_PER_DAY, SOURCE_EXTENSIONS,
+  CANDIDATE_MAX_DEPTH,
+  CANDIDATE_MIN_FILES,
+  CANDIDATE_MIN_LOC,
+  COOLDOWN_DAYS,
+  DAYS_SINCE_THRESHOLD,
+  EXCLUDED_DIR_NAMES,
+  MS_PER_DAY,
+  SOURCE_EXTENSIONS,
 } from "./native/init-deep-advisor/constants.mjs"
 import { shouldProposeInit, shouldProposeRefresh } from "./native/init-deep-advisor/decisions.mjs"
 
 const hash = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
-const source = path => SOURCE_EXTENSIONS.has(extname(path)) || /\.(?:[cm]js|[cm]ts)$/.test(path)
+const source = (path) => SOURCE_EXTENSIONS.has(extname(path)) || /\.(?:[cm]js|[cm]ts)$/.test(path)
 
 // A SessionStart hook cannot afford the unbounded recursive scan from the TUI.
 // Bound total bytes, file count, Git output and elapsed time. An incomplete
@@ -23,8 +29,13 @@ function inspect(root) {
   }
   function git(...args) {
     return execFileSync("git", ["--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", ...args], {
-      cwd: root, encoding: "utf8", timeout: remaining(), maxBuffer: 1024 * 1024, windowsHide: true,
-      stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+      cwd: root,
+      encoding: "utf8",
+      timeout: remaining(),
+      maxBuffer: 1024 * 1024,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
     })
   }
   function files() {
@@ -49,13 +60,15 @@ function coverage(root, probe) {
     if (!source(file)) continue
     const dir = dirname(file)
     const parts = dir.split("/")
-    if (dir === "." || parts.length > CANDIDATE_MAX_DEPTH || parts.some(p => EXCLUDED_DIR_NAMES.has(p))) continue
+    if (dir === "." || parts.length > CANDIDATE_MAX_DEPTH || parts.some((p) => EXCLUDED_DIR_NAMES.has(p)))
+      continue
     probe.remaining()
     if (!stat(safePath(root, file))?.isFile()) continue
     if (!dirs.has(dir)) dirs.set(dir, [])
     dirs.get(dir).push(file)
   }
-  let candidates = 0, missing = 0
+  let candidates = 0,
+    missing = 0
   for (const [dir, files] of dirs) {
     probe.remaining()
     if (files.length < CANDIDATE_MIN_FILES) {
@@ -68,18 +81,27 @@ function coverage(root, probe) {
     }
     candidates++
     let current = dir
-    while (current !== "." && !stat(safePath(root, current + "/AGENTS.md"))?.isFile()) current = dirname(current)
+    while (current !== "." && !stat(safePath(root, current + "/AGENTS.md"))?.isFile())
+      current = dirname(current)
     if (current === ".") missing++
   }
   return shouldProposeInit(candidates ? missing / candidates : null, false)
-    ? `${missing} of ${candidates} substantial tracked source directories lack covering AGENTS.md guidance` : ""
+    ? `${missing} of ${candidates} substantial tracked source directories lack covering AGENTS.md guidance`
+    : ""
 }
 
 function drift(probe, raw, head) {
   let snapshot
-  try { snapshot = JSON.parse(raw) } catch { return { kind: "stale" } }
-  if (!hash.test(snapshot?.commitSha) || !["local", "committed"].includes(snapshot?.mode) ||
-      ![snapshot.timestamp, snapshot.loc, snapshot.fileCount].every(n => Number.isSafeInteger(n) && n >= 0)) {
+  try {
+    snapshot = JSON.parse(raw)
+  } catch {
+    return { kind: "stale" }
+  }
+  if (
+    !hash.test(snapshot?.commitSha) ||
+    !["local", "committed"].includes(snapshot?.mode) ||
+    ![snapshot.timestamp, snapshot.loc, snapshot.fileCount].every((n) => Number.isSafeInteger(n) && n >= 0)
+  ) {
     return { kind: "stale" }
   }
   const { commitSha, timestamp } = snapshot
@@ -93,10 +115,24 @@ function drift(probe, raw, head) {
     throw error
   }
   result.commitsSince = Number(probe.git("rev-list", "--count", commitSha + "..HEAD"))
-  const diff = probe.git("diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--numstat", "-z",
-    commitSha, "HEAD", "--", ".", ":(exclude)AGENTS.md", ":(exclude,glob)**/AGENTS.md", ":(exclude).oh-my-codex/init-deep.json")
+  const diff = probe.git(
+    "diff",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--find-renames",
+    "--numstat",
+    "-z",
+    commitSha,
+    "HEAD",
+    "--",
+    ".",
+    ":(exclude)AGENTS.md",
+    ":(exclude,glob)**/AGENTS.md",
+    ":(exclude).oh-my-codex/init-deep.json",
+  )
   const records = diff.split("\0")
-  let churn = 0, touched = 0
+  let churn = 0,
+    touched = 0
   for (let i = 0; i < records.length; i++) {
     if (!records[i]) continue
     const row = records[i].match(/^(\d+|-)\t(\d+|-)\t([\s\S]*)$/)
@@ -130,9 +166,12 @@ export function advice({ root, data, project }) {
     else {
       const metrics = drift(probe, raw, head)
       if (!shouldProposeRefresh(metrics, head, previous?.head, previous?.until ?? 0)) return ""
-      reason = metrics.kind === "stale" ? "the init-deep snapshot is invalid" :
-        metrics.daysSince >= DAYS_SINCE_THRESHOLD ? "the init-deep snapshot is at least 90 days old" :
-        "tracked files have changed substantially since the init-deep snapshot"
+      reason =
+        metrics.kind === "stale"
+          ? "the init-deep snapshot is invalid"
+          : metrics.daysSince >= DAYS_SINCE_THRESHOLD
+            ? "the init-deep snapshot is at least 90 days old"
+            : "tracked files have changed substantially since the init-deep snapshot"
     }
     if (!reason) return ""
     write(data, file, { head, until: Date.now() + COOLDOWN_DAYS * MS_PER_DAY })

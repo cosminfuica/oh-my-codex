@@ -27,7 +27,8 @@ const notLocated = (candidates = []) => ({ error: "fact_not_located", candidates
 const ambiguous = (candidates) => ({ error: "fact_ambiguous", candidates })
 const label = (text) => normalizeText(text).toLowerCase()
 const clean = (token) => token.replace(/^[^\p{L}\p{N}%]+|[^\p{L}\p{N}%]+$/gu, "").toLowerCase()
-const sentenceAt = (sentences, offset) => sentences.find((row) => row.start <= offset && offset < row.end) ?? null
+const sentenceAt = (sentences, offset) =>
+  sentences.find((row) => row.start <= offset && offset < row.end) ?? null
 
 function requireSource(sourceId) {
   if (!/^S[1-9]\d*$/.test(String(sourceId))) throw new TypeError(`sourceId must be S<n>, got ${sourceId}`)
@@ -36,7 +37,7 @@ function requireSource(sourceId) {
 /** Every normalized occurrence of `needle`, as raw [start, end) offsets. */
 function findAll(text, needle) {
   const hits = []
-  for (let from = 0; from < text.length;) {
+  for (let from = 0; from < text.length; ) {
     const hit = findNormalized(text.slice(from), needle)
     if (!hit) break
     hits.push({ start: from + hit.start, end: from + hit.end })
@@ -235,7 +236,9 @@ export function locatePageLine(text, { page, line, sourceId }) {
     return numerals.length === 0
       ? notLocated()
       : ambiguous(
-          numerals.map((numeral) => candidate(text, sentences, start + numeral.span[0], start + numeral.span[1])),
+          numerals.map((numeral) =>
+            candidate(text, sentences, start + numeral.span[0], start + numeral.span[1]),
+          ),
         )
   holder.sid = sentenceAt(sentences, start + numerals[0].span[0])?.sid ?? null
   return quantityResult(text, sourceId, holder, numerals[0])
@@ -246,7 +249,8 @@ function fuzzyWindow(sentence, match) {
   const target = normalizeText(match).length
   const wanted = new Set(tokenize(match))
   const present = new Set(tokenize(sentence.text))
-  if (wanted.size === 0 || [...wanted].filter((token) => present.has(token)).length / wanted.size < 0.5) return null
+  if (wanted.size === 0 || [...wanted].filter((token) => present.has(token)).length / wanted.size < 0.5)
+    return null
   const bounds = [...sentence.text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => [m.index, m.index + m[0].length])
   let best = null
   for (let i = 0; i < bounds.length; i++) {

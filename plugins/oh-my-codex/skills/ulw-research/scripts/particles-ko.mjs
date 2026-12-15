@@ -38,7 +38,18 @@ const UNIT_READINGS = new Map([
 ])
 
 // Sino-Korean digit readings: yeong il i sam sa o yuk chil pal gu.
-const DIGIT_READINGS = Object.freeze(["closed", "l", "open", "closed", "open", "open", "closed", "l", "l", "open"])
+const DIGIT_READINGS = Object.freeze([
+  "closed",
+  "l",
+  "open",
+  "closed",
+  "open",
+  "open",
+  "closed",
+  "l",
+  "l",
+  "open",
+])
 
 // Spoken ending of a power of ten beyond the units digit: sip baek cheon, then the 10^4 group markers
 // man eok jo gyeong. Only jo (10^12) is open.

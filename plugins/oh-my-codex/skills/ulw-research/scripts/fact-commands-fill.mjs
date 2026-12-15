@@ -28,7 +28,10 @@ export const FILL_INPUT_FORMAT_RULES = Object.freeze({
   aliases: Object.freeze({ tex: "md" }),
   extensions: Object.freeze({ ".md": "md", ".tex": "tex" }),
 })
-export const FILL_INPUT_FORMATS = Object.freeze([...FILL_FORMATS, ...Object.keys(FILL_INPUT_FORMAT_RULES.aliases)])
+export const FILL_INPUT_FORMATS = Object.freeze([
+  ...FILL_FORMATS,
+  ...Object.keys(FILL_INPUT_FORMAT_RULES.aliases),
+])
 const fillFormatOf = (format) => FILL_INPUT_FORMAT_RULES.aliases[format] ?? format
 
 /** Value-mode entries carry the unit fill saw bound to them (unit_bound), read off the edition verify will check. */
@@ -40,7 +43,9 @@ function boundUnits(out, entries, ledger, format) {
       : parseMarkdown(out).problems.length === 0
         ? markdownAsHtml(out, entries, ledger).html
         : null
-  return html === null ? entries : withBoundUnits(html, entries, new Map(ledger.rows.map((row) => [row.fact_id, row])))
+  return html === null
+    ? entries
+    : withBoundUnits(html, entries, new Map(ledger.rows.map((row) => [row.fact_id, row])))
 }
 
 function readText(path) {

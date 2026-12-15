@@ -8,12 +8,17 @@ import { check, safePath, stat } from "../../../lib/storage.mjs"
 const MiB = 1024 * 1024
 const maxLine = 2 * MiB
 const maxFile = 128 * MiB
-const options = Object.fromEntries(["source", "root", "path", "query", "limit", "before", "after"].map(k => [k, { type: "string" }]))
+const options = Object.fromEntries(
+  ["source", "root", "path", "query", "limit", "before", "after"].map((k) => [k, { type: "string" }]),
+)
 
 function bounded(value, fallback, min, max) {
   if (value === undefined) return fallback
   const n = Number(value)
-  check(/^[0-9]+$/.test(value) && Number.isSafeInteger(n) && n >= min && n <= max, "Invalid limit or message index")
+  check(
+    /^[0-9]+$/.test(value) && Number.isSafeInteger(n) && n >= min && n <= max,
+    "Invalid limit or message index",
+  )
   return n
 }
 
@@ -21,14 +26,23 @@ function bounded(value, fallback, min, max) {
 // user messages. Stop immediately after a missing or foreign session header.
 function* records(fd, state) {
   const block = Buffer.alloc(65536)
-  let parts = [], size = 0, count
+  let parts = [],
+    size = 0,
+    count
   function parse() {
     try {
       if (!size) return
-      if (size > maxLine) { state.skipped++; return }
+      if (size > maxLine) {
+        state.skipped++
+        return
+      }
       return JSON.parse(Buffer.concat(parts, size).toString("utf8"))
-    } catch { state.skipped++ }
-    finally { size = 0; parts = [] }
+    } catch {
+      state.skipped++
+    } finally {
+      size = 0
+      parts = []
+    }
   }
   let remaining = maxFile
   while (remaining && (count = readSync(fd, block, 0, Math.min(block.length, remaining)))) {
@@ -55,34 +69,62 @@ function visible(row, source) {
   }
   const m = row?.message
   if (row?.type !== "message" || !["user", "assistant"].includes(m?.role)) return
-  const text = typeof m.content === "string" ? m.content : Array.isArray(m.content)
-    ? m.content.filter(p => p?.type === "text" && typeof p.text === "string").map(p => p.text).join("\n") : ""
+  const text =
+    typeof m.content === "string"
+      ? m.content
+      : Array.isArray(m.content)
+        ? m.content
+            .filter((p) => p?.type === "text" && typeof p.text === "string")
+            .map((p) => p.text)
+            .join("\n")
+        : ""
   return { role: m.role, text }
 }
 
 // Best effort only. Exclude an entire turn for common secret assignments.
 function sensitive(text) {
-  return /(?:\b(?:authorization|cookie|set-cookie|password|passphrase|[a-z0-9_]*(?:api[_-]?key|token|secret))["']?\s*[:=]|-----BEGIN [\w ]*PRIVATE KEY-----|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_)[a-z0-9_-]{12,})/i.test(text)
+  return /(?:\b(?:authorization|cookie|set-cookie|password|passphrase|[a-z0-9_]*(?:api[_-]?key|token|secret))["']?\s*[:=]|-----BEGIN [\w ]*PRIVATE KEY-----|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_)[a-z0-9_-]{12,})/i.test(
+    text,
+  )
 }
 
 function inspect(root, path, mode, opts, budget) {
   check(path.endsWith(".jsonl"), "Expected a relative JSONL session path")
   const file = safePath(root, path)
   const info = stat(file)
-  check(info?.isFile() && info.nlink === 1 && info.size <= maxFile, "Expected a regular, unlinked session of at most 128 MiB")
+  check(
+    info?.isFile() && info.nlink === 1 && info.size <= maxFile,
+    "Expected a regular, unlinked session of at most 128 MiB",
+  )
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     const current = fstatSync(fd)
-    check(current.isFile() && current.ino === info.ino && current.dev === info.dev && current.size <= maxFile, "Session changed")
-    const state = { skipped: 0 }, stream = records(fd, state)
+    check(
+      current.isFile() && current.ino === info.ino && current.dev === info.dev && current.size <= maxFile,
+      "Session changed",
+    )
+    const state = { skipped: 0 },
+      stream = records(fd, state)
     const header = stream.next().value
-    const meta = opts.source === "codex" ? header?.type === "session_meta" && header.payload :
-      header?.type === "session" && header
-    if (!meta || typeof meta.cwd !== "string" || !isAbsolute(meta.cwd) || resolve(meta.cwd) !== opts.cwd ||
-        typeof meta.id !== "string" || !/^[\w.-]{1,120}$/.test(meta.id)) return
+    const meta =
+      opts.source === "codex"
+        ? header?.type === "session_meta" && header.payload
+        : header?.type === "session" && header
+    if (
+      !meta ||
+      typeof meta.cwd !== "string" ||
+      !isAbsolute(meta.cwd) ||
+      resolve(meta.cwd) !== opts.cwd ||
+      typeof meta.id !== "string" ||
+      !/^[\w.-]{1,120}$/.test(meta.id)
+    )
+      return
     const row = { path, id: meta.id, modified: current.mtime.toISOString() }
     if (mode === "list") return row
-    if (budget.remaining < current.size) { budget.partial = true; return }
+    if (budget.remaining < current.size) {
+      budget.partial = true
+      return
+    }
     budget.remaining -= current.size
     const messages = []
     let index = 0
@@ -92,19 +134,29 @@ function inspect(root, path, mode, opts, budget) {
       if (!msg?.text.trim()) continue
       index++
       if (index <= opts.after || index >= opts.before) continue
-      if (sensitive(msg.text)) { state.skipped++; continue }
+      if (sensitive(msg.text)) {
+        state.skipped++
+        continue
+      }
       if (mode === "search") {
         const pos = msg.text.toLowerCase().indexOf(opts.query)
         if (pos < 0) continue
         return { ...row, index, role: msg.role, snippet: msg.text.slice(Math.max(0, pos - 80), pos + 180) }
       }
       if (messages.length === opts.limit && opts.after > 0) continue
-      messages.push({ index, role: msg.role, text: msg.text.slice(0, 2048), truncated: msg.text.length > 2048 })
+      messages.push({
+        index,
+        role: msg.role,
+        text: msg.text.slice(0, 2048),
+        truncated: msg.text.length > 2048,
+      })
       if (messages.length > opts.limit) messages.shift()
     }
     if (mode === "read") return { ...row, messages, visibleCount: index, skipped: state.skipped }
     if (state.skipped) budget.partial = true
-  } finally { closeSync(fd) }
+  } finally {
+    closeSync(fd)
+  }
 }
 
 function candidates(root, budget) {
@@ -115,7 +167,10 @@ function candidates(root, budget) {
     try {
       let item
       while ((item = handle.readSync())) {
-        if (++entries > 10000) { budget.partial = true; return }
+        if (++entries > 10000) {
+          budget.partial = true
+          return
+        }
         const file = join(dir, item.name)
         if (item.isDirectory() && depth < 4) visit(file, depth + 1)
         else if (item.isFile() && item.name.endsWith(".jsonl")) {
@@ -123,7 +178,9 @@ function candidates(root, budget) {
           if (info) paths.push({ path: relative(root, file), time: info.mtimeMs })
         }
       }
-    } finally { handle.closeSync() }
+    } finally {
+      handle.closeSync()
+    }
   }
   visit(root, 0)
   if (paths.length > 256) budget.partial = true
@@ -133,14 +190,23 @@ function candidates(root, budget) {
 function main() {
   const { values, positionals } = parseArgs({ options, allowPositionals: true })
   const [mode] = positionals
-  check(positionals.length === 1 && ["list", "search", "read"].includes(mode) &&
-    ["codex", "omo"].includes(values.source) && values.root?.trim(),
-    "Usage: sessions.mjs list|search|read --source codex|omo --root <authorized session directory> [--query text | --path file.jsonl]")
+  check(
+    positionals.length === 1 &&
+      ["list", "search", "read"].includes(mode) &&
+      ["codex", "omo"].includes(values.source) &&
+      values.root?.trim(),
+    "Usage: sessions.mjs list|search|read --source codex|omo --root <authorized session directory> [--query text | --path file.jsonl]",
+  )
   const root = resolve(values.root)
   check(stat(root)?.isDirectory() && root !== resolve(root, ".."), "Specify a non-linked session directory")
-  const opts = { ...values, cwd: realpathSync(process.cwd()), limit: bounded(values.limit, 10, 1, 25),
+  const opts = {
+    ...values,
+    cwd: realpathSync(process.cwd()),
+    limit: bounded(values.limit, 10, 1, 25),
     before: bounded(values.before, Infinity, 1, Number.MAX_SAFE_INTEGER),
-    after: bounded(values.after, 0, 0, Number.MAX_SAFE_INTEGER), query: values.query?.trim().toLowerCase() }
+    after: bounded(values.after, 0, 0, Number.MAX_SAFE_INTEGER),
+    query: values.query?.trim().toLowerCase(),
+  }
   const budget = { remaining: 256 * MiB, partial: false }
   check(!values.path || mode === "read", "Use --path only with read")
   check(!values.query || mode === "search", "Use --query only with search")
@@ -151,17 +217,29 @@ function main() {
     return row
   }
   check(!values.before && !values.after, "Only read accepts a message range")
-  check(mode !== "search" || (opts.query && opts.query.length <= 256), "Search requires a literal --query of 1–256 characters")
+  check(
+    mode !== "search" || (opts.query && opts.query.length <= 256),
+    "Search requires a literal --query of 1–256 characters",
+  )
   const results = []
   for (const { path } of candidates(root, budget)) {
-    if (results.length >= opts.limit) { budget.partial = true; break }
+    if (results.length >= opts.limit) {
+      budget.partial = true
+      break
+    }
     try {
       const row = inspect(root, path, mode, opts, budget)
       if (row) results.push(row)
-    } catch { budget.partial = true }
+    } catch {
+      budget.partial = true
+    }
   }
   return { results, partial: budget.partial }
 }
 
-try { console.log(JSON.stringify(main())) }
-catch (error) { console.error(error.message); process.exitCode = 1 }
+try {
+  console.log(JSON.stringify(main()))
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+}

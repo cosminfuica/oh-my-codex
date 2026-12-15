@@ -124,7 +124,8 @@ function intersection(a, b) {
 function checkSiblings(boxes) {
   const groups = new Map()
   for (const box of boxes) {
-    if (box.parentSelector === null || box.parentSelector === undefined || !IN_FLOW.has(box.position)) continue
+    if (box.parentSelector === null || box.parentSelector === undefined || !IN_FLOW.has(box.position))
+      continue
     const group = groups.get(box.parentSelector) ?? []
     group.push(box)
     groups.set(box.parentSelector, group)
@@ -157,7 +158,8 @@ function validateProbe(probe) {
       `layout probe_version must be ${PROBE_VERSION}, got ${probe.probe_version}`,
     )
   }
-  if (!Array.isArray(probe.boxes)) throw new ProbeError("invalid_probe", "layout probe boxes must be an array")
+  if (!Array.isArray(probe.boxes))
+    throw new ProbeError("invalid_probe", "layout probe boxes must be an array")
 }
 
 /**

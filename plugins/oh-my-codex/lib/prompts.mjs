@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs"
-import { resolveDeepCategoryPromptAppend, resolveUltrabrainCategoryPromptAppend,
-  resolveUnspecifiedHighCategoryPromptAppend } from "./native/category/selectors.mjs"
+import {
+  resolveDeepCategoryPromptAppend,
+  resolveUltrabrainCategoryPromptAppend,
+  resolveUnspecifiedHighCategoryPromptAppend,
+} from "./native/category/selectors.mjs"
 
 const cache = new Map()
 function load(relative) {
@@ -26,7 +29,9 @@ export function presetFor(model) {
 }
 
 const sources = JSON.parse(load("prompts/source-fingerprints.json"))
-const variants = new Map(Object.entries(sources.models).map(([id, entry]) => [entry.preset, sources.workers[id]]))
+const variants = new Map(
+  Object.entries(sources.models).map(([id, entry]) => [entry.preset, sources.workers[id]]),
+)
 
 export function calibration(model, kind = "lead") {
   const name = presetFor(model)
@@ -36,9 +41,9 @@ export function calibration(model, kind = "lead") {
   return [
     `<omo-native-preset name="${name}">`,
     load("prompts/presets/" + prefix + name + ".md"),
-    kind === "lead" ?
-      "Codex host mapping: follow current host policy, available tools and user permissions. Use update_plan for todo tracking if available. Use omo_workflow for OMO goals, and Codex agents for any permitted delegation. An explicit workflow supplies the corresponding task protocol. Do not treat these instructions as authorization for actions." :
-      "Codex worker mapping: follow host policy, tools and user permissions. The lead owns the overall goal and work ledger. Work only on the assigned unit and return evidence to the lead.",
+    kind === "lead"
+      ? "Codex host mapping: follow current host policy, available tools and user permissions. Use update_plan for todo tracking if available. Use omo_workflow for OMO goals, and Codex agents for any permitted delegation. An explicit workflow supplies the corresponding task protocol. Do not treat these instructions as authorization for actions."
+      : "Codex worker mapping: follow host policy, tools and user permissions. The lead owns the overall goal and work ledger. Work only on the assigned unit and return evidence to the lead.",
     "</omo-native-preset>",
   ].join("\n")
 }
@@ -58,8 +63,13 @@ export function callerGuidance() {
 }
 
 export function categoryPrompt(category, model) {
-  const name = category === "deep" ? resolveDeepCategoryPromptAppend(model) :
-    category === "ultrabrain" ? resolveUltrabrainCategoryPromptAppend(model) :
-    category === "unspecified-high" ? resolveUnspecifiedHighCategoryPromptAppend(model) : category
+  const name =
+    category === "deep"
+      ? resolveDeepCategoryPromptAppend(model)
+      : category === "ultrabrain"
+        ? resolveUltrabrainCategoryPromptAppend(model)
+        : category === "unspecified-high"
+          ? resolveUnspecifiedHighCategoryPromptAppend(model)
+          : category
   return load("prompts/categories/" + name + ".md")
 }

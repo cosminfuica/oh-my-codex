@@ -19,7 +19,12 @@
 import { lstat, mkdir, writeFile, readFile, realpath } from "node:fs/promises"
 import { dirname, join, relative, resolve, isAbsolute } from "node:path"
 import { pathToFileURL } from "node:url"
-import { FINAL_VERIFICATION_ITEMS, PLAN_SECTION_HEADERS, buildDraft, buildPlanSkeleton } from "./plan-templates.mjs"
+import {
+  FINAL_VERIFICATION_ITEMS,
+  PLAN_SECTION_HEADERS,
+  buildDraft,
+  buildPlanSkeleton,
+} from "./plan-templates.mjs"
 
 // The emitted text lives in plan-templates.mjs; re-exported so importers keep one entry point.
 export { FINAL_VERIFICATION_ITEMS, PLAN_SECTION_HEADERS, buildDraft, buildPlanSkeleton }
@@ -111,8 +116,16 @@ async function assertSafeWriteParent(cwd, target) {
   await mkdirWithoutSymlinks(parent, workspaceRoot)
   const omoReal = await realpath(omoRoot)
   const parentReal = await realpath(parent)
-  assertContainedPath(workspaceReal, parentReal, `refused: path escapes the workspace root through symlinks: ${target}`)
-  assertContainedPath(omoReal, parentReal, `refused: ulw-plan may only write under .oh-my-codex/ through real paths: ${target}`)
+  assertContainedPath(
+    workspaceReal,
+    parentReal,
+    `refused: path escapes the workspace root through symlinks: ${target}`,
+  )
+  assertContainedPath(
+    omoReal,
+    parentReal,
+    `refused: ulw-plan may only write under .oh-my-codex/ through real paths: ${target}`,
+  )
 }
 
 async function assertSafeWriteTarget(target) {
@@ -161,7 +174,10 @@ export async function scaffold(
   { slug, intent, reset = false, force = false, draftOnly = false, reviewRequired = false },
 ) {
   const draftRel = join(".oh-my-codex", "drafts", `${slug}.md`)
-  const draft = await writeGuarded(cwd, draftRel, buildDraft(slug, intent, { reviewRequired }), { reset, force })
+  const draft = await writeGuarded(cwd, draftRel, buildDraft(slug, intent, { reviewRequired }), {
+    reset,
+    force,
+  })
   if (draftOnly) return [draft]
   const planRel = join(".oh-my-codex", "plans", `${slug}.md`)
   const plan = await writeGuarded(cwd, planRel, buildPlanSkeleton(slug, intent), { reset, force })

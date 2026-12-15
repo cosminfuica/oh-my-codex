@@ -1,0 +1,41 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "files": {
+    "includes": [
+      "biome.json",
+      "package.json",
+      ".agents/plugins/marketplace.json",
+      "scripts/**/*.mjs",
+      "test/*.mjs",
+      "test/benchmark/*.mjs",
+      "plugins/oh-my-codex/bin/*.mjs",
+      "plugins/oh-my-codex/lib/**/*.mjs",
+      "plugins/oh-my-codex/skills/**/*.mjs",
+      "plugins/oh-my-codex/*.json",
+      "plugins/oh-my-codex/hooks/*.json",
+      "README.md",
+      "docs/*.md",
+      "test/benchmark/README.md",
+      "plugins/oh-my-codex/NOTICE.md"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineEnding": "lf",
+    "lineWidth": 110
+  },
+  "javascript": {
+    "formatter": {
+      "semicolons": "asNeeded",
+      "quoteStyle": "double"
+    }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": true,
+      "proseWrap": "preserve"
+    }
+  }
+}

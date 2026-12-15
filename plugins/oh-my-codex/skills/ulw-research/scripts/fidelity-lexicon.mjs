@@ -8,7 +8,15 @@
 // of four or more letters also match their inflections); Korean terms match as substrings, single
 // syllables as tokens. No model, no IO. Plain Node ESM; Korean strings are \u escapes.
 
-import { CAUSAL, CONCESSIVE, DIRECTION, HEDGES, NEGATION, QUALIFIERS, SCOPE_NARROW_TO_BROAD } from "./lexicon.mjs"
+import {
+  CAUSAL,
+  CONCESSIVE,
+  DIRECTION,
+  HEDGES,
+  NEGATION,
+  QUALIFIERS,
+  SCOPE_NARROW_TO_BROAD,
+} from "./lexicon.mjs"
 import { normalizeText } from "./text-normalize.mjs"
 import { normalizeUnit } from "./units.mjs"
 
@@ -30,7 +38,9 @@ const KOREAN = /[\uAC00-\uD7A3]/
 /** True when the term holds a Hangul syllable (Korean terms match by the Korean rules below). */
 export const isKoreanTerm = (term) => KOREAN.test(term)
 /** The guarded hedge and qualifier vocabulary: the union of HEDGES, QUALIFIERS and every QUALIFIER_FORMS surface form. */
-export const guardedTerms = () => [...new Set([...HEDGES, ...QUALIFIERS, ...Object.values(QUALIFIER_FORMS).flat()])]
+export const guardedTerms = () => [
+  ...new Set([...HEDGES, ...QUALIFIERS, ...Object.values(QUALIFIER_FORMS).flat()]),
+]
 const ACRONYM = /(?<![\p{L}\p{N}])[A-Z]{2,6}(?![\p{L}\p{N}])/gu
 const WINDOW = 6
 const cache = new Map()
@@ -115,7 +125,8 @@ function pairFindings(pair) {
   const found = []
   const add = (code, message) => found.push({ pair_id: pair.pair_id, code, message })
   const dropped = qualifierDropped(pair)
-  if (dropped) add("qualifier_dropped", `the source bounds the value (${pair.qualifier}) and the sentence drops it`)
+  if (dropped)
+    add("qualifier_dropped", `the source bounds the value (${pair.qualifier}) and the sentence drops it`)
   const sourceHedges = positions(quote, HEDGES, "stem")
   const qualifierOnly = sourceHedges.every(({ term }) => QUALIFIERS.includes(term))
   if (sourceHedges.length > 0 && !has(sentence, HEDGES, "stem") && !(dropped && qualifierOnly)) {
@@ -123,7 +134,10 @@ function pairFindings(pair) {
   }
   const [from, to] = [directions(quote), directions(sentence)]
   const negated = has(quote, NEGATION, "word") || has(sentence, NEGATION, "word")
-  if (!negated && ((from.up && !from.down && to.down && !to.up) || (from.down && !from.up && to.up && !to.down))) {
+  if (
+    !negated &&
+    ((from.up && !from.down && to.down && !to.up) || (from.down && !from.up && to.up && !to.down))
+  ) {
     add(
       "direction_flipped",
       `the source says ${from.up ? "up" : "down"} and the sentence says ${to.up ? "up" : "down"}`,
@@ -162,7 +176,8 @@ export function lexiconChecks(pairs) {
     const found = pairFindings(pair)
     findings.push(...found)
     const routed = found.some(({ code }) => code === "name_outside_quote" || code === "scope_widened_warn")
-    if (routed || hedgeMoved(normalizeText(pair.quote), normalizeText(pair.sentence))) forceStrong.push(pair.pair_id)
+    if (routed || hedgeMoved(normalizeText(pair.quote), normalizeText(pair.sentence)))
+      forceStrong.push(pair.pair_id)
   }
   return { findings, forceStrong }
 }

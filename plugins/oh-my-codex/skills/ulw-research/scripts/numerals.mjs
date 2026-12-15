@@ -40,7 +40,20 @@ export const CLAIMS = [
   /(?<![\d.])\d+\.\d+(?![\d.])/,
 ]
 
-const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+const WORDS = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+]
 const WORD_RE = new RegExp(`\\b(?:${WORDS.join("|")})\\b`, "gi")
 /** Korean scale words: cheon (1e3) inside a group, then man, eok, jo as group scales. */
 const CHEON = "\uCC9C"
@@ -115,7 +128,9 @@ function cleanDigits(raw) {
 
 /** A numeral's digits, reading a European period grouping ("1.234.567") as one integer. */
 const digitsOf = (raw) =>
-  new RegExp(`^${DOT_GROUPED}$`).test(raw) ? { digits: raw.replace(/\./g, ""), length: raw.length } : cleanDigits(raw)
+  new RegExp(`^${DOT_GROUPED}$`).test(raw)
+    ? { digits: raw.replace(/\./g, ""), length: raw.length }
+    : cleanDigits(raw)
 
 /** The bare-year and four-digit-date patterns: a numeral they cover can still be a value. */
 const YEAR_SHAPED = new Set([NOT_CLAIMS[0], NOT_CLAIMS[12]])
@@ -157,7 +172,8 @@ function findStart(text, from, ranges) {
   for (const match of text.slice(from).matchAll(WORD_RE)) {
     const at = from + match.index
     if (digit && digit.at < at) break
-    if (free(at)) return { at, digits: String(WORDS.indexOf(match[0].toLowerCase()) + 1), length: match[0].length }
+    if (free(at))
+      return { at, digits: String(WORDS.indexOf(match[0].toLowerCase()) + 1), length: match[0].length }
   }
   return digit
 }

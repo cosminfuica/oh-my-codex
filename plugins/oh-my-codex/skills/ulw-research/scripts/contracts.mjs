@@ -472,11 +472,14 @@ const LAYOUT_PREFIX = "layout_"
 /** Codes checkStatic can raise (G1-G17). */
 export const STATIC_CODES = Object.freeze(
   Object.keys(DEFECT_CODES).filter(
-    (code) => !code.startsWith(LAYOUT_PREFIX) && code !== "missing_promised_deliverable" && !FIDELITY_SET.has(code),
+    (code) =>
+      !code.startsWith(LAYOUT_PREFIX) && code !== "missing_promised_deliverable" && !FIDELITY_SET.has(code),
   ),
 )
 /** Codes checkLayout can raise (L1-L5). */
-export const LAYOUT_CODES = Object.freeze(Object.keys(DEFECT_CODES).filter((code) => code.startsWith(LAYOUT_PREFIX)))
+export const LAYOUT_CODES = Object.freeze(
+  Object.keys(DEFECT_CODES).filter((code) => code.startsWith(LAYOUT_PREFIX)),
+)
 /** Codes only the outcome manifest verifier raises. */
 export const MANIFEST_CODES = Object.freeze(["missing_promised_deliverable"])
 
@@ -491,7 +494,13 @@ export const INTEGRITY_CODES = Object.freeze(
 export const LANES = Object.freeze(["template-strict", "template-vibe", "no-format", "edit-existing"])
 export const STATES = Object.freeze(["none", "partial", "complete"])
 export const DELIVERABLE_FORMATS = Object.freeze(["pdf", "docx", "html", "md", "latex", "slides", "post"])
-export const DELIVERABLE_STATUSES = Object.freeze(["pending", "delivered", "blocked_capability", "skipped", "failed"])
+export const DELIVERABLE_STATUSES = Object.freeze([
+  "pending",
+  "delivered",
+  "blocked_capability",
+  "skipped",
+  "failed",
+])
 export const GATE_NAMES = Object.freeze(["static", "fidelity", "layout", "visual", "proofread"])
 export const GATE_STATUSES = Object.freeze(["pass", "fail", "not_run"])
 export const LINEAGE_MODES = Object.freeze(["inline", "section"])
@@ -542,7 +551,11 @@ function validateDeliverable(row, index, errors) {
   }
   for (const key of ["bytes", "pages"]) {
     if (row[key] !== undefined)
-      check(errors, Number.isInteger(row[key]) && row[key] >= 0, `${at}.${key} must be a non-negative integer`)
+      check(
+        errors,
+        Number.isInteger(row[key]) && row[key] >= 0,
+        `${at}.${key} must be a non-negative integer`,
+      )
   }
 }
 
@@ -555,7 +568,8 @@ function validateDefect(defect, at, errors) {
 /** @returns {{ ok: boolean, errors: string[] }} */
 export function validateOutcomeManifest(manifest) {
   const errors = []
-  if (!isObject(manifest)) return { ok: false, errors: ["manifest must be an object (schemaVersion missing)"] }
+  if (!isObject(manifest))
+    return { ok: false, errors: ["manifest must be an object (schemaVersion missing)"] }
   check(errors, manifest.schemaVersion === SCHEMA_VERSION, `schemaVersion must be ${SCHEMA_VERSION}`)
   check(
     errors,
@@ -569,12 +583,14 @@ export function validateOutcomeManifest(manifest) {
   )
   check(
     errors,
-    manifest.finishedAt === null || (typeof manifest.finishedAt === "string" && ISO_DATE.test(manifest.finishedAt)),
+    manifest.finishedAt === null ||
+      (typeof manifest.finishedAt === "string" && ISO_DATE.test(manifest.finishedAt)),
     "finishedAt must be null or an ISO timestamp",
   )
   check(
     errors,
-    manifest.elapsedMinutes === null || (Number.isFinite(manifest.elapsedMinutes) && manifest.elapsedMinutes >= 0),
+    manifest.elapsedMinutes === null ||
+      (Number.isFinite(manifest.elapsedMinutes) && manifest.elapsedMinutes >= 0),
     "elapsedMinutes must be null or a non-negative number",
   )
   check(
@@ -582,7 +598,11 @@ export function validateOutcomeManifest(manifest) {
     manifest.lane === null || LANES.includes(manifest.lane),
     `lane must be null or one of ${LANES.join(", ")}`,
   )
-  check(errors, manifest.interview === null || isObject(manifest.interview), "interview must be null or an object")
+  check(
+    errors,
+    manifest.interview === null || isObject(manifest.interview),
+    "interview must be null or an object",
+  )
   if (Array.isArray(manifest.deliverables))
     manifest.deliverables.forEach((row, index) => validateDeliverable(row, index, errors))
   else errors.push("deliverables must be an array")
@@ -590,7 +610,10 @@ export function validateOutcomeManifest(manifest) {
     manifest.renders.forEach((render, index) => {
       check(
         errors,
-        isObject(render) && typeof render.path === "string" && Number.isInteger(render.page) && render.page >= 1,
+        isObject(render) &&
+          typeof render.path === "string" &&
+          Number.isInteger(render.page) &&
+          render.page >= 1,
         `renders[${index}] must be { path: string, page: integer >= 1 }`,
       )
     })
@@ -620,7 +643,9 @@ export function validateOutcomeManifest(manifest) {
       }
   }
   if (Array.isArray(manifest.residualDefects))
-    manifest.residualDefects.forEach((defect, index) => validateDefect(defect, `residualDefects[${index}]`, errors))
+    manifest.residualDefects.forEach((defect, index) =>
+      validateDefect(defect, `residualDefects[${index}]`, errors),
+    )
   else errors.push("residualDefects must be an array")
   check(errors, manifest.repair === null || isObject(manifest.repair), "repair must be null or an object")
   check(errors, manifest.sources === null || isObject(manifest.sources), "sources must be null or an object")
@@ -642,7 +667,8 @@ function isMeasure(value) {
 /** @returns {{ ok: boolean, errors: string[] }} */
 export function validateRepairState(state) {
   const errors = []
-  if (!isObject(state)) return { ok: false, errors: ["repair state must be an object (schemaVersion missing)"] }
+  if (!isObject(state))
+    return { ok: false, errors: ["repair state must be an object (schemaVersion missing)"] }
   check(errors, state.schemaVersion === SCHEMA_VERSION, `schemaVersion must be ${SCHEMA_VERSION}`)
   check(
     errors,
@@ -662,7 +688,11 @@ export function validateRepairState(state) {
     state.attempts.forEach((attempt, index) => {
       const at = `attempts[${index}]`
       if (!isObject(attempt)) return errors.push(`${at} must be an object`)
-      check(errors, typeof attempt.at === "string" && ISO_DATE.test(attempt.at), `${at}.at must be an ISO timestamp`)
+      check(
+        errors,
+        typeof attempt.at === "string" && ISO_DATE.test(attempt.at),
+        `${at}.at must be an ISO timestamp`,
+      )
       check(errors, isMeasure(attempt.measure), `${at}.measure must be [blocker, major, minor] counts`)
       check(errors, typeof attempt.signature === "string", `${at}.signature must be a string`)
     })

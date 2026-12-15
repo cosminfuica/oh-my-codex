@@ -31,7 +31,8 @@ function coerce(value) {
     return make(BigInt(value), 1n)
   }
   if (typeof value === "string") return fromDecimal(value)
-  if (value && typeof value.num === "bigint" && typeof value.den === "bigint") return make(value.num, value.den)
+  if (value && typeof value.num === "bigint" && typeof value.den === "bigint")
+    return make(value.num, value.den)
   throw new TypeError("rational: expected a rational, bigint, integer, or decimal string")
 }
 
@@ -113,7 +114,8 @@ function integerDigits(num, den) {
 export function toDecimal(value, sigFigs) {
   const r = coerce(value)
   if (sigFigs === undefined) return exactDecimal(r)
-  if (!Number.isInteger(sigFigs) || sigFigs < 1) throw new RangeError("rational: sigFigs must be a positive integer")
+  if (!Number.isInteger(sigFigs) || sigFigs < 1)
+    throw new RangeError("rational: sigFigs must be a positive integer")
   if (r.num === 0n) return sigFigs > 1 ? `0.${"0".repeat(sigFigs - 1)}` : "0"
   const num = abs(r.num)
   const scale = sigFigs - integerDigits(num, r.den)

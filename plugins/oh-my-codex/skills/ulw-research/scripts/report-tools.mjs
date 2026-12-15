@@ -5,7 +5,13 @@
 
 import { CliError, emit, exitCodeFor } from "./cli-support.mjs"
 import { isCliEntry } from "./entry-guard.mjs"
-import { runCheck, runFormatExtract, runLayoutProbe, runOutcome, runRepairDecide } from "./report-tools-commands.mjs"
+import {
+  runCheck,
+  runFormatExtract,
+  runLayoutProbe,
+  runOutcome,
+  runRepairDecide,
+} from "./report-tools-commands.mjs"
 
 export const COMMANDS = Object.freeze([
   "check",
@@ -59,11 +65,17 @@ export async function run(argv) {
         const { SNAPSHOT_USAGE } = await import("./source-commands.mjs")
         const { REFRESH_USAGE } = await import("./source-refresh.mjs")
         return {
-          json: { commands: COMMANDS, usage: { "source snapshot": SNAPSHOT_USAGE, "source refresh": REFRESH_USAGE } },
+          json: {
+            commands: COMMANDS,
+            usage: { "source snapshot": SNAPSHOT_USAGE, "source refresh": REFRESH_USAGE },
+          },
           exitCode: 0,
         }
       }
-      return { text: `report-tools <command>\n${COMMANDS.map((name) => `  ${name}`).join("\n")}`, exitCode: 0 }
+      return {
+        text: `report-tools <command>\n${COMMANDS.map((name) => `  ${name}`).join("\n")}`,
+        exitCode: 0,
+      }
     default:
       throw new CliError(`usage: report-tools <${COMMANDS.join(" | ")}> (run --help)`)
   }

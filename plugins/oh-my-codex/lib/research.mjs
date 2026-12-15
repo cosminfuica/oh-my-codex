@@ -1,26 +1,34 @@
 import { check, json, locked, now, slug, string, write } from "./storage.mjs"
 
 function verdict(claim, observations) {
-  const sources = observations.filter(o => o.claim === claim.id)
-  const supporting = sources.filter(o => o.stance === "supports")
-  const contrary = sources.filter(o => o.stance === "contradicts")
-  const groups = new Set(supporting.map(s => s.group))
+  const sources = observations.filter((o) => o.claim === claim.id)
+  const supporting = sources.filter((o) => o.stance === "supports")
+  const contrary = sources.filter((o) => o.stance === "contradicts")
+  const groups = new Set(supporting.map((s) => s.group))
   const reasons = []
   if (!supporting.length) reasons.push("no support")
   if (groups.size < 2 && (!claim.exception || claim.highRisk)) reasons.push("needs independent corroboration")
-  if (claim.highRisk && !supporting.some(o => o.primary)) reasons.push("needs a primary source")
+  if (claim.highRisk && !supporting.some((o) => o.primary)) reasons.push("needs a primary source")
   if (!claim.counterSearch) reasons.push("missing counter-search")
   if (contrary.length && !claim.resolution) reasons.push("unresolved counterevidence")
   return {
-    id: claim.id, statement: claim.statement, eligible: !reasons.length && !claim.withdrawn,
-    reasons, withdrawn: claim.withdrawn, sources: sources.map(o => o.id),
+    id: claim.id,
+    statement: claim.statement,
+    eligible: !reasons.length && !claim.withdrawn,
+    reasons,
+    withdrawn: claim.withdrawn,
+    sources: sources.map((o) => o.id),
   }
 }
 
 function report(book) {
-  const claims = book.claims.map(c => verdict(c, book.observations))
-  return { claims, ready: claims.length > 0 && claims.every(c => c.eligible || c.withdrawn),
-    sources: new Set(book.observations.map(o => o.source)).size, observations: book.observations.length }
+  const claims = book.claims.map((c) => verdict(c, book.observations))
+  return {
+    claims,
+    ready: claims.length > 0 && claims.every((c) => c.eligible || c.withdrawn),
+    sources: new Set(book.observations.map((o) => o.source)).size,
+    observations: book.observations.length,
+  }
 }
 
 export function research(ctx, args) {
@@ -33,21 +41,35 @@ export function research(ctx, args) {
   return locked(ctx.root, ".oh-my-codex/write.lock", () => {
     const book = json(ctx.root, file) ?? { claims: [], observations: [] }
     const id = slug(args.id, "claim id")
-    const claim = book.claims.find(c => c.id === id)
+    const claim = book.claims.find((c) => c.id === id)
     if (args.action === "claim") {
       check(!claim, "Claim id already exists")
-      book.claims.push({ id, statement: string(args.statement, "claim statement"), highRisk: args.highRisk === true })
+      book.claims.push({
+        id,
+        statement: string(args.statement, "claim statement"),
+        highRisk: args.highRisk === true,
+      })
     } else {
       check(claim, "Unknown claim")
       if (args.action === "observe") {
         check(["supports", "contradicts"].includes(args.stance), "Choose supports or contradicts")
         const source = string(args.source, "source path or URL")
         const group = string(args.group, "source independence group", 128)
-        check(!book.observations.some(o => o.source === source && o.group !== group),
-          "A repeated source cannot count as a second independent group")
-        book.observations.push({ id: `O${book.observations.length + 1}`, claim: id, source, group,
-          anchor: string(args.anchor, "source locator"), evidence: string(args.evidence, "observation"),
-          primary: args.primary === true, stance: args.stance, at: now() })
+        check(
+          !book.observations.some((o) => o.source === source && o.group !== group),
+          "A repeated source cannot count as a second independent group",
+        )
+        book.observations.push({
+          id: `O${book.observations.length + 1}`,
+          claim: id,
+          source,
+          group,
+          anchor: string(args.anchor, "source locator"),
+          evidence: string(args.evidence, "observation"),
+          primary: args.primary === true,
+          stance: args.stance,
+          at: now(),
+        })
         // A new contradiction reopens the previous judgment.
         if (args.stance === "contradicts") delete claim.resolution
       } else if (args.action === "review") {

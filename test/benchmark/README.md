@@ -2,10 +2,10 @@
 
 Two matched coding requests ran on December 15, 2026 UTC, once per client per task. Both clients selected `gpt-6.3-astra` with `high` reasoning. The graders were outside the working directories and were run independently after the tasks. The scores count programmed checks, including tests and CLI behavior. A point is not a statistical sample.
 
-| Task | Broken fixture | OMO Native | Codex with plugin | Tests written or retained by OMO / Codex |
-| --- | ---: | ---: | ---: | ---: |
-| [Schedule gaps](intervals.txt) | 2/15 | 15/15 | 15/15 | 8 / 7 |
-| [Cache invalidation](cache.txt) | 5/18 | 18/18 | 18/18 | 15 / 15 |
+| Task                            | Broken fixture | OMO Native | Codex with plugin | Tests written or retained by OMO / Codex |
+| ------------------------------- | -------------: | ---------: | ----------------: | ---------------------------------------: |
+| [Schedule gaps](intervals.txt)  |           2/15 |      15/15 |             15/15 |                                    8 / 7 |
+| [Cache invalidation](cache.txt) |           5/18 |      18/18 |             18/18 |                                  15 / 15 |
 
 The [schedule grader](grade.mjs) includes a 500-case generated oracle, validation, immutability and CLI checks. One initial validation assertion mistakenly rejected the valid minimum `2`. It was corrected before the Codex run and both outputs were graded with the corrected version.
 

@@ -11,5 +11,7 @@ try {
   console.log(JSON.stringify(result))
 } catch (error) {
   // A corrupt note or run must never suppress a user prompt or trap a turn.
-  console.log(JSON.stringify({ systemMessage: "Oh My Codex skipped this hook: " + error.message.slice(0, 240) }))
+  console.log(
+    JSON.stringify({ systemMessage: "Oh My Codex skipped this hook: " + error.message.slice(0, 240) }),
+  )
 }

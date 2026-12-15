@@ -8,7 +8,7 @@ import { detect } from "../plugins/oh-my-codex/lib/keywords.mjs"
 import { sessionContext, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { config, parseConfig } from "../plugins/oh-my-codex/lib/config.mjs"
 
-const details = r => r.hookSpecificOutput?.additionalContext ?? ""
+const details = (r) => r.hookSpecificOutput?.additionalContext ?? ""
 const stop = { last_assistant_message: "This phase is done." }
 function active(t, prompt = "mass ulw fix this") {
   const f = fixture(t)
@@ -21,14 +21,23 @@ function active(t, prompt = "mass ulw fix this") {
 
 test("recognize standalone and combined native invocations, including aliases", () => {
   for (const [text, expected] of [
-    ["ULW: fix", ["ultrawork"]], ["please ultrawork this", ["ultrawork"]],
-    ["$oh-my-codex:mass-ulw check this", ["mass-ulw"]], ["mulw research", ["mass-ulw", "ulw-research"]],
-    ["mass ulw-loop", ["mass-ulw", "ulw-loop"]], ["ulw mass research", ["mass-ulw", "ulw-research"]],
-    ["ulw plan", ["ulw-plan"]], ["ulwplan", ["ulw-plan"]], ["/ulw-execute", ["ulw-execute"]],
-    ["ulw_plan the UI", ["ulw-plan"]], ["Before you code, write a work plan", ["ulw-plan"]],
-    ["Please make me an implementation plan first", ["ulw-plan"]], ["ulw plan it out first", ["ulw-plan"]],
-    ["계획부터 세워줘", ["ulw-plan"]], ["작업 계획을 먼저 세우자", ["ulw-plan"]],
-    ["Don't use ulw-loop, but ULW this", ["ultrawork"]], ["hyperplan", ["hyperplan"]],
+    ["ULW: fix", ["ultrawork"]],
+    ["please ultrawork this", ["ultrawork"]],
+    ["$oh-my-codex:mass-ulw check this", ["mass-ulw"]],
+    ["mulw research", ["mass-ulw", "ulw-research"]],
+    ["mass ulw-loop", ["mass-ulw", "ulw-loop"]],
+    ["ulw mass research", ["mass-ulw", "ulw-research"]],
+    ["ulw plan", ["ulw-plan"]],
+    ["ulwplan", ["ulw-plan"]],
+    ["/ulw-execute", ["ulw-execute"]],
+    ["ulw_plan the UI", ["ulw-plan"]],
+    ["Before you code, write a work plan", ["ulw-plan"]],
+    ["Please make me an implementation plan first", ["ulw-plan"]],
+    ["ulw plan it out first", ["ulw-plan"]],
+    ["계획부터 세워줘", ["ulw-plan"]],
+    ["작업 계획을 먼저 세우자", ["ulw-plan"]],
+    ["Don't use ulw-loop, but ULW this", ["ultrawork"]],
+    ["hyperplan", ["hyperplan"]],
     ["no ulw-plan, just ulw it", ["ultrawork"]],
     ["Don’t invoke ulw-loop, just use mass ulw.", ["mass-ulw"]],
     ["Please do not trigger $oh-my-codex:mass-ulw, but use hyperplan.", ["hyperplan"]],
@@ -40,32 +49,71 @@ test("recognize standalone and combined native invocations, including aliases", 
     ["/mulw research", ["mass-ulw", "ulw-research"]],
     ["mass ulw로 써줘", ["mass-ulw"]],
     ["meth research", ["mass-ulw", "ulw-research"]],
-  ]) assert.deepEqual(detect(text), expected, text)
+  ])
+    assert.deepEqual(detect(text), expected, text)
 })
 
 test("ignore examples, quoted and negated invocations, identifiers and relays", () => {
   for (const text of [
-    "What is ultrawork?", "explain mass ulw", "`ulw`", "'ulw'", "“mass ulw”", '"ulw-loop"',
-    "> ulw-plan design", "```\nulw\n```", "~~~code\nulw-loop", "https://example.org/ulw?x=3",
-    "ulw-plan.md", "mass-ulw-extra", "senpi-ulw-loop", ".oh-my-codex/ulw/", "foo_ulw", "ulw2", "my.ulw",
-    "avoid ulw", "skip ultrawork", "No ulw-loop", "never load ulw or mass-ulw", "do not use ulw",
-    "without running mass ulw", "please disable mass-ulw", "no need to run ultrawork",
-    "please stop using ulw", "without ever calling hyperplan", "avoid invoking the ulw-plan skill",
-    "without using the /ulw-plan command", "without enabling review-work", "turn off $oh-my-codex:ulw-research",
-    "<system-reminder>ulw</system-reminder>", "[worker -> lead] ulw", "[REPORT] mass ulw", "ordinary user prompt",
-    "Does ulw-plan make edits?", "I ran ulw-plan yesterday.", "Can I use ulw-loop?", "Why did ulw stop?",
-    "What is meth?", "please explain the ulw-loop tool",
-    "Don't make a plan first", "Never write a work plan.", "Tell me about how to write an implementation plan.",
-    "<system-reminder>make a plan first</system-reminder> run tests", "<skill name=\"guide\">make a plan first",
-    "The example reads 'make a plan first'.", "Follow the existing plan.",
-  ]) assert.deepEqual(detect(text), [], text)
+    "What is ultrawork?",
+    "explain mass ulw",
+    "`ulw`",
+    "'ulw'",
+    "“mass ulw”",
+    '"ulw-loop"',
+    "> ulw-plan design",
+    "```\nulw\n```",
+    "~~~code\nulw-loop",
+    "https://example.org/ulw?x=3",
+    "ulw-plan.md",
+    "mass-ulw-extra",
+    "senpi-ulw-loop",
+    ".oh-my-codex/ulw/",
+    "foo_ulw",
+    "ulw2",
+    "my.ulw",
+    "avoid ulw",
+    "skip ultrawork",
+    "No ulw-loop",
+    "never load ulw or mass-ulw",
+    "do not use ulw",
+    "without running mass ulw",
+    "please disable mass-ulw",
+    "no need to run ultrawork",
+    "please stop using ulw",
+    "without ever calling hyperplan",
+    "avoid invoking the ulw-plan skill",
+    "without using the /ulw-plan command",
+    "without enabling review-work",
+    "turn off $oh-my-codex:ulw-research",
+    "<system-reminder>ulw</system-reminder>",
+    "[worker -> lead] ulw",
+    "[REPORT] mass ulw",
+    "ordinary user prompt",
+    "Does ulw-plan make edits?",
+    "I ran ulw-plan yesterday.",
+    "Can I use ulw-loop?",
+    "Why did ulw stop?",
+    "What is meth?",
+    "please explain the ulw-loop tool",
+    "Don't make a plan first",
+    "Never write a work plan.",
+    "Tell me about how to write an implementation plan.",
+    "<system-reminder>make a plan first</system-reminder> run tests",
+    '<skill name="guide">make a plan first',
+    "The example reads 'make a plan first'.",
+    "Follow the existing plan.",
+  ])
+    assert.deepEqual(detect(text), [], text)
 })
 
-test("editing a named workflow does not start it or lock project files for planning", t => {
+test("editing a named workflow does not start it or lock project files for planning", (t) => {
   const { fire } = fixture(t)
   for (const prompt of [
-    "Please improve ulw-plan for this project", "Can you fix the ulw-plan plugin?",
-    "We need to update the ultrawork skill before we can use it.", "Disable the hyperplan command.",
+    "Please improve ulw-plan for this project",
+    "Can you fix the ulw-plan plugin?",
+    "We need to update the ultrawork skill before we can use it.",
+    "Disable the hyperplan command.",
   ]) {
     assert.equal(details(fire("UserPromptSubmit", { prompt })), "", prompt)
     const result = fire("PreToolUse", { tool_name: "Edit", tool_input: { file_path: "src/handler.ts" } })
@@ -73,21 +121,28 @@ test("editing a named workflow does not start it or lock project files for plann
   }
 })
 
-test("a plain request to plan before coding opens the plan gate only after a real read", t => {
+test("a plain request to plan before coding opens the plan gate only after a real read", (t) => {
   const { fire, put } = fixture(t)
   const path = ".oh-my-codex/plans/demo.md"
   put(path, "# Demo")
-  const ask = () => fire("PreToolUse", { tool_name: "spawn_agent",
-    tool_input: { message: "[omo:plan-consultant] Review " + path } }).hookSpecificOutput
+  const ask = () =>
+    fire("PreToolUse", {
+      tool_name: "spawn_agent",
+      tool_input: { message: "[omo:plan-consultant] Review " + path },
+    }).hookSpecificOutput
   assert.match(details(fire("UserPromptSubmit", { prompt: "Plan this before coding" })), /Planning only/)
   assert.equal(ask().permissionDecision, "deny")
-  fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "cat " + path }, tool_response: { exit_code: 0 } })
+  fire("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: "cat " + path },
+    tool_response: { exit_code: 0 },
+  })
   assert.equal(ask().permissionDecision, "allow")
 })
 
-test("positive native invocations bind a workflow while a question cannot force it", t => {
+test("positive native invocations bind a workflow while a question cannot force it", (t) => {
   const { fire } = fixture(t)
-  const dispatch = prompt => details(fire("UserPromptSubmit", { prompt }))
+  const dispatch = (prompt) => details(fire("UserPromptSubmit", { prompt }))
   const combined = dispatch("run mass ulw research on local code")
   assert.match(combined, /explicitly invoked mass-ulw and ulw-research/)
   assert.match(combined, /browser\/SKILL.md/)
@@ -97,7 +152,7 @@ test("positive native invocations bind a workflow while a question cannot force 
   assert.doesNotMatch(dispatch("the report mentioned mass ulw"), /explicitly invoked/)
 })
 
-test("the named workflow owns registration, and incidental prefixes cannot revive a planning turn", t => {
+test("the named workflow owns registration, and incidental prefixes cannot revive a planning turn", (t) => {
   const f = fixture(t)
   for (const prompt of ["ulw-loop", "ulw-research", "ulw-execute", "mass ulw", "ulw-plan"]) {
     const text = details(f.fire("UserPromptSubmit", { prompt }))
@@ -107,7 +162,7 @@ test("the named workflow owns registration, and incidental prefixes cannot reviv
   assert.equal(sessionContext(f.data, f.ctx.session).planOnly, undefined)
 })
 
-test("compact re-arms context, resume restores only the thread's own run", t => {
+test("compact re-arms context, resume restores only the thread's own run", (t) => {
   const { fire, root, data, ctx } = active(t)
   const compact = details(fire("SessionStart", { source: "compact" }))
   assert.match(compact, /mass-ulw\/SKILL.md/)
@@ -121,11 +176,16 @@ test("compact re-arms context, resume restores only the thread's own run", t => 
   assert.deepEqual(fire("Stop", stop), {})
 })
 
-test("only one continuation per active turn, never for a different thread or a new turn", t => {
+test("only one continuation per active turn, never for a different thread or a new turn", (t) => {
   const { fire } = active(t)
-  for (const fields of [{ session_id: "other" }, { turn_id: "stale" }, { stop_hook_active: true },
-    { last_assistant_message: "I need your input." }, { last_assistant_message: "Which target?" },
-    { last_assistant_message: "Blocked on the final step." }]) {
+  for (const fields of [
+    { session_id: "other" },
+    { turn_id: "stale" },
+    { stop_hook_active: true },
+    { last_assistant_message: "I need your input." },
+    { last_assistant_message: "Which target?" },
+    { last_assistant_message: "Blocked on the final step." },
+  ]) {
     assert.deepEqual(fire("Stop", { ...stop, ...fields }), {})
   }
   const action = fire("Stop", stop)
@@ -135,7 +195,7 @@ test("only one continuation per active turn, never for a different thread or a n
   assert.deepEqual(fire("Stop", { ...stop, turn_id: "next" }), {})
 })
 
-test("interrupt, pause, cancellation, completion, disabled hooks and plan mode stand down", t => {
+test("interrupt, pause, cancellation, completion, disabled hooks and plan mode stand down", (t) => {
   for (const action of ["interrupt", "pause", "cancel", "complete", "disable", "stop"]) {
     const { fire, workflow, bound, task, put } = active(t)
     if (action === "interrupt") fire("Interrupt")
@@ -154,7 +214,7 @@ test("interrupt, pause, cancellation, completion, disabled hooks and plan mode s
   assert.ok(!existsSync(join(root, ".oh-my-codex")))
 })
 
-test("rules match relevant patches once per session, reappear on compaction and warn on questionable edits", t => {
+test("rules match relevant patches once per session, reappear on compaction and warn on questionable edits", (t) => {
   const { fire, put } = fixture(t)
   put("CONTEXT.md", "global text")
   put("src/CONTEXT.md", "subtree guidance")
@@ -166,7 +226,10 @@ test("rules match relevant patches once per session, reappear on compaction and 
   assert.match(intro, /Everywhere/)
   assert.doesNotMatch(intro, /strict|Python/)
   fire("UserPromptSubmit", { prompt: "ulw" })
-  const edit = { tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: src/a.ts\n+// @ts-ignore\n*** End Patch" } }
+  const edit = {
+    tool_name: "apply_patch",
+    tool_input: { command: "*** Begin Patch\n*** Update File: src/a.ts\n+// @ts-ignore\n*** End Patch" },
+  }
   const first = details(fire("PostToolUse", edit))
   assert.match(first, /strict types/)
   assert.match(first, /subtree guidance/)
@@ -177,10 +240,14 @@ test("rules match relevant patches once per session, reappear on compaction and 
   assert.match(details(fire("PostToolUse", edit)), /strict types/)
 })
 
-test("successful checks count after an edit, unrelated Bash outcomes do not", t => {
-  for (const [command, code, blocked] of [["npm test", 0, false], ["npm test", 1, true], ["pwd", 0, true]]) {
+test("successful checks count after an edit, unrelated Bash outcomes do not", (t) => {
+  for (const [command, code, blocked] of [
+    ["npm test", 0, false],
+    ["npm test", 1, true],
+    ["pwd", 0, true],
+  ]) {
     const { fire, home } = fixture(t)
-    write(home,".codex/oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
+    write(home, ".codex/oh-my-codex/settings.json", { oh_my_codex: { claim_receipt_nudge: true } })
     fire("UserPromptSubmit", { prompt: "ulw verify" })
     fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command: "*** Add File: a.ts\n+42" } })
     fire("PostToolUse", { tool_name: "Bash", tool_input: { command }, tool_response: { exit_code: code } })
@@ -188,10 +255,13 @@ test("successful checks count after an edit, unrelated Bash outcomes do not", t 
   }
 })
 
-test("Codex Node summaries can clear a prior failure. A worker's tests cannot verify the lead's result", t => {
-  for (const [agent_id, blocked] of [[undefined, false], ["worker", true]]) {
+test("Codex Node summaries can clear a prior failure. A worker's tests cannot verify the lead's result", (t) => {
+  for (const [agent_id, blocked] of [
+    [undefined, false],
+    ["worker", true],
+  ]) {
     const { fire, home } = fixture(t)
-    write(home,".codex/oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
+    write(home, ".codex/oh-my-codex/settings.json", { oh_my_codex: { claim_receipt_nudge: true } })
     fire("UserPromptSubmit", { prompt: "ulw verify" })
     fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command: "*** Add File: a.mjs\n+42" } })
     const tool = { tool_name: "Bash", tool_input: { command: "node --test" } }
@@ -201,9 +271,9 @@ test("Codex Node summaries can clear a prior failure. A worker's tests cannot ve
   }
 })
 
-test("GitHub routing reminders detect real invocations once per prompt", t => {
+test("GitHub routing reminders detect real invocations once per prompt", (t) => {
   const { fire } = fixture(t)
-  const run = command => details(fire("PostToolUse", { tool_name: "Bash", tool_input: { command } }))
+  const run = (command) => details(fire("PostToolUse", { tool_name: "Bash", tool_input: { command } }))
   fire("UserPromptSubmit", { prompt: "ulw review" })
   assert.equal(run("echo gh pr list"), "")
   assert.match(run("env GH_PAGER=cat gh pr list"), /GitHub reminder/)
@@ -212,36 +282,46 @@ test("GitHub routing reminders detect real invocations once per prompt", t => {
   assert.match(run("true && gh pr view"), /GitHub reminder/)
 })
 
-test("nested directory globs respond to deletions, moves and structured edits", t => {
+test("nested directory globs respond to deletions, moves and structured edits", (t) => {
   const { fire, put } = fixture(t)
   put(".oh-my-codex/rules/nested.md", "---\npaths: [src/**/file?.ts]\n---\nNested")
   put(".oh-my-codex/rules/del.md", "---\nglobs: [*.js]\n---\nDeleted")
   put(".oh-my-codex/rules/py.md", "---\nglobs: [foo/*.py]\n---\nPython")
-  const patch = command => details(fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command } }))
+  const patch = (command) =>
+    details(fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command } }))
   assert.equal(patch("*** Add File: src/nofilex.ts"), "")
   assert.match(patch("*** Move to: src/one/two/file2.ts"), /Nested/)
   assert.match(patch("*** Delete File: index.js"), /Deleted/)
-  assert.match(details(fire("PostToolUse", { tool_name: "Edit", tool_input: { file_path: "foo/a.py" } })), /Python/)
+  assert.match(
+    details(fire("PostToolUse", { tool_name: "Edit", tool_input: { file_path: "foo/a.py" } })),
+    /Python/,
+  )
 })
 
-test("inline user persona overlays apply once, never from workspace prompts or file references", t => {
+test("inline user persona overlays apply once, never from workspace prompts or file references", (t) => {
   const { call, home, put } = fixture(t)
-  const agents = { explore: { prompt: "User-owned persona", prompt_append: "Extra instruction" },
-    librarian: { prompt_append: "file:///private.txt" }, skeptic: { disable: true } }
+  const agents = {
+    explore: { prompt: "User-owned persona", prompt_append: "Extra instruction" },
+    librarian: { prompt_append: "file:///private.txt" },
+    skeptic: { disable: true },
+  }
   const native = { agents, categories: { quick: { prompt_append: "Mechanical only" } } }
   write(home, ".codex/oh-my-codex/settings.jsonc", { "[native]": native })
   put(".oh-my-codex/settings.json", { "[codex]": { agents: { explore: { prompt: "Local override" } } } })
-  const get = role => call("role", { role, category: "quick" }).instructions
+  const get = (role) => call("role", { role, category: "quick" }).instructions
   assert.match(get("explore"), /^User-owned persona\nExtra instruction/)
   assert.doesNotMatch(get("explore"), /Local override|Mechanical only/)
   assert.match(get("executor"), /Mechanical only/)
   assert.doesNotMatch(get("librarian"), /private.txt/)
   assert.throws(() => get("skeptic"), /disabled/)
-  write(home, ".codex/oh-my-codex/settings.jsonc", { "[native]": native, oh_my_codex: { custom_prompts: false } })
+  write(home, ".codex/oh-my-codex/settings.jsonc", {
+    "[native]": native,
+    oh_my_codex: { custom_prompts: false },
+  })
   assert.doesNotMatch(get("explore"), /User-owned|Local override/)
 })
 
-test("native JSONC effort settings ignore other runtimes and providers, respect opt-outs, reload on change", t => {
+test("native JSONC effort settings ignore other runtimes and providers, respect opt-outs, reload on change", (t) => {
   const { home, root, call, fire, put, workflow, task } = fixture(t)
   const sample = String.raw`{
     // live config with URLs, slashes, quotes and trailing commas
@@ -254,11 +334,14 @@ test("native JSONC effort settings ignore other runtimes and providers, respect 
   }`
   assert.ok(parseConfig(sample).label.startsWith("https:"))
   write(home, ".codex/oh-my-codex/settings.jsonc", sample)
-  put(".oh-my-codex/settings.json", { "[codex]": { categories: { "deep-low": { reasoning: "medium" } } }, memory: { enabled: true } })
+  put(".oh-my-codex/settings.json", {
+    "[codex]": { categories: { "deep-low": { reasoning: "medium" } } },
+    memory: { enabled: true },
+  })
   const opts = config(root, home)
   assert.equal(opts.memory, false)
   assert.equal(opts.efforts.categories.architect, "max")
-  const response = model => call("role", { role: "executor", category: "architect" }, { model })
+  const response = (model) => call("role", { role: "executor", category: "architect" }, { model })
   assert.equal(response("gpt-6.3-astra").effort, "max")
   assert.equal(response("gpt-5.5").effort, "xhigh")
   assert.equal(opts.efforts.categories.writing, undefined)
@@ -275,15 +358,18 @@ test("native JSONC effort settings ignore other runtimes and providers, respect 
   assert.doesNotMatch(broken.warnings.join(""), /never reflect/)
 })
 
-test("the two retired deep names share Native routing, config precedence, guard and effort", t => {
+test("the two retired deep names share Native routing, config precedence, guard and effort", (t) => {
   const { home, call, put } = fixture(t)
-  const route = category => call("role", { role: "executor", category }, { model: "gpt-6.3-astra" })
+  const route = (category) => call("role", { role: "executor", category }, { model: "gpt-6.3-astra" })
   for (const alias of ["deep-high", "deep-low"]) {
     assert.deepEqual(route(alias), route("deep"))
     assert.equal(route(alias).effort, "medium")
   }
-  const save = categories => write(home, ".codex/oh-my-codex/settings.jsonc", { categories })
-  save({ "deep-high": { reasoning: "high", prompt_append: "Inspect this." }, "deep-low": { reasoning: "low" } })
+  const save = (categories) => write(home, ".codex/oh-my-codex/settings.jsonc", { categories })
+  save({
+    "deep-high": { reasoning: "high", prompt_append: "Inspect this." },
+    "deep-low": { reasoning: "low" },
+  })
   assert.equal(route("deep").effort, "high")
   assert.match(route("deep-low").instructions, /Inspect this\./)
   save({ "deep-high": { disable: true }, deep: { reasoning: "xhigh" } })
@@ -294,20 +380,32 @@ test("the two retired deep names share Native routing, config precedence, guard 
   assert.throws(() => route("deep-high"), /disabled/)
 })
 
-test("the selected OpenAI model's canonical effort outranks the defaults without changing models", t => {
+test("the selected OpenAI model's canonical effort outranks the defaults without changing models", (t) => {
   const { home, fire, call } = fixture(t)
-  const route = { reasoning: "low", models: [
-    { model: "fixture/gpt-6.2-sol", reasoning: "medium" },
-    { model: "fixture/gpt-6.3-astra", reasoning: "max" },
-  ] }
+  const route = {
+    reasoning: "low",
+    models: [
+      { model: "fixture/gpt-6.2-sol", reasoning: "medium" },
+      { model: "fixture/gpt-6.3-astra", reasoning: "max" },
+    ],
+  }
   write(home, ".codex/oh-my-codex/settings.json", { "[native]": { categories: { deep: route } } })
   const model = "gpt-6.3-astra"
   fire("SessionStart", { source: "startup", model })
-  const { updatedInput } = fire("PreToolUse", { tool_name: "collaborationspawn_agent",
-    tool_input: { task_name: "inspect", fork_turns: "none", message: "[omo:executor:deep] Test the fixture." } }).hookSpecificOutput
+  const { updatedInput } = fire("PreToolUse", {
+    tool_name: "collaborationspawn_agent",
+    tool_input: {
+      task_name: "inspect",
+      fork_turns: "none",
+      message: "[omo:executor:deep] Test the fixture.",
+    },
+  }).hookSpecificOutput
   assert.equal(updatedInput.reasoning_effort, "max")
   assert.equal(updatedInput.model, undefined)
-  assert.equal(call("role", { role: "executor", category: "deep" }, { model: "gpt-6.2-sol" }).effort, "medium")
+  assert.equal(
+    call("role", { role: "executor", category: "deep" }, { model: "gpt-6.2-sol" }).effort,
+    "medium",
+  )
   assert.equal(call("role", { role: "executor", category: "deep" }, { model }).effort, "max")
 })
 

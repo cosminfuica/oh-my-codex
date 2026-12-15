@@ -128,7 +128,8 @@ export function parseMarkdown(text) {
         }
       }
       let codeEnd = source.length
-      if (close === lines.length) problems.push({ code: "unterminated_fence", line: i + 1, start: line.start })
+      if (close === lines.length)
+        problems.push({ code: "unterminated_fence", line: i + 1, start: line.start })
       else {
         codeEnd = Math.max(codeStart, lines[close].start - 1)
         if (codeEnd > codeStart && source[codeEnd - 1] === "\r") codeEnd--
@@ -146,7 +147,8 @@ export function parseMarkdown(text) {
     if (!inTable && line.raw.includes("|") && isSeparator(lines[i + 1])) inTable = true
     if (inTable && line.raw.includes("|")) {
       flush()
-      if (!isSeparator(line)) blocks.push(block(source, "table_row", range, { cells: tableCells(source, range) }))
+      if (!isSeparator(line))
+        blocks.push(block(source, "table_row", range, { cells: tableCells(source, range) }))
       continue
     }
     inTable = false

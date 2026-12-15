@@ -18,7 +18,9 @@ const kind = (entry) =>
     ...entry,
     rowKinds: Object.freeze(entry.rowKinds),
     sourceKinds: entry.sourceKinds && Object.freeze(entry.sourceKinds),
-    unmarked: entry.unmarked && Object.freeze({ ...entry.unmarked, patterns: Object.freeze(entry.unmarked.patterns) }),
+    unmarked:
+      entry.unmarked &&
+      Object.freeze({ ...entry.unmarked, patterns: Object.freeze(entry.unmarked.patterns) }),
   })
 
 // Korean pieces as \u escapes: WE_SUBJECT = uri|jeohui as a standalone subject word (+ ga|neun, or " tim-i"),
@@ -206,9 +208,9 @@ export function claimSatisfied(name, row, sourceKind) {
   const entry = CLAIM_KINDS[name]
   return Boolean(
     entry &&
-    row &&
-    entry.rowKinds.includes(row.kind) &&
-    (entry.sourceKinds === null || entry.sourceKinds.includes(sourceKind)),
+      row &&
+      entry.rowKinds.includes(row.kind) &&
+      (entry.sourceKinds === null || entry.sourceKinds.includes(sourceKind)),
   )
 }
 
@@ -221,7 +223,9 @@ export function unmarkedRequires(row) {
 /** The kinds whose unmarked patterns match the sentence. */
 export function unmarkedKinds(text) {
   return Object.entries(CLAIM_KINDS)
-    .filter(([, entry]) => entry.unmarked?.patterns.some((re) => re.test(String(text).replace(/\u2019/g, "'"))))
+    .filter(([, entry]) =>
+      entry.unmarked?.patterns.some((re) => re.test(String(text).replace(/\u2019/g, "'"))),
+    )
     .map(([name]) => name)
 }
 
@@ -238,7 +242,9 @@ export function renderClaimKindTable() {
   ]
   const lines = Object.entries(CLAIM_KINDS).map(([name, entry]) => {
     const attribute =
-      entry.prefix === null ? `none (or ${code(`${CLAIM_ATTRIBUTE}="${name}"`)})` : code(`${CLAIM_ATTRIBUTE}="${name}"`)
+      entry.prefix === null
+        ? `none (or ${code(`${CLAIM_ATTRIBUTE}="${name}"`)})`
+        : code(`${CLAIM_ATTRIBUTE}="${name}"`)
     const source = entry.sourceKinds === null ? "any" : entry.sourceKinds.map(code).join(", ")
     const warn = entry.unmarked ? `${code(entry.unmarked.code)} on ${entry.unmarked.rule}` : "none"
     return `| ${code(name)} | ${code(entry.placeholder)} | ${attribute} | ${entry.rowKinds.map(code).join(", ")} | ${source} | ${code(entry.defect)} | ${warn} | ${entry.note || "-"} |`
@@ -247,7 +253,8 @@ export function renderClaimKindTable() {
 }
 
 if (isCliEntry(import.meta.url)) {
-  if (process.argv[2] === "--render-doc" && process.argv.length === 3) process.stdout.write(renderClaimKindTable())
+  if (process.argv[2] === "--render-doc" && process.argv.length === 3)
+    process.stdout.write(renderClaimKindTable())
   else {
     process.stderr.write("usage: node claim-kinds.mjs --render-doc\n")
     process.exitCode = 2

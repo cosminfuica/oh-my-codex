@@ -26,7 +26,10 @@ const TRANSLATION = Object.freeze({
   html: /^\s*<span data-translates="(Q\d+)">[\s\S]*?<\/span>/u,
   md: /^\s*<!-- translates: (Q\d+) -->[^\n]*/u,
 })
-const HEADING = Object.freeze({ html: /<h[1-6]\b([^>]*)>([\s\S]*?)<\/h[1-6]>/giu, md: /^#{1,6}[ \t]+(.+)$/gmu })
+const HEADING = Object.freeze({
+  html: /<h[1-6]\b([^>]*)>([\s\S]*?)<\/h[1-6]>/giu,
+  md: /^#{1,6}[ \t]+(.+)$/gmu,
+})
 
 const lineOf = (text, at) => text.slice(0, at).split("\n").length
 
@@ -43,7 +46,9 @@ function resolveValue(row, parsed, format) {
     parsed,
     visible: text,
     rendered:
-      format === "html" ? renderValueHtml(row, text, { mode: parsed.mode, claimKind: parsed.claimKind ?? null }) : text,
+      format === "html"
+        ? renderValueHtml(row, text, { mode: parsed.mode, claimKind: parsed.claimKind ?? null })
+        : text,
   }
 }
 
@@ -80,11 +85,15 @@ function resolve(found, rows, format) {
       message: `${parsed.error}; for literal opening braces, write &#123;&#123; instead of {{ (including in code spans)`,
     }
   const row = rows.get(parsed.id)
-  if (row === undefined) return { code: "unresolved_placeholder", message: `${parsed.id} is not in the fact ledger` }
+  if (row === undefined)
+    return { code: "unresolved_placeholder", message: `${parsed.id} is not in the fact ledger` }
   if (row.status !== "active")
     return { code: "unresolved_placeholder", message: `${parsed.id} is ${row.status}; cite its replacement` }
   if (row.label !== parsed.label)
-    return { code: "pointer_label_mismatch", message: `${parsed.id} has label "${row.label}", not "${parsed.label}"` }
+    return {
+      code: "pointer_label_mismatch",
+      message: `${parsed.id} has label "${row.label}", not "${parsed.label}"`,
+    }
   if (parsed.claimKind && !CLAIM_KINDS[parsed.claimKind].rowKinds.includes(row.kind))
     return {
       code: CLAIM_KINDS[parsed.claimKind].defect,
@@ -101,7 +110,9 @@ function unitDuplicated(text, item) {
     (unit) => typeof unit === "string" && unit !== "",
   )
   const following = text.slice(item.end).replace(/^[ \t]+/u, "")
-  return units.some((unit) => following.startsWith(unit) && !/[A-Za-z0-9]/u.test(following[unit.length] ?? ""))
+  return units.some(
+    (unit) => following.startsWith(unit) && !/[A-Za-z0-9]/u.test(following[unit.length] ?? ""),
+  )
 }
 
 /*
@@ -151,7 +162,8 @@ function replacements(text, found, items, options, warnings) {
     if (failureCount(state, key) < 2) continue
     const rows = inside.map((item) => item.row)
     const source =
-      rows.find((row) => row.kind === "quote") ?? rows.find((row) => row.source_id !== null && row.quote !== "")
+      rows.find((row) => row.kind === "quote") ??
+      rows.find((row) => row.source_id !== null && row.quote !== "")
     if (source === undefined) continue
     let rendered = options.fallback === "omit" ? "" : renderBlockquote(source, key, format)
     if (rendered !== "" && format === "md") {
@@ -261,7 +273,8 @@ export function fill(sourceText, ledger, options = {}) {
   for (const pointer of found) {
     const resolved = resolve(pointer, rows, format)
     const line = lineOf(sourceText, pointer.start)
-    if (resolved.code) errors.push({ code: resolved.code, token: pointer.token, line, message: resolved.message })
+    if (resolved.code)
+      errors.push({ code: resolved.code, token: pointer.token, line, message: resolved.message })
     else {
       const item = { ...pointer, ...resolved }
       if (unitDuplicated(sourceText, item)) {
@@ -275,8 +288,12 @@ export function fill(sourceText, ledger, options = {}) {
     }
   }
   if (errors.length > 0) return { out: null, fillMap: [], errors, warnings }
-  const replaced = options.replaceFailed ? replacements(sourceText, found, items, { ...options, format }, warnings) : []
-  const kept = items.filter((item) => !replaced.some((block) => item.start >= block.start && item.end <= block.end))
+  const replaced = options.replaceFailed
+    ? replacements(sourceText, found, items, { ...options, format }, warnings)
+    : []
+  const kept = items.filter(
+    (item) => !replaced.some((block) => item.start >= block.start && item.end <= block.end),
+  )
   const parts = [...kept, ...replaced].sort((a, b) => a.start - b.start)
   const context = { format, text: sourceText, warnings, fillMap: [], out: "" }
   const out = assemble(sourceText, parts, context)

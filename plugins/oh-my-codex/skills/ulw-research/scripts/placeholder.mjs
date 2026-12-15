@@ -14,7 +14,12 @@ const ID = /^([FQ])[1-9]\d*$/
 const LABEL = /^[^\s:{}"]+$/
 const VALUE_MODES = new Set(["value", "unit", "q"])
 const LEAD = /^lead=([1-9]\d*)$/
-const LINEAGE = Object.freeze({ measured: "MEASURED", assumed: "ASSUMED", derived: "DERIVED", converted: "DERIVED" })
+const LINEAGE = Object.freeze({
+  measured: "MEASURED",
+  assumed: "ASSUMED",
+  derived: "DERIVED",
+  converted: "DERIVED",
+})
 
 /** End index (exclusive) of a JSON string starting at `at`, or -1 when it is not closed on its line. */
 function jsonStringEnd(text, at) {
@@ -47,7 +52,9 @@ function parseAnchors(tail) {
 export function parsePlaceholder(token) {
   if (!token.startsWith("{{") || !token.endsWith("}}")) return { error: "a placeholder is {{ID:label...}}" }
   const body = token.slice(2, -2)
-  const marked = Object.entries(CLAIM_KINDS).find(([, entry]) => entry.prefix && body.startsWith(`${entry.prefix}:`))
+  const marked = Object.entries(CLAIM_KINDS).find(
+    ([, entry]) => entry.prefix && body.startsWith(`${entry.prefix}:`),
+  )
   if (marked) {
     const [claimKind, entry] = marked
     const parsed = parsePlaceholder(`{{${body.slice(entry.prefix.length + 1)}}}`)
@@ -68,7 +75,9 @@ export function parsePlaceholder(token) {
   const base = { id, kind: idMatch[1], label }
   if (idMatch[1] === "F") {
     if (tail === null) return { ...base, mode: "full" }
-    return VALUE_MODES.has(tail) ? { ...base, mode: tail } : { error: `"${tail}" is not a value mode (value, unit, q)` }
+    return VALUE_MODES.has(tail)
+      ? { ...base, mode: tail }
+      : { error: `"${tail}" is not a value mode (value, unit, q)` }
   }
   if (tail === null) return { ...base, mode: "full", selector: "full" }
   const lead = LEAD.exec(tail)
@@ -149,14 +158,19 @@ export function lead(quote, n) {
 /** The value and unit parts of a row's raw text ("4.2 eok won" -> value "4.2 eok", unit "won"). */
 export function valueParts(row) {
   const unitText = parseNumeral(row.raw)?.unitRaw ?? row.unit
-  const valueText = unitText && row.raw.endsWith(unitText) ? row.raw.slice(0, -unitText.length).trimEnd() : row.raw
+  const valueText =
+    unitText && row.raw.endsWith(unitText) ? row.raw.slice(0, -unitText.length).trimEnd() : row.raw
   return { valueText, unitText: unitText ?? "" }
 }
 
 /** The quote interval holding the row's qualifier and its raw quantity, or null if absent. */
 export function qualifiedText(row) {
   if (row.qualifier === null) return row.raw
-  for (let numeral = parseNumeral(row.quote); numeral !== null; numeral = parseNumeral(row.quote, numeral.span[1])) {
+  for (
+    let numeral = parseNumeral(row.quote);
+    numeral !== null;
+    numeral = parseNumeral(row.quote, numeral.span[1])
+  ) {
     if (numeral.raw !== row.raw || numeral.qualifierRaw === null) continue
     const [start, end] = numeral.span
     const before = row.quote.lastIndexOf(numeral.qualifierRaw, start)
@@ -175,7 +189,11 @@ export function qualifiedText(row) {
 }
 
 export function escapeHtml(text) {
-  return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
 }
 
 /** The elements the renderers below emit as fact spans; recognizers build their patterns from this. */

@@ -31,10 +31,18 @@ function verifyRow(row, rows) {
     derived_from: rows.map((r) => r.fact_id),
   }
   if (row.unit !== unit)
-    return fail(`${row.fact_id}: ${unitMismatch(row.operation, rows, row.unit, unit)}`, "result_unit", expected)
+    return fail(
+      `${row.fact_id}: ${unitMismatch(row.operation, rows, row.unit, unit)}`,
+      "result_unit",
+      expected,
+    )
   for (const field of Object.keys(expected)) {
     if (!sameDeclared(row[field], expected[field]))
-      return fail(`${row.fact_id}: stored ${field} differs from the recomputed result`, `${field}_mismatch`, expected)
+      return fail(
+        `${row.fact_id}: stored ${field} differs from the recomputed result`,
+        `${field}_mismatch`,
+        expected,
+      )
   }
   return { ok: true, expected }
 }
@@ -64,17 +72,28 @@ export function verifyGraph(ledger, roots, requireActive = false, override = nul
         const row = { ...readRow(original) }
         snapshots.set(id, row)
         if (requireActive && row.status !== "active")
-          refuse(`${id} is ${row.status}`, undefined, "inactive_dependency", "active dependencies at every depth")
+          refuse(
+            `${id} is ${row.status}`,
+            undefined,
+            "inactive_dependency",
+            "active dependencies at every depth",
+          )
         const [flaw] = readFlaws(row)
         if (flaw) refuse(`${id}: ${flaw.detail}`, undefined, flaw.shape, flaw.expected)
         if (derived(row)) {
           refuseLegacy(row)
           const shape = malformed(row)
-          if (shape) refuse(`${id}: ${shape}`, undefined, "malformed_row", "the operation's registry row shape")
+          if (shape)
+            refuse(`${id}: ${shape}`, undefined, "malformed_row", "the operation's registry row shape")
         }
         const errors = derived(row) ? kindRuleErrors(row, id) : rowErrors(row)
         if (errors.length)
-          refuse(errors.join("; "), undefined, "row_schema", "a canonical row matching its kind and operation")
+          refuse(
+            errors.join("; "),
+            undefined,
+            "row_schema",
+            "a canonical row matching its kind and operation",
+          )
         if (row.exact === null || row.value === null) refuse(`${id} has no exact value to derive from`)
         states.set(id, "open")
         stack.push({ id, finish: true })

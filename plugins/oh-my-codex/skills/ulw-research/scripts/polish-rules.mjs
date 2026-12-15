@@ -74,7 +74,11 @@ function levenshtein(a, b) {
   for (let i = 1; i <= a.length; i++) {
     const current = [i]
     for (let j = 1; j <= b.length; j++) {
-      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      )
     }
     previous = current
   }
@@ -119,7 +123,9 @@ function linkChange(from, to, before, after, ordered) {
   const [idsBefore, idsAfter] = [ids(before), ids(after)]
   const targets = to.links.filter((link) => link.startsWith("href=#")).map((link) => link.slice(5))
   const broken = targets.filter((href) => idsBefore.has(href.slice(1)) && !idsAfter.has(href.slice(1)))
-  return broken.length > 0 ? `internal link targets stopped resolving: [${[...new Set(broken)].join(", ")}]` : null
+  return broken.length > 0
+    ? `internal link targets stopped resolving: [${[...new Set(broken)].join(", ")}]`
+    : null
 }
 
 /** Capitalized tokens of the ledger quotes, minus each sentence's first word. */
@@ -135,7 +141,9 @@ function ledgerNames(rows) {
 }
 
 const hasWord = (text, word) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(text)
+  new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(
+    text,
+  )
 
 /**
  * @param {string} beforeHtml
@@ -146,7 +154,8 @@ const hasWord = (text, word) =>
  */
 export function polishDefects(beforeHtml, afterHtml, ledger, { ordered = false } = {}) {
   const ambiguous = [...new Set([...ambiguousMarkup(beforeHtml), ...ambiguousMarkup(afterHtml)])]
-  if (ambiguous.length > 0) return [{ code: "polish_diff_fail", message: `ambiguous markup: ${ambiguous.join(", ")}` }]
+  if (ambiguous.length > 0)
+    return [{ code: "polish_diff_fail", message: `ambiguous markup: ${ambiguous.join(", ")}` }]
   const [beforeParts, afterParts] = [markupParts(beforeHtml), markupParts(afterHtml)]
   const [before, after] = [beforeParts.source, afterParts.source]
   const [from, to] = [project(before), project(after)]
@@ -179,12 +188,18 @@ export function polishDefects(beforeHtml, afterHtml, ledger, { ordered = false }
   }
   const missing = missingTerms(required, to.visible)
   if (missing.length > 0)
-    note("polish_hedging_decreased", `hedges or qualifiers removed: ${missing.map((term) => `"${term}"`).join(", ")}`)
+    note(
+      "polish_hedging_decreased",
+      `hedges or qualifiers removed: ${missing.map((term) => `"${term}"`).join(", ")}`,
+    )
   const ratio = churnRatio(from.visible, to.visible)
   if (ratio > POLISH_CHURN_LIMIT)
     note("polish_text_churn", `${(ratio * 100).toFixed(1)} percent of the normalized prose changed`)
   note("polish_link_changed", linkChange(from, to, before, after, ordered))
-  const lost = [...ledgerNames(rows)].filter((name) => hasWord(from.visible, name) && !hasWord(to.visible, name))
-  if (lost.length > 0) note("polish_name_changed", `ledger-quote names missing after polish: ${lost.join(", ")}`)
+  const lost = [...ledgerNames(rows)].filter(
+    (name) => hasWord(from.visible, name) && !hasWord(to.visible, name),
+  )
+  if (lost.length > 0)
+    note("polish_name_changed", `ledger-quote names missing after polish: ${lost.join(", ")}`)
   return defects.sort((a, b) => POLISH_CODES.indexOf(a.code) - POLISH_CODES.indexOf(b.code))
 }

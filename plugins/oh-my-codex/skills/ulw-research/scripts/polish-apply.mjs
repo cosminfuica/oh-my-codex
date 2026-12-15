@@ -79,8 +79,9 @@ function locate(html, before) {
 /** The id of a fact span the region [start, end) cuts through (overlaps without containing), or null. */
 export function cutSpan(html, start, end) {
   return (
-    factSpans(html).find((span) => span.start < end && span.end > start && !(start <= span.start && span.end <= end))
-      ?.id ?? null
+    factSpans(html).find(
+      (span) => span.start < end && span.end > start && !(start <= span.start && span.end <= end),
+    )?.id ?? null
   )
 }
 
@@ -114,7 +115,9 @@ export function applyEdits(html, edits, ledger) {
     }
     const reasons = touches ? [POLISH_MARKUP_REASON] : []
     const candidate =
-      where.count === 1 ? result.out.slice(0, where.start) + edit.after + result.out.slice(where.end) : result.out
+      where.count === 1
+        ? result.out.slice(0, where.start) + edit.after + result.out.slice(where.end)
+        : result.out
     if (where.count === 1) {
       const cut = cutSpan(result.out, where.start, where.end)
       if (touchesReference(result.out, where.start, where.end)) reasons.push(POLISH_REFERENCE_REASON)

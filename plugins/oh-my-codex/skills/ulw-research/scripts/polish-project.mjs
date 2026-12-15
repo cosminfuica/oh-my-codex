@@ -61,7 +61,9 @@ export function project(markup) {
   }
   const rest = textOf(markup.slice(at))
   const links = tagAttributes(markup).flatMap(({ attrs }) =>
-    POLISH_LINK_ATTRIBUTES.filter((name) => Object.hasOwn(attrs, name)).map((name) => `${name}=${attrs[name]}`),
+    POLISH_LINK_ATTRIBUTES.filter((name) => Object.hasOwn(attrs, name)).map(
+      (name) => `${name}=${attrs[name]}`,
+    ),
   )
   return {
     facts,
@@ -76,7 +78,8 @@ const unitKey = (raw) => (raw === null ? "" : (normalizeUnit(raw) ?? raw.toLower
 /** Ordered numeral keys: a parsed quantity as "value unit" (once), any other digit run as written. */
 export function numeralKeys(text) {
   const quantities = []
-  for (let found = parseNumeral(text); found !== null; found = parseNumeral(text, found.span[1])) quantities.push(found)
+  for (let found = parseNumeral(text); found !== null; found = parseNumeral(text, found.span[1]))
+    quantities.push(found)
   const keys = []
   let k = 0
   for (const match of text.matchAll(POLISH_DIGITS)) {
@@ -85,7 +88,9 @@ export function numeralKeys(text) {
     if (!quantity || quantity.span[0] > match.index) keys.push(match[0])
     else if (!quantity.counted) {
       quantity.counted = true
-      keys.push(`${quantity.value}${quantity.range ? `~${quantity.valueEnd}` : ""} ${unitKey(quantity.unitRaw)}`.trim())
+      keys.push(
+        `${quantity.value}${quantity.range ? `~${quantity.valueEnd}` : ""} ${unitKey(quantity.unitRaw)}`.trim(),
+      )
     }
   }
   return keys

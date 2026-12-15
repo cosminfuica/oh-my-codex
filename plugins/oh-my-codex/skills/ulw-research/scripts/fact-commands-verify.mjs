@@ -129,7 +129,9 @@ export function markdownAsHtml(text, entries, ledger) {
       const tag = rule.tag ?? `h${block.level}`
       const replaced =
         block.kind === "blockquote"
-          ? sorted.find((entry) => entry.replaced !== undefined && entry.start <= block.start && entry.end >= block.end)
+          ? sorted.find(
+              (entry) => entry.replaced !== undefined && entry.start <= block.start && entry.end >= block.end,
+            )
           : undefined
       const attrs = replaced
         ? ` data-fact="${escapeHtml(replaced.fact_id)}" data-replaced="${escapeHtml(replaced.replaced)}"`
@@ -137,7 +139,10 @@ export function markdownAsHtml(text, entries, ledger) {
       html += `<${tag}${attrs}>${inner(block.start, block.end)}</${tag}>`
     }
   }
-  return { html: `${html}${open ? MD_HTML_BLOCK_RULES[open].group[1] : ""}</body></html>\n`, stale: [...stale] }
+  return {
+    html: `${html}${open ? MD_HTML_BLOCK_RULES[open].group[1] : ""}</body></html>\n`,
+    stale: [...stale],
+  }
 }
 
 /** The session dir from --session-dir or SESSION_DIR, or null; a bare flag names no session. */
@@ -169,7 +174,9 @@ export const editionFormatOf = (path, flag) => flag ?? (MARKDOWN_EXTENSION.test(
  */
 export function fillMapOf(report, text, flag) {
   if (flag !== undefined) return flag
-  const found = [`${report}.fill-map.json`, `${report}.polished.fill-map.json`].filter((path) => existsSync(path))
+  const found = [`${report}.fill-map.json`, `${report}.polished.fill-map.json`].filter((path) =>
+    existsSync(path),
+  )
   return found.find((path) => readJsonFile(path).artifact_sha256 === sha256Of(text)) ?? found[0] ?? null
 }
 
@@ -182,9 +189,14 @@ export function readEdition(report, flags) {
     )
   const text = readText(report)
   if (format === "html")
-    return { format, text, entries: flags["fill-map"] === undefined ? null : readJsonFile(flags["fill-map"]).entries }
+    return {
+      format,
+      text,
+      entries: flags["fill-map"] === undefined ? null : readJsonFile(flags["fill-map"]).entries,
+    }
   const map = flags["fill-map"] ?? `${report}.fill-map.json`
-  if (!existsSync(map)) throw new CliError(`a Markdown edition needs its fill map: ${map} is missing (pass --fill-map)`)
+  if (!existsSync(map))
+    throw new CliError(`a Markdown edition needs its fill map: ${map} is missing (pass --fill-map)`)
   return { format, text, entries: readJsonFile(map).entries }
 }
 
@@ -234,7 +246,11 @@ export function runFactVerify(args) {
     mapPath ?? `${report}.fill-map.json`,
     parsed,
   )
-  const defects = [...bound, ...policyErrors(checked, pointers, ledger, sessionDir, policy).errors, ...result.defects]
+  const defects = [
+    ...bound,
+    ...policyErrors(checked, pointers, ledger, sessionDir, policy).errors,
+    ...result.defects,
+  ]
   const counts = countDefects(defects)
   const status = defects.some(blocksDelivery) ? "fail" : "pass"
   const exitCode = status === "fail" ? 1 : 0

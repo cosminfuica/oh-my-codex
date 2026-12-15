@@ -292,7 +292,10 @@ function decodePng(buffer) {
 // packages/shared-skills/skills/visual-qa/scripts/ansi.ts
 var ESC = String.fromCharCode(27)
 var CSI = String.fromCharCode(155)
-var ANSI_PATTERN = new RegExp(`[${ESC}${CSI}][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`, "g")
+var ANSI_PATTERN = new RegExp(
+  `[${ESC}${CSI}][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`,
+  "g",
+)
 function stripAnsi(input) {
   return input.replace(ANSI_PATTERN, "")
 }
@@ -431,7 +434,14 @@ function checkTui(text, expectedColumns) {
     borderMisaligned,
     wideCharColumns: [...wideColumns].sort((a, b) => a - b),
     hasAnsi: containsAnsi,
-    summary: summarize(lines.length, maxWidth, expectedColumns, overflowLines.length, borderMisaligned, containsAnsi),
+    summary: summarize(
+      lines.length,
+      maxWidth,
+      expectedColumns,
+      overflowLines.length,
+      borderMisaligned,
+      containsAnsi,
+    ),
   }
 }
 

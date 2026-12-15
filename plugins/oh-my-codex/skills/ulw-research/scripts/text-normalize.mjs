@@ -22,7 +22,16 @@ const DOUBLE_QUOTES = new Set([
   "\uFF02",
   "\u2033",
 ])
-const SINGLE_QUOTES = new Set(["\u2018", "\u2019", "\u201A", "\u201B", "\u2039", "\u203A", "\uFF07", "\u2032"])
+const SINGLE_QUOTES = new Set([
+  "\u2018",
+  "\u2019",
+  "\u201A",
+  "\u201B",
+  "\u2039",
+  "\u203A",
+  "\uFF07",
+  "\u2032",
+])
 // Combining marks and conjoining Hangul medial/final jamo attach to the preceding code point,
 // so a decomposed syllable is normalized as one unit.
 const JOINS_PREVIOUS = /^[\p{M}\u1160-\u11FF\uD7B0-\uD7FF]$/u

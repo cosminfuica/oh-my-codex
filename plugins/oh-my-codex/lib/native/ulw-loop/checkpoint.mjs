@@ -1,202 +1,237 @@
 // Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
-import { existsSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { combineCheckpointValidationErrors, validateCheckpointCodexGoal } from "./checkpoint-codex-validation.mjs";
-import { acknowledgeDriverObjective } from "./driver-objective-ack.mjs";
-import { requireAllCriteriaPass, requireAllPlanCriteriaPass, requireEssentialCriteriaPass } from "./evidence.mjs";
-import { codexGoalMode, isFinalRunCompletionCandidate } from "./goal-status.mjs";
-import { ulwLoopAttemptEvidenceDir } from "./paths.mjs";
-import { commit } from "./plan-commit.mjs";
-import { readUlwLoopPlan, withUlwLoopMutationLock } from "./plan-io.mjs";
-import { classifyExternalAuthorizationBlocker, clearGoalBlockerFields, sameBlockerOccurrences, validateQualityGate } from "./quality-gate.mjs";
-import { resolveToolkitSurface } from "./surface.mjs";
-import { iso, UlwLoopError } from "./types.mjs";
-import { batchClosedBy, requireAllValidationBatchesClosed, requireBatchFinalReady, requireBatchGate } from "./validation-batch.mjs";
+import { existsSync, statSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { resolve } from "node:path"
+import {
+  combineCheckpointValidationErrors,
+  validateCheckpointCodexGoal,
+} from "./checkpoint-codex-validation.mjs"
+import { acknowledgeDriverObjective } from "./driver-objective-ack.mjs"
+import {
+  requireAllCriteriaPass,
+  requireAllPlanCriteriaPass,
+  requireEssentialCriteriaPass,
+} from "./evidence.mjs"
+import { codexGoalMode, isFinalRunCompletionCandidate } from "./goal-status.mjs"
+import { ulwLoopAttemptEvidenceDir } from "./paths.mjs"
+import { commit } from "./plan-commit.mjs"
+import { readUlwLoopPlan, withUlwLoopMutationLock } from "./plan-io.mjs"
+import {
+  classifyExternalAuthorizationBlocker,
+  clearGoalBlockerFields,
+  sameBlockerOccurrences,
+  validateQualityGate,
+} from "./quality-gate.mjs"
+import { resolveToolkitSurface } from "./surface.mjs"
+import { iso, UlwLoopError } from "./types.mjs"
+import {
+  batchClosedBy,
+  requireAllValidationBatchesClosed,
+  requireBatchFinalReady,
+  requireBatchGate,
+} from "./validation-batch.mjs"
 const QUALITY_GATE_FS = {
-    existsSync,
-    statSync
-};
+  existsSync,
+  statSync,
+}
 function ulwLoopFail(message, code) {
-    throw new UlwLoopError(message, code);
+  throw new UlwLoopError(message, code)
 }
 function nonEmptyEvidence(value) {
-    const trimmed = value.trim();
-    return trimmed || ulwLoopFail("Evidence must be a non-empty string.", "ulw_loop_evidence_required");
+  const trimmed = value.trim()
+  return trimmed || ulwLoopFail("Evidence must be a non-empty string.", "ulw_loop_evidence_required")
 }
 function findGoal(plan, goalId) {
-    const goal = plan.goals.find((candidate)=>candidate.id === goalId);
-    return goal ?? ulwLoopFail(`Unknown ulw-loop id: ${goalId}.`, "ulw_loop_goal_not_found");
+  const goal = plan.goals.find((candidate) => candidate.id === goalId)
+  return goal ?? ulwLoopFail(`Unknown ulw-loop id: ${goalId}.`, "ulw_loop_goal_not_found")
 }
 async function readJsonInput(raw, repoRoot) {
-    if (raw === undefined || raw.trim() === "") return undefined;
-    const trimmed = raw.trim();
-    try {
-        return JSON.parse(trimmed);
-    } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-    }
-    const path = resolve(repoRoot, trimmed);
-    if (!existsSync(path)) return ulwLoopFail("Quality gate JSON is neither valid JSON nor a readable path.", "ulw_loop_json_input_invalid");
-    try {
-        return JSON.parse(await readFile(path, "utf8"));
-    } catch (error) {
-        return ulwLoopFail(`Quality gate path does not contain valid JSON${error instanceof Error ? `: ${error.message}` : "."}`, "ulw_loop_json_input_invalid");
-    }
+  if (raw === undefined || raw.trim() === "") return undefined
+  const trimmed = raw.trim()
+  try {
+    return JSON.parse(trimmed)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  const path = resolve(repoRoot, trimmed)
+  if (!existsSync(path))
+    return ulwLoopFail(
+      "Quality gate JSON is neither valid JSON nor a readable path.",
+      "ulw_loop_json_input_invalid",
+    )
+  try {
+    return JSON.parse(await readFile(path, "utf8"))
+  } catch (error) {
+    return ulwLoopFail(
+      `Quality gate path does not contain valid JSON${error instanceof Error ? `: ${error.message}` : "."}`,
+      "ulw_loop_json_input_invalid",
+    )
+  }
 }
 function makeAggregateCompletion(now, evidence, codexGoal) {
-    return {
-        status: "complete",
-        completedAt: now,
-        evidence,
-        codexGoal
-    };
+  return {
+    status: "complete",
+    completedAt: now,
+    evidence,
+    codexGoal,
+  }
 }
 function applyBlockedOrFailed(goal, plan, status, evidence, now) {
-    const signature = classifyExternalAuthorizationBlocker(evidence);
-    const occurrences = signature === null ? 0 : sameBlockerOccurrences(plan, signature) + 1;
-    const needsDecision = signature !== null && occurrences >= 3;
-    goal.status = needsDecision ? "needs_user_decision" : status;
-    goal.updatedAt = now;
-    if (status === "failed" || needsDecision) {
-        goal.failedAt = now;
-        goal.failureReason = evidence;
-    }
-    if (status === "blocked" || needsDecision) goal.blockedReason = evidence;
-    if (signature !== null) {
-        goal.blockerSignature = signature;
-        goal.blockerOccurrenceCount = occurrences;
-        goal.requiredExternalDecision = `Resolve external authorization: ${signature}`;
-    }
-    if (needsDecision) goal.nonRetriable = true;
-    if (plan.activeGoalId === goal.id) delete plan.activeGoalId;
+  const signature = classifyExternalAuthorizationBlocker(evidence)
+  const occurrences = signature === null ? 0 : sameBlockerOccurrences(plan, signature) + 1
+  const needsDecision = signature !== null && occurrences >= 3
+  goal.status = needsDecision ? "needs_user_decision" : status
+  goal.updatedAt = now
+  if (status === "failed" || needsDecision) {
+    goal.failedAt = now
+    goal.failureReason = evidence
+  }
+  if (status === "blocked" || needsDecision) goal.blockedReason = evidence
+  if (signature !== null) {
+    goal.blockerSignature = signature
+    goal.blockerOccurrenceCount = occurrences
+    goal.requiredExternalDecision = `Resolve external authorization: ${signature}`
+  }
+  if (needsDecision) goal.nonRetriable = true
+  if (plan.activeGoalId === goal.id) delete plan.activeGoalId
 }
 function ledgerKind(status, goal, aggregateCompletion) {
-    if (aggregateCompletion !== undefined) return "aggregate_completed";
-    if (status === "complete") return "goal_completed";
-    if (goal.status === "needs_user_decision") return "goal_needs_user_decision";
-    return status === "blocked" ? "goal_blocked" : "goal_failed";
+  if (aggregateCompletion !== undefined) return "aggregate_completed"
+  if (status === "complete") return "goal_completed"
+  if (goal.status === "needs_user_decision") return "goal_needs_user_decision"
+  return status === "blocked" ? "goal_blocked" : "goal_failed"
 }
 function buildLedger(now, args, goal, qualityGate, codexGoal, aggregateCompletion) {
-    const watch = qualityGate?.surface === "lazycodex" && qualityGate.codeReview?.codeQualityStatus === "WATCH";
-    const entry = {
-        at: now,
-        kind: ledgerKind(args.status, goal, aggregateCompletion),
-        goalId: goal.id,
-        status: goal.status,
-        evidence: watch && qualityGate.surface === "lazycodex" ? `${args.evidence} | codeQuality=WATCH: ${qualityGate.codeReview?.evidence ?? ""}` : args.evidence
-    };
-    if (codexGoal !== undefined) entry.codexGoal = codexGoal;
-    if (qualityGate !== undefined) entry.qualityGate = qualityGate;
-    if (goal.blockerSignature !== undefined) entry.blockerSignature = goal.blockerSignature;
-    if (goal.blockerOccurrenceCount !== undefined) entry.blockerOccurrenceCount = goal.blockerOccurrenceCount;
-    if (goal.requiredExternalDecision !== undefined) entry.requiredExternalDecision = goal.requiredExternalDecision;
-    return entry;
+  const watch = qualityGate?.surface === "lazycodex" && qualityGate.codeReview?.codeQualityStatus === "WATCH"
+  const entry = {
+    at: now,
+    kind: ledgerKind(args.status, goal, aggregateCompletion),
+    goalId: goal.id,
+    status: goal.status,
+    evidence:
+      watch && qualityGate.surface === "lazycodex"
+        ? `${args.evidence} | codeQuality=WATCH: ${qualityGate.codeReview?.evidence ?? ""}`
+        : args.evidence,
+  }
+  if (codexGoal !== undefined) entry.codexGoal = codexGoal
+  if (qualityGate !== undefined) entry.qualityGate = qualityGate
+  if (goal.blockerSignature !== undefined) entry.blockerSignature = goal.blockerSignature
+  if (goal.blockerOccurrenceCount !== undefined) entry.blockerOccurrenceCount = goal.blockerOccurrenceCount
+  if (goal.requiredExternalDecision !== undefined)
+    entry.requiredExternalDecision = goal.requiredExternalDecision
+  return entry
 }
 export async function checkpointUlwLoop(repoRoot, args, scope, dependencies) {
-    return withUlwLoopMutationLock(repoRoot, scope, async ()=>{
-        const plan = await readUlwLoopPlan(repoRoot, scope);
-        const goal = findGoal(plan, args.goalId);
-        const evidence = nonEmptyEvidence(args.evidence);
-        const now = iso();
-        let aggregateCompletion;
-        let qualityGate;
-        let codexGoal;
-        let nextActions = [];
-        let warnings = [];
-        if (args.status === "complete") {
-            const aggregate = codexGoalMode(plan) === "aggregate";
-            const final = isFinalRunCompletionCandidate(plan, goal);
-            const closesBatch = batchClosedBy(plan, goal.id) !== undefined;
-            if (final) {
-                requireAllCriteriaPass(goal);
-                requireAllPlanCriteriaPass(plan);
-                requireAllValidationBatchesClosed(plan, goal.id);
-            } else if (aggregate) requireEssentialCriteriaPass(goal);
-            else requireAllCriteriaPass(goal);
-            let codexValidationError;
-            try {
-                const validation = await validateCheckpointCodexGoal({
-                    repoRoot,
-                    plan,
-                    goal,
-                    raw: args.codexGoalJson,
-                    evidence,
-                    ...scope === undefined ? {} : {
-                        scope
-                    }
-                });
-                codexGoal = validation.raw;
-                nextActions = validation.nextActions;
-                warnings = validation.warnings;
-                acknowledgeDriverObjective(plan, validation.unacknowledgedObjective);
-            } catch (error) {
-                if (!(error instanceof UlwLoopError)) throw error;
-                codexValidationError = error;
-            }
-            if (closesBatch) requireBatchFinalReady(plan, goal);
-            if (closesBatch && args.qualityGateJson === undefined) throw new UlwLoopError("Validation batch final checkpoint requires --quality-gate-json.", "ULW_LOOP_VALIDATION_BATCH_GATE_REQUIRED");
-            if (final) aggregateCompletion = makeAggregateCompletion(now, evidence, codexGoal);
-            if (final || aggregateCompletion !== undefined || closesBatch) {
-                try {
-                    qualityGate = validateQualityGate(await readJsonInput(args.qualityGateJson, repoRoot), {
-                        repoRoot,
-                        fs: QUALITY_GATE_FS,
-                        reviewerSurface: dependencies?.surface ?? resolveToolkitSurface(),
-                        ...plan.evidenceLayoutVersion === 2 ? {
-                            currentAttemptDir: ulwLoopAttemptEvidenceDir(goal.id, goal.attempt, scope)
-                        } : {}
-                    });
-                    requireBatchGate(plan, goal, qualityGate);
-                } catch (error) {
-                    if (!(error instanceof UlwLoopError) || codexValidationError === undefined) throw error;
-                    throw combineCheckpointValidationErrors(codexValidationError, error);
+  return withUlwLoopMutationLock(repoRoot, scope, async () => {
+    const plan = await readUlwLoopPlan(repoRoot, scope)
+    const goal = findGoal(plan, args.goalId)
+    const evidence = nonEmptyEvidence(args.evidence)
+    const now = iso()
+    let aggregateCompletion
+    let qualityGate
+    let codexGoal
+    let nextActions = []
+    let warnings = []
+    if (args.status === "complete") {
+      const aggregate = codexGoalMode(plan) === "aggregate"
+      const final = isFinalRunCompletionCandidate(plan, goal)
+      const closesBatch = batchClosedBy(plan, goal.id) !== undefined
+      if (final) {
+        requireAllCriteriaPass(goal)
+        requireAllPlanCriteriaPass(plan)
+        requireAllValidationBatchesClosed(plan, goal.id)
+      } else if (aggregate) requireEssentialCriteriaPass(goal)
+      else requireAllCriteriaPass(goal)
+      let codexValidationError
+      try {
+        const validation = await validateCheckpointCodexGoal({
+          repoRoot,
+          plan,
+          goal,
+          raw: args.codexGoalJson,
+          evidence,
+          ...(scope === undefined
+            ? {}
+            : {
+                scope,
+              }),
+        })
+        codexGoal = validation.raw
+        nextActions = validation.nextActions
+        warnings = validation.warnings
+        acknowledgeDriverObjective(plan, validation.unacknowledgedObjective)
+      } catch (error) {
+        if (!(error instanceof UlwLoopError)) throw error
+        codexValidationError = error
+      }
+      if (closesBatch) requireBatchFinalReady(plan, goal)
+      if (closesBatch && args.qualityGateJson === undefined)
+        throw new UlwLoopError(
+          "Validation batch final checkpoint requires --quality-gate-json.",
+          "ULW_LOOP_VALIDATION_BATCH_GATE_REQUIRED",
+        )
+      if (final) aggregateCompletion = makeAggregateCompletion(now, evidence, codexGoal)
+      if (final || aggregateCompletion !== undefined || closesBatch) {
+        try {
+          qualityGate = validateQualityGate(await readJsonInput(args.qualityGateJson, repoRoot), {
+            repoRoot,
+            fs: QUALITY_GATE_FS,
+            reviewerSurface: dependencies?.surface ?? resolveToolkitSurface(),
+            ...(plan.evidenceLayoutVersion === 2
+              ? {
+                  currentAttemptDir: ulwLoopAttemptEvidenceDir(goal.id, goal.attempt, scope),
                 }
-            }
-            if (codexValidationError !== undefined) throw codexValidationError;
-            goal.status = "complete";
-            goal.completedAt = now;
-            goal.evidence = evidence;
-            delete goal.failedAt;
-            delete goal.failureReason;
-            clearGoalBlockerFields(goal);
-            if (plan.activeGoalId === goal.id) delete plan.activeGoalId;
-        } else applyBlockedOrFailed(goal, plan, args.status, evidence, now);
-        goal.updatedAt = now;
-        if (aggregateCompletion !== undefined) plan.aggregateCompletion = aggregateCompletion;
-        if (aggregateCompletion !== undefined) nextActions = [
-            ...nextActions,
-            'aggregate complete: now update_goal({status:"complete"})'
-        ];
-        plan.updatedAt = now;
-        const ledgerEntry = buildLedger(now, args, goal, qualityGate, codexGoal, aggregateCompletion);
-        const entries = [
-            ledgerEntry
-        ];
-        const closedBatch = args.status === "complete" ? batchClosedBy(plan, goal.id) : undefined;
-        if (closedBatch !== undefined) entries.push({
-            at: now,
-            kind: "batch_closed",
-            goalId: goal.id,
-            message: closedBatch.batchId
-        });
-        await commit(repoRoot, scope, {
-            plan,
-            entries
-        });
-        return aggregateCompletion === undefined ? {
-            plan,
-            goal,
-            ledgerEntry,
-            nextActions,
-            warnings
-        } : {
-            plan,
-            goal,
-            ledgerEntry,
-            aggregateCompletion,
-            nextActions,
-            warnings
-        };
-    });
+              : {}),
+          })
+          requireBatchGate(plan, goal, qualityGate)
+        } catch (error) {
+          if (!(error instanceof UlwLoopError) || codexValidationError === undefined) throw error
+          throw combineCheckpointValidationErrors(codexValidationError, error)
+        }
+      }
+      if (codexValidationError !== undefined) throw codexValidationError
+      goal.status = "complete"
+      goal.completedAt = now
+      goal.evidence = evidence
+      delete goal.failedAt
+      delete goal.failureReason
+      clearGoalBlockerFields(goal)
+      if (plan.activeGoalId === goal.id) delete plan.activeGoalId
+    } else applyBlockedOrFailed(goal, plan, args.status, evidence, now)
+    goal.updatedAt = now
+    if (aggregateCompletion !== undefined) plan.aggregateCompletion = aggregateCompletion
+    if (aggregateCompletion !== undefined)
+      nextActions = [...nextActions, 'aggregate complete: now update_goal({status:"complete"})']
+    plan.updatedAt = now
+    const ledgerEntry = buildLedger(now, args, goal, qualityGate, codexGoal, aggregateCompletion)
+    const entries = [ledgerEntry]
+    const closedBatch = args.status === "complete" ? batchClosedBy(plan, goal.id) : undefined
+    if (closedBatch !== undefined)
+      entries.push({
+        at: now,
+        kind: "batch_closed",
+        goalId: goal.id,
+        message: closedBatch.batchId,
+      })
+    await commit(repoRoot, scope, {
+      plan,
+      entries,
+    })
+    return aggregateCompletion === undefined
+      ? {
+          plan,
+          goal,
+          ledgerEntry,
+          nextActions,
+          warnings,
+        }
+      : {
+          plan,
+          goal,
+          ledgerEntry,
+          aggregateCompletion,
+          nextActions,
+          warnings,
+        }
+  })
 }

@@ -52,7 +52,7 @@ function parse(raw) {
     frame.need = false
     return i
   }
-  for (let i = 0; i < tokens.length;) {
+  for (let i = 0; i < tokens.length; ) {
     const frame = frames.at(-1)
     const token = tokens[i]
     if (frame.need) {
@@ -63,7 +63,10 @@ function parse(raw) {
         if (/^[*/()^]$/.test(token)) refuse(`unexpected "${token}" in unit "${raw}"`)
         const atom = atomOf(token)
         affine ||= dimensionOf(atom) === "temperature"
-        i = apply({ factors: new Map(atom === null ? [] : [[atom, 1n]]), shift: scaled(token) ? -2n : 0n }, i + 1)
+        i = apply(
+          { factors: new Map(atom === null ? [] : [[atom, 1n]]), shift: scaled(token) ? -2n : 0n },
+          i + 1,
+        )
       }
     } else if (token === ")" && frames.length > 1) {
       const value = frames.pop()
@@ -74,7 +77,8 @@ function parse(raw) {
       i++
     } else refuse(`unexpected "${token}" in unit "${raw}"`)
   }
-  if (frames.length !== 1 || frames[0].need) refuse(`unit "${raw}" ends early or is missing a closing parenthesis`)
+  if (frames.length !== 1 || frames[0].need)
+    refuse(`unit "${raw}" ends early or is missing a closing parenthesis`)
   // Refuse affine composites before cancellation loses the atom that made them unsafe.
   if (affine && (tokens.length !== 1 || frames[0].shift !== 0n))
     refuse(
@@ -128,6 +132,8 @@ export const unitTimes = (a, b) => format(combine(parse(a).factors, parse(b).fac
 export const unitOver = (a, b) => format(combine(parse(a).factors, parse(b).factors, -1n))
 export const isAffine = (unit) => typeof unit === "string" && dimensionOf(unit) === "temperature"
 export function isCurrencyRate(unit) {
-  const currencies = [...parse(unit).factors].filter(([a, n]) => n !== 0n && dimensionOf(a)?.startsWith("currency:"))
+  const currencies = [...parse(unit).factors].filter(
+    ([a, n]) => n !== 0n && dimensionOf(a)?.startsWith("currency:"),
+  )
   return currencies.some(([, n]) => n > 0n) && currencies.some(([, n]) => n < 0n)
 }

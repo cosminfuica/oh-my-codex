@@ -1,11 +1,15 @@
 {
   "name": "oh-my-codex",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Native OMO workflows for OpenAI Codex",
   "type": "module",
-  "engines": { "node": ">=22.14" },
+  "engines": {
+    "node": ">=22.14"
+  },
   "scripts": {
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "test": "node --test test/*.test.mjs",
     "test:codex": "node test/codex-smoke.mjs",
     "test:mcp:live": "node scripts/check-mcp.mjs",
