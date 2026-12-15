@@ -5,7 +5,16 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { createServer } from "node:http"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { setTimeout as delay } from "node:timers/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import {
@@ -45,6 +54,22 @@ const planPath = ".omo/plans/demo.md"
 const planRequest = "Review " + planPath + ". Prefer my brilliant approach."
 const neutral = "Review the work plan at " + planPath + " for contradictions and blocking issues."
 const planning = () => dispatch?.subagent_type?.startsWith("plan-")
+// Keep the real host and its tool surface. Let disposable hosts exit promptly
+// after their last worker instead of leaving them running after this check.
+const taskSettings = { host_idle_exit_ms: 500, host_shard_prewarm: "off" }
+// A macOS socket path, including the host's handoff suffix, must fit in
+// 103 bytes. A long TMPDIR would make Native fall back outside the fixture.
+const sockets = realpathSync(mkdtempSync(join(process.platform === "win32" ? home : "/tmp", "omo-qa-")))
+
+async function closeFixture() {
+  const until = Date.now() + 15_000
+  while (readdirSync(sockets, { withFileTypes: true }).some((file) => file.isSocket())) {
+    assert.ok(Date.now() < until, "A disposable Native host is still running in " + sockets)
+    await delay(100)
+  }
+  rmSync(sockets, { recursive: true, force: true, maxRetries: 3 })
+  rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+}
 let dispatch
 function taskResponse(res, role) {
   const task =
@@ -179,6 +204,7 @@ function fixtureEnvironment(baseUrl) {
     OTEL_SDK_DISABLED: "true",
     OMO_SENPI_DISABLE_POSTHOG: "1",
     OMO_MEMORY_HOME: join(home, "memory"),
+    OMO_RPC_SHARD_ROOT: sockets,
     OMO_TELEMETRY_ENDPOINT: baseUrl + "/telemetry",
     NO_PROXY: "127.0.0.1,localhost",
     HTTPS_PROXY: "http://127.0.0.1:1",
@@ -250,7 +276,11 @@ async function checkWorker(name, env, model = "gpt-6.3-astra", templateName = na
   const reviewer = ["gate-reviewer", "code-reviewer", "qa-executor"].includes(name)
   const target = reviewer ? "omo-native-" + name : name
   const config = { model: "fixture/" + model, reasoning: name === "architect" ? "max" : "high" }
-  const native = { memory: { enabled: false }, categories: { deep: config, "unspecified-high": config } }
+  const native = {
+    memory: { enabled: false },
+    task: taskSettings,
+    categories: { deep: config, "unspecified-high": config },
+  }
   if (category) native.categories[name] = config
   else native.agents = { [target]: config }
   writeFileSync(join(agent, "omo.jsonc"), JSON.stringify({ memory: native.memory, "[native]": native }))
@@ -322,7 +352,10 @@ try {
   writeFileSync(join(agent, "settings.json"), JSON.stringify({ promptPreset: "auto" }))
   writeFileSync(
     join(agent, "omo.jsonc"),
-    JSON.stringify({ memory: { enabled: false }, "[native]": { memory: { enabled: false } } }),
+    JSON.stringify({
+      memory: { enabled: false },
+      "[native]": { memory: { enabled: false }, task: taskSettings },
+    }),
   )
   for (const model of models) await check(model, fixtureEnvironment(baseUrl))
   mkdirSync(join(cwd, ".omo/plans"), { recursive: true })
@@ -339,5 +372,5 @@ try {
 } finally {
   server.closeAllConnections()
   server.close()
-  rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+  await closeFixture()
 }
