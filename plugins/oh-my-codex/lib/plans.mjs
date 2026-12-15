@@ -63,7 +63,7 @@ export function parsePlan(markdown) {
       .replaceAll("**", "")
       .replaceAll("`", "")
     const field = text.match(
-      /^(depends on|dependencies|blocked by|writes|acceptance(?: criteria)?|qa scenarios|verify|category|recommended task executor category|skills)(?:\s+\([^)]*\))?:\s*(.+)$/i,
+      /^(depends on|dependencies|blocked by|writes|acceptance(?: criteria)?|qa scenarios|verify|category|recommended task executor category|skills|model|reasoning[ _]effort)(?:\s+\([^)]*\))?:\s*(.+)$/i,
     )
     if (/^(?:what to do|must not do|closes|references|parallelization|commit)\b/i.test(text)) {
       current.prompt += "\n" + text
@@ -80,6 +80,13 @@ export function parsePlan(markdown) {
     const value = field[2].trim()
     const csv = value.split(",").map((x) => x.trim())
     switch (field[1].toLowerCase()) {
+      case "model":
+        current.model = value
+        break
+      case "reasoning_effort":
+      case "reasoning effort":
+        current.reasoning_effort = value
+        break
       case "depends on":
       case "dependencies":
       case "blocked by":
@@ -120,6 +127,8 @@ export function parsePlan(markdown) {
       id,
       prompt: r.prompt,
       category: r.category,
+      model: r.model,
+      reasoning_effort: r.reasoning_effort,
       dependsOn,
       skills: r.skills,
       writes: r.writes,

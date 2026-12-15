@@ -18,9 +18,9 @@ The plugin manages `.oh-my-codex/boulder.json` v2, the plan's top-level markers,
 
 ## Standard checkpoints
 
-Claim via `omo_task`. Assign independent scopes together. Honor the task category and name one concrete scenario, failure triggers, evidence paths and cleanup in each brief. Bind a returned agent id with `assign` and record tier and findings with `note`. An acknowledgement is insufficient. Verify against the plan, inspect actual test output and have a fresh verifier attempt to disprove the result.
+Claim via `omo_task`. On named Codex hosts send the returned `spawn` object and verify delivery in `omo_status` detail `workers`. Assign independent scopes together. Honor the task category and name one concrete scenario, failure triggers, evidence paths and cleanup in each brief. Bind a returned agent id with `assign` and record tier and findings with `note`. An acknowledgement is insufficient. Verify against the plan, inspect actual test output and have a fresh verifier attempt to disprove the result.
 
-For each claim, start a separate `[omo:qa-executor]`, `[omo:code-reviewer]` or `[omo:gate-reviewer]` with a fresh context (`fork_turns: "none"`) after claiming the row. Wait for the result, inspect its evidence and pass its exact returned handle as `reviewer`. Bound Codex calls check that this handle was observed and has not certified an earlier checkpoint in this run. A second verifier cannot reuse the implementer's handle.
+After each claim, use `omo_role` for a separate `qa-executor`, `code-reviewer` or `gate-reviewer` with its own assignment, unique task suffix and fresh context. Use the same dispatch checks. Wait for the result, inspect its evidence and pass its exact returned handle as `reviewer`. Bound Codex calls check that this handle was observed and has not certified an earlier checkpoint in this run. A second verifier cannot reuse the implementer's handle.
 
 For each criterion use `evidence` with the task id, attempt, one-based criterion, result, literal invocation, surface, observed evidence, nonempty artifact paths and cleanup read-back. On a single-criterion task those fields can go straight on `complete`. For every standard `complete` include the observed summary and a separate reviewer receipt as below. Replace every example value. The verifier must probe triggered classes and explain each exemption.
 

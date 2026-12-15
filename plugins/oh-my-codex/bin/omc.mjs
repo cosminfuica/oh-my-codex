@@ -22,7 +22,7 @@ try {
         }
     if (!result) throw new Error("Unknown tool")
   } else if (command === "doctor") {
-    const { personas, ...settings } = config(ctx.root)
+    const { personas, catalog, ...settings } = config(ctx.root)
     result = {
       node: process.version,
       git: spawnSync("git", ["--version"], { encoding: "utf8" }).stdout?.trim() || "unavailable",
@@ -32,6 +32,7 @@ try {
       profileConfig: configured(join(profileRoot(), "oh-my-codex")),
       projectConfig: configured(join(ctx.root, ".oh-my-codex")),
       settings,
+      workerModels: Object.fromEntries(catalog()),
       customPrompts: personas && {
         agents: Object.keys(personas.agents),
         categories: Object.keys(personas.categories),

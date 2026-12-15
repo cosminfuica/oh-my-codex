@@ -16,9 +16,9 @@ Before `start`, say the plan in a few lines: the nodes and the file each one wri
 
 ## Category routing
 
-A category selects a worker profile and reasoning effort on the current OpenAI model. Start at `quick` and justify each increase using a concrete feature of the task.
+Select a category by the work involved. Use `unspecified-low` when unsure. A profile can select its own listed Codex model and reasoning effort. Send the claim’s `spawn` arguments on named hosts.
 
-1. **`quick`** - the default: mechanical, single-file, or pattern-following work.
+1. **`quick`** - mechanical or pattern-following work.
 2. **`unspecified-low`** - small but not mechanical: a few files, or a judgment call a template cannot make.
 3. **`unspecified-high`** - a standard multi-file feature or fix with real integration surface.
 

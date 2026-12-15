@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, normalize } from "node:path"
 import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
+import { grades, modelCatalog, readRoute } from "./routing.mjs"
 
 const keepStrings = (token) => (token[0] === '"' ? token : " ")
 
@@ -25,8 +26,14 @@ function effort(entry, selected) {
   const id = typeof selected === "string" && selected.split("/").at(-1).toLowerCase()
   const gpt =
     candidates.find((item) => id && item.model.split("/").at(-1).toLowerCase() === id) ?? candidates[0]
-  const value = gpt?.reasoning ?? entry?.reasoning ?? entry?.reasoningEffort ?? entry?.model_reasoning_effort
-  if (["low", "medium", "high", "xhigh", "max"].includes(value)) return value
+  const value =
+    gpt?.reasoning ??
+    gpt?.reasoning_effort ??
+    entry?.reasoning ??
+    entry?.reasoning_effort ??
+    entry?.reasoningEffort ??
+    entry?.model_reasoning_effort
+  if (grades.includes(value)) return value
 }
 
 // Within one layer the canonical name wins. Otherwise the first retired
@@ -53,6 +60,26 @@ function persona(entry, kind, current) {
   }
   if (typeof entry?.disable === "boolean") result.disable = entry.disable
   return Object.keys(result).length ? result : undefined
+}
+
+// Extra specialists are local personal aliases. The base role owns tool
+// permissions. An alias cannot create a review credential or bypass a plan gate.
+function personalAgents(entries, agents, warnings) {
+  for (const [name, entry] of Object.entries(entries ?? {})) {
+    if (!entry?.extends || Object.hasOwn(roles, name)) continue
+    const valid =
+      name.length <= 32 &&
+      /^[a-z]+(?:-[a-z]+)*$/.test(name) &&
+      !name.startsWith("omo-") &&
+      !Object.hasOwn(Object.prototype, name)
+    if (!valid || !["explore", "librarian", "executor"].includes(entry.extends)) {
+      warnings.push(
+        "Ignoring a custom role. Use a short lowercase name and extend explore, librarian or executor.",
+      )
+      continue
+    }
+    agents[name] = { ...agents[name], extends: entry.extends }
+  }
 }
 
 // Codex can filter CODEX_HOME from a stdio subprocess. Accept a non-default
@@ -84,6 +111,7 @@ export function settingsText(dir, base) {
 export function config(root, home, model) {
   const options = {
     presets: true,
+    modelRouting: false,
     keywords: true,
     memory: true,
     recall: true,
@@ -99,6 +127,7 @@ export function config(root, home, model) {
     format: { languages: {} },
   }
   const efforts = { agents: {}, categories: {} }
+  const routes = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
   let custom = true
   const warnings = []
@@ -113,8 +142,12 @@ export function config(root, home, model) {
       const settings = parseConfig(text)
       for (const layer of [settings, settings["[native]"], settings["[codex]"]]) {
         if (!layer) continue
+        if (typeof layer.oh_my_codex?.model_routing === "boolean") {
+          options.modelRouting = layer.oh_my_codex.model_routing
+        }
+        if (personal) personalAgents(layer.agents, personas.agents, warnings)
         for (const [kind, known] of [
-          ["agents", roles],
+          ["agents", { ...roles, ...personas.agents }],
           ["categories", categories],
         ]) {
           const entries = kind === "categories" ? categoryEntries(layer.categories) : layer.agents
@@ -122,6 +155,18 @@ export function config(root, home, model) {
             const entry = entries?.[name] ?? (kind === "agents" ? entries?.["omo-native-" + name] : undefined)
             const grade = effort(entry, model)
             if (grade) efforts[kind][name] = grade
+            const route = readRoute(entry, kind + "." + name, warnings)
+            if (route) {
+              const prior = routes[kind][name]
+              routes[kind][name] = {
+                // A higher layer setting just a grade overrides grades on the
+                // inherited list, without losing the list's model ordering.
+                chain: route.chain.length
+                  ? route.chain
+                  : (prior?.chain.map(({ model }) => ({ model })) ?? []),
+                effort: route.effort ?? prior?.effort,
+              }
+            }
             if (personal && entry) {
               const override = persona(entry, kind, personas[kind][name])
               if (override) personas[kind][name] = override
@@ -196,5 +241,12 @@ export function config(root, home, model) {
       options.continuation = false
     }
   }
-  return { ...options, efforts, personas: custom ? personas : undefined, warnings }
+  return {
+    ...options,
+    efforts,
+    routes,
+    catalog: modelCatalog(profileRoot(home)),
+    personas: custom ? personas : undefined,
+    warnings,
+  }
 }

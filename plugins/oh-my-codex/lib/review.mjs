@@ -3,9 +3,10 @@
 import { randomUUID } from "node:crypto"
 import { realpathSync } from "node:fs"
 import { check, digest, json, locked, now, read, slug, string, write } from "./storage.mjs"
-import { roleGuard } from "./guards.mjs"
+import { roleGuard } from "./plan-observation.mjs"
 import { loadPlan } from "./plans.mjs"
 import { buildNodes } from "./graph.mjs"
+import { reviewSpawn, registerRound } from "./plan-dispatch.mjs"
 
 const active = new Set(["pending", "launching", "in_flight"])
 const limit = 5
@@ -14,7 +15,7 @@ const liveHash = (root, target) => {
   return text === null ? null : digest(text)
 }
 
-export function review(ctx, args) {
+export function review(ctx, args, settings) {
   const { root, session } = ctx
   const plan = slug(args.plan, "plan name")
   const target = `.oh-my-codex/plans/${plan}.md`
@@ -45,7 +46,7 @@ export function review(ctx, args) {
     const summary = () => {
       const current = rounds.at(-1)
       const stale = current && current.revision !== revision
-      return {
+      const result = {
         plan,
         target,
         revision,
@@ -56,6 +57,17 @@ export function review(ctx, args) {
           .slice(0, -1)
           .map(({ round, revision, status, worker }) => ({ round, revision, status, worker })),
       }
+      if (
+        ctx.turn &&
+        current?.status === "launching" &&
+        current.lead === session &&
+        !stale &&
+        !ctx.child &&
+        !roleGuard(root, ctx, "plan-reviewer")
+      ) {
+        result.spawn = reviewSpawn(ctx, result, settings)
+      }
+      return result
     }
     if (inspect) return summary()
     check(
@@ -124,6 +136,31 @@ export function review(ctx, args) {
             ["approved", "changes_requested", "inconclusive"].includes(args.verdict),
             "Missing review verdict",
           )
+          if (args.verdict !== "inconclusive") {
+            const receipt = ctx.reviewSpawns?.findLast(
+              (r) =>
+                r.worker === current.worker &&
+                r.launch === current.launch &&
+                r.revision === revision &&
+                r.target === target &&
+                r.round === current.round,
+            )
+            const job = receipt?.delivery
+              ? ctx.dispatches?.findLast(
+                  (r) =>
+                    r.review?.launch === current.launch &&
+                    r.delivery === receipt.delivery &&
+                    r.handle === args.worker,
+                )
+              : receipt
+            check(
+              job?.stopped &&
+                (!receipt.delivery || job.confirmed) &&
+                !job.failure &&
+                job.verdict === args.verdict,
+              "Missing neutral-task acknowledgment or mismatched worker verdict. Use inconclusive when it cannot be verified.",
+            )
+          }
           current.status = args.verdict
           current.result = string(args.result, "review result", 16_000)
           current.ended = now()
@@ -153,6 +190,10 @@ export function review(ctx, args) {
               ),
               "Missing matching Codex reviewer spawn receipt. Use the exact returned worker handle. Interrupt a lost launch.",
             )
+            const receipt = ctx.reviewSpawns.findLast(
+              (r) => r.worker === worker && r.launch === current.launch,
+            )
+            if (receipt.delivery) current.delivery = receipt.delivery
             current.worker = worker
             current.status = "in_flight"
           }
@@ -160,8 +201,10 @@ export function review(ctx, args) {
       }
     }
     check(liveHash(root, target) === revision, "Plan changed during review. Inspect the current revision.")
+    const result = summary()
     write(root, file, record)
-    return summary()
+    if (args.action === "launch" && result.spawn && ctx.data) registerRound(ctx, result)
+    return result
   }
   return inspect ? transition() : locked(root, file + ".lock", transition)
 }

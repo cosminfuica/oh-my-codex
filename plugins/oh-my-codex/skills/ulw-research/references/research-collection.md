@@ -127,7 +127,7 @@ Every member `prompt` contains, in order:
 1. `TASK:` — one imperative line naming the role and the owned axis.
 2. Ask for exhaustive coverage within the assignment, user constraints and host limits. Require the strongest counterevidence and any remaining leads.
 3. Scope — the axis, the sources to hit, and what a complete answer contains.
-4. Include the role protocol from Phase 2. A web assignment begins with `[omo:executor:deep] [skills:browser] TASK:` so the hook can include the bundled browser skill.
+4. Include the role protocol from Phase 2. Use the executor role, deep category and browser skill on the claim or `omo_role` request. Send the returned `spawn` on named hosts.
 5. The raise law and the reply tail. EXPAND markers, observation candidates, and claim candidates travel back as message text to the lead through the available messaging interface, never as files. Each claim candidate carries `OBSERVED: <URL read | file:line | command and its output>`; a claim the member only remembers goes into the tail as a LEAD. Every substantial report ends with:
 
 ```

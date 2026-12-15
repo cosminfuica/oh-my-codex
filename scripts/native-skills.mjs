@@ -276,7 +276,7 @@ function researchText(text) {
     )
     .replace(
       /^4\. The role protocol \(Phase 2\).+/m,
-      "4. Include the role protocol from Phase 2. A web assignment begins with `[omo:executor:deep] [skills:browser] TASK:` so the hook can include the bundled browser skill.",
+      "4. Include the role protocol from Phase 2. Use the executor role, deep category and browser skill on the claim or `omo_role` request. Send the returned `spawn` on named hosts.",
     )
     .replaceAll('`to: "lead"`', "the lead through the available messaging interface")
     .replace(
@@ -494,7 +494,7 @@ emit(
     "### Monitor the work\n\nDefine the observable condition that ends each assignment. Keep the handle. Use available host notifications and wait tools, do independent work in the meantime, and stop stale workers. Verify the returned result before closing its checkbox.",
     execution(141, 159).replace(
       /Otherwise route by shape, in the omo category.+/,
-      "Otherwise route by shape using a category marker such as `[omo:executor:quick]`. The hook selects the configured effort for the active model.",
+      "Otherwise use the category in the claim. On a named host use its `spawn` object and verify the configured model and effort with `omo_status` detail `workers`.",
     ),
     "Use the git skill for authorized version-control work. Use the GitHub skill for authorized external delivery.",
     execution(162, 169),
@@ -517,8 +517,11 @@ emit(
   "mass-ulw/references/planning.md",
   paragraphs(
     mass(10, 26),
-    "A category selects a worker profile and reasoning effort on the current OpenAI model. Start at `quick` and justify each increase using a concrete feature of the task.",
-    mass(30, 39) + "\n| `git` | Authorized version control work. |",
+    "Select a category by the work involved. Use `unspecified-low` when unsure. A profile can select its own listed Codex model and reasoning effort. Send the claim’s `spawn` arguments on named hosts.",
+    mass(30, 39).replace(
+      "the default: mechanical, single-file, or pattern-following work.",
+      "mechanical or pattern-following work.",
+    ) + "\n| `git` | Authorized version control work. |",
     mass(41, 47),
     "Each edge expresses a dependency. Write the actual handoff to an agreed file or return it to the lead for a verified summary. The next brief includes a short summary of predecessor outcomes, never the entire artifact.",
     mass(49, 50),

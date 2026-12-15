@@ -20,7 +20,7 @@ Define the observable condition that ends each assignment. Keep the handle. Use 
 
 ### Delegation router — recommended task executor category
 
-When the plan annotates a todo with `Recommended task executor category:`, follow that annotation; deviate only for a reason recorded in the ledger entry. Otherwise route by shape using a category marker such as `[omo:executor:quick]`. The hook selects the configured effort for the active model.
+When the plan annotates a todo with `Recommended task executor category:`, follow that annotation; deviate only for a reason recorded in the ledger entry. Otherwise use the category in the claim. On a named host use its `spawn` object and verify the configured model and effort with `omo_status` detail `workers`.
 
 | Category | Route here |
 | --- | --- |

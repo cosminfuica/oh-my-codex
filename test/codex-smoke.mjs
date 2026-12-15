@@ -1,5 +1,6 @@
 // End-to-end host test. Use an ephemeral Codex home, a disposable workspace,
 // and a loopback Responses fixture. Never point this test at a user's home.
+import { desktopChecks, fullRoster } from "./desktop-host.mjs"
 import assert from "node:assert/strict"
 import { spawn, execFileSync, spawnSync } from "node:child_process"
 import {
@@ -116,7 +117,11 @@ const server = createServer(async (req, res) => {
     uuidJob && input.some((i) => i.role === "user" && JSON.stringify(i).includes(uuidJob.task))
   const matrixTask = uuidWorker
     ? uuidJob.key
-    : inbox.find((i) => i.recipient?.startsWith("/root/matrix_"))?.recipient
+    : inbox.find((i) => i.recipient?.startsWith("/root/matrix_") || i.recipient?.startsWith("/root/omo_"))
+        ?.recipient
+  const typedReview =
+    matrixTask?.startsWith("/root/omo_plan_reviewer__") &&
+    body.match(/OMO neutral review ([0-9a-f]{16})/)?.[1]
   if (matrixTask) matrix.set(matrixTask, body)
   else if (reviewer) reviewers.push(body)
   else if (verifier) verifiers.push(body)
@@ -183,23 +188,37 @@ const server = createServer(async (req, res) => {
             content: [
               {
                 type: "output_text",
-                text: reviewer
-                  ? "APPROVE. No contradictions in the single fixture row."
-                  : verifier
-                    ? "CONFIRMED. The synthetic gate observes the expected fixture content."
-                    : "Fixture complete.",
+                text: typedReview
+                  ? "[REJECT]\nFixture lacks required QA scenarios.\nOMO neutral review " + typedReview
+                  : reviewer
+                    ? "[OKAY]\nNo contradictions in the single fixture row."
+                    : verifier
+                      ? "CONFIRMED. The synthetic gate observes the expected fixture content."
+                      : "Fixture complete.",
               },
             ],
           }
+  const output = Array.isArray(command)
+    ? command.map((args, index) => ({
+        ...msg,
+        // Match Codex's protected collaboration transport. The local token
+        // stands in for ciphertext and must arrive byte-for-byte unchanged.
+        encrypted_function_args: ["message"],
+        encrypted_content: "test-envelope-" + index,
+        id: msg.id + "_" + index,
+        call_id: msg.call_id + "_" + index,
+        arguments: JSON.stringify(args),
+      }))
+    : [msg]
   for (const event of [
     { type: "response.created", response: { id, status: "in_progress" } },
-    { type: "response.output_item.done", output_index: 0, item: msg },
+    ...output.map((item, output_index) => ({ type: "response.output_item.done", output_index, item })),
     {
       type: "response.completed",
       response: {
         id,
         status: "completed",
-        output: [msg],
+        output,
         usage: { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
       },
     },
@@ -338,10 +357,10 @@ async function exercise() {
       ].join("\n"),
     )
   }
-  const start = (model) =>
+  const start = (model, ephemeral = true) =>
     rpc("thread/start", {
       cwd,
-      ephemeral: true,
+      ephemeral,
       model,
       modelProvider: "fixture",
       approvalPolicy: "on-request",
@@ -776,10 +795,65 @@ async function exercise() {
     assert.equal((await completed).status, "completed")
     checkPrompt(model, requests[first])
   }
+  const standardWorkers = matrix.size + 3
+  threadId = (await start("gpt-6.3-astra", false)).thread.id
+  const send = async (batch) => {
+    let remaining = batch.length
+    const stopped = new Promise((resolve) => {
+      workerDone = () => {
+        if (--remaining === 0) resolve()
+      }
+    })
+    commands[requests.length] = batch
+    completed = new Promise((resolve) => {
+      finish = resolve
+    })
+    await rpc("turn/start", { threadId, input: [{ type: "text", text: "Check the disposable assignments" }] })
+    assert.equal((await completed).status, "completed")
+    const outcomes = JSON.parse(requests.at(-1))
+      .input.filter((x) => x.type === "function_call_output")
+      .slice(-batch.length)
+    assert.equal(outcomes.length, batch.length)
+    for (const row of outcomes) assert.match(row.output, /"task_name"/, row.output)
+    await stopped
+  }
+  const desktop = {
+    home,
+    cwd,
+    installed: install.installedPath,
+    call,
+    send,
+    readWorker: (key) => matrix.get(key),
+    newThread: async () => {
+      threadId = (await start("gpt-6.3-astra", false)).thread.id
+      completed = new Promise((resolve) => {
+        finish = resolve
+      })
+      await rpc("turn/start", { threadId, input: [{ type: "text", text: "Check the disposable profile" }] })
+      assert.equal((await completed).status, "completed")
+    },
+    startPlan: async () => {
+      appendFileSync(join(cwd, ".oh-my-codex/plans/typed.md"), "# Draft\n## Todos\n- [ ] 1. Check fixture\n")
+      commands[requests.length] = 'text(await tools.exec_command({cmd:"cat .oh-my-codex/plans/typed.md"}))'
+      completed = new Promise((resolve) => {
+        finish = resolve
+      })
+      await rpc("turn/start", {
+        threadId,
+        input: [{ type: "text", text: "ulw-plan check the new typed draft" }],
+      })
+      assert.equal((await completed).status, "completed")
+    },
+  }
+  const verified = await desktopChecks(desktop)
+  verified.push(...(await fullRoster(desktop)))
+  assert.equal(verified.length, 24)
+  assert.equal(new Set(verified.map((r) => r.delivery)).size, verified.length)
+  console.log("Desktop dispatch and reload", JSON.stringify(verified))
   assert.equal(existsSync(join(home, ".omo")), false)
   assert.equal(existsSync(join(cwd, ".omo")), false)
   console.log(
-    `PASS  ${init.userAgent}\n${skills.length} skills, ${ours.length} hooks, ${Object.keys(servers).length} servers, ${Object.values(servers).flat().length} MCP tools, AST ${sg ? "search/rewrite/scan" : "discovery only (no binary)"}, LSP ${ts7 ? "all six TypeScript tools" : "discovery only (no TypeScript 7)"}, ${Object.keys(expected.models).length} model inputs, ${matrix.size + 3} workers, reviewed writes and planning guard, standalone home`,
+    `PASS  ${init.userAgent}\n${skills.length} skills, ${ours.length} hooks, ${Object.keys(servers).length} servers, ${Object.values(servers).flat().length} MCP tools, AST ${sg ? "search/rewrite/scan" : "discovery only (no binary)"}, LSP ${ts7 ? "all six TypeScript tools" : "discovery only (no TypeScript 7)"}, ${Object.keys(expected.models).length} model inputs, ${standardWorkers} workers, reviewed writes and planning guard, standalone home`,
   )
 }
 

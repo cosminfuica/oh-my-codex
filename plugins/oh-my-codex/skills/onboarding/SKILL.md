@@ -5,7 +5,7 @@ description: "Set up, diagnose or demonstrate the Oh My Codex plugin when the us
 
 # Check the local installation
 
-Call `omo_status` without arguments and check its workspace against the open project. Confirm `omo_role` can return the `explore` brief. These reads require no API key or workspace writes. Do not list notes or examine past conversations during onboarding.
+Call `omo_status` without arguments and check its workspace against the open project. Confirm `omo_role` with role `explore` and task_name `onboarding` returns the configured spawn preview. Inspect `omo_status` with detail `workers` for existing deliveries. A preview is not a launch. These reads require no API key or workspace writes. Do not list notes or examine past conversations during onboarding.
 
 Check discovery of `oh_my_codex` (eight workflow and six language tools), `_ast_grep` (three local tools), `context7` (two documentation tools) and `grep_app` (one public code search tool). Discovery runs locally. A hidden or disabled integration may be intentional. Distinguish discovery from execution. Run an external test only on request, using a fixed public query with no project data. AST search requires local ast-grep. Language operations require a suitable installed server and a trusted project.
 

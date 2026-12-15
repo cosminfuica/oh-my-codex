@@ -174,11 +174,11 @@ export function codexDirective(raw) {
     .replace("When the attached engine is missing", "When browser access is missing")
     .replace(
       'start a reviewer through `task` with `subagent_type: "omo-native-gate-reviewer"` and a self-contained assignment:',
-      'claim the final unit before dispatch. When permitted, spawn a fresh Codex worker with `fork_turns: "none"` (or `fork_context: false` on UUID-based hosts) and the message prefix `[omo:gate-reviewer]` so the hook can load its role and confirm the handle. Give it a self-contained assignment covering',
+      'claim the final unit before dispatch. When permitted, request `omo_role` with role `gate-reviewer`, a unique task_name suffix and the task. On named Codex hosts use its returned `spawn` with `fork_turns: "none"`, then check `omo_status` detail `workers` for the confirmed delivery. On UUID hosts use `fork_context: false` with the prefix `[omo:gate-reviewer]`. Give it a self-contained assignment covering',
     )
     .replace(
       "Any other child's brief opens with `TASK:`",
-      "For other children use the appropriate `[omo:role]` marker. The brief after the marker opens with `TASK:`",
+      "For other named children use the `spawn` object from an assignment or `omo_role`. A message marker alone can be unreadable on desktop. On UUID hosts start with the appropriate `[omo:role]` marker. The brief opens with `TASK:`",
     )
     .replace(
       "Check each concern yourself.",

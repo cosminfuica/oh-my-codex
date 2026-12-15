@@ -1,16 +1,46 @@
 import { check, parts, slug, string } from "./storage.mjs"
 import { profile } from "./roles.mjs"
+import { checkModel, grades } from "./routing.mjs"
+
+// Use a conservative fallback on unclassified graph rows. This never changes
+// an explicit category or a named specialist, including older saved plans.
+export function taskCategory(task) {
+  if (task.category || (task.role && task.role !== "executor")) return task.category
+  const title = task.prompt?.split("\n", 1)[0].slice(0, 512) ?? ""
+  if (
+    /\b(?:prove|derive|disprove)\b.{0,50}\b(?:invariant|theorem|optimality|correctness|complexity)\b/i.test(
+      title,
+    )
+  ) {
+    return "ultrabrain"
+  }
+  if (
+    /\b(?:root cause|deadlock|race condition|data race|intermittent failure|memory leak|cross[- ]module|concurrency)\b/i.test(
+      title,
+    )
+  ) {
+    return "deep"
+  }
+  if (new Set(task.writes?.map((file) => file.split(/[\\/]/)[0])).size > 1) return "unspecified-high"
+  if (/\b(?:typos?|misspelling|spelling mistake|whitespace|punctuation)\b/i.test(title)) return "quick"
+  return "unspecified-low"
+}
 
 function array(items, label, max = 256) {
   check(Array.isArray(items) && items.length <= max, `Expected an array of up to ${max} ${label}`)
   return items
 }
 
-export function buildNodes(input, mode, previous = []) {
+export function buildNodes(input, mode, previous = [], personas) {
   const result = previous.slice()
   check(array(input, "nodes", 1000).length > 0, "Provide one or more task nodes")
   for (const raw of input) {
-    const { role, category } = profile(raw.role, raw.category)
+    const categoryHint = taskCategory(raw)
+    const { role, category, template } = profile(raw.role, categoryHint, undefined, undefined, personas)
+    if (raw.model !== undefined) checkModel(raw.model)
+    if (raw.reasoning_effort !== undefined) {
+      check(grades.includes(raw.reasoning_effort), "Invalid reasoning_effort")
+    }
     const id = slug(raw.id, "task id")
     const prompt = string(raw.prompt, "task prompt", 12_000)
     const criteria = array(raw.criteria ?? [prompt], "criteria", 32).map((c) =>
@@ -28,7 +58,7 @@ export function buildNodes(input, mode, previous = []) {
     })
     check(
       !writes.length ||
-        role === "executor" ||
+        template === "executor" ||
         (["qa", "qa-executor", "gate-reviewer", "code-reviewer"].includes(role) &&
           writes.every((path) => path.startsWith(".oh-my-codex/evidence/"))),
       `${role} is a read-only role outside its assigned evidence directory`,
@@ -41,6 +71,8 @@ export function buildNodes(input, mode, previous = []) {
       id,
       role,
       category,
+      model: raw.model,
+      reasoning_effort: raw.reasoning_effort,
       prompt,
       dependsOn,
       writes,
@@ -152,6 +184,8 @@ export function reset(node) {
   delete node.blockedBy
   delete node.outcome
   delete node.worker
+  delete node.delivery
+  delete node.dispatchName
 }
 
 export function retry(run, node) {

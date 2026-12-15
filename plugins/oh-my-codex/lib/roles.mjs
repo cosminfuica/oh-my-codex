@@ -2,6 +2,8 @@ import { check } from "./storage.mjs"
 import { calibration, categoryPrompt, rolePrompt } from "./prompts.mjs"
 import { buildSubagentPrompt } from "./native/runners/in-process/subagent-prompt.mjs"
 import { resolveSkills } from "./skills.mjs"
+import { resolveRouting } from "./routing.mjs"
+import { launchArgs, taskSuffix } from "./dispatch-name.mjs"
 
 // OMO Native 5.1.118 retired the low/high split. Accept old plans and
 // configuration, but dispatch the single current category in both cases.
@@ -63,7 +65,7 @@ export const roles = {
   ],
   "qa-executor": ["deep", "Run real-surface scenarios and record a manual QA matrix with artifact paths."],
   executor: [
-    "unspecified-high",
+    "unspecified-low",
     "Own only the assigned writes. Preserve other edits, implement the smallest complete change, run tests and exercise the real surface. Return changed files, observations, cleanup and gaps.",
   ],
   qa: [
@@ -98,16 +100,26 @@ const nativeEffort = new Map([
   ["gate-reviewer", "high"],
 ])
 
+function underlying(role, personas) {
+  if (Object.hasOwn(roles, role)) return role
+  const source = Object.hasOwn(personas?.agents ?? {}, role) && personas.agents[role].extends
+  check(source && Object.hasOwn(roles, source), "Invalid OMO role. Check your personal agent definitions.")
+  return source
+}
+
 export function profile(role = "executor", category, efforts, model, personas) {
-  check(Object.hasOwn(roles, role), `Unknown role: ${role}`)
-  const [preferred, instructions] = roles[role]
+  const template = underlying(role, personas)
+  const [preferred, instructions] = roles[template]
   category ??= preferred
   if (Object.hasOwn(categoryAliases, category)) category = categoryAliases[category]
   check(Object.hasOwn(categories, category), `Unknown category: ${category}`)
   const [standard, guidance] = categories[category]
   const agent = personas?.agents[role]
   const lane = personas?.categories[category]
-  check(!agent?.disable && !lane?.disable, "This OMO agent or category is disabled in the user configuration")
+  check(
+    !agent?.disable && !lane?.disable && !personas?.agents[template]?.disable,
+    "This OMO agent or category is disabled in the user configuration",
+  )
   const requested =
     efforts?.agents[role] ?? nativeEffort.get(role) ?? efforts?.categories[category] ?? standard
   const supportsMax = /(?:^|\/)gpt-(?:6(?:[.-]|$)|5\.6-luna\b)/i.test(model ?? "")
@@ -115,27 +127,48 @@ export function profile(role = "executor", category, efforts, model, personas) {
   // Named native agents keep their own persona. Category-only jobs and the
   // five Hyperplan lanes also receive the model-specific category appendix.
   const base =
-    agent?.prompt ?? (role === "executor" ? instructions : rolePrompt(role === "qa" ? "qa-executor" : role))
-  const categorized = role === "executor" || debate.has(role)
+    agent?.prompt ??
+    (template === "executor" ? instructions : rolePrompt(template === "qa" ? "qa-executor" : template))
+  const categorized = template === "executor" || debate.has(template)
   const body = [
     agent?.prompt_append ? base + "\n" + agent.prompt_append : base,
     categorized && (category === "git" ? guidance : categoryPrompt(category, model)),
     categorized && lane?.prompt_append,
-    readOnly.has(role) && "Advisory only. Work read-only. Report findings to the lead.",
+    readOnly.has(template) && "Advisory only. Work read-only. Report findings to the lead.",
     "Do the assigned unit yourself. Respect the assigned scope, Codex permissions and current user constraints. Leave further delegation and shared workflow state to the lead.",
   ]
     .filter(Boolean)
     .join("\n\n")
   return {
     role,
+    template,
     agent: "omo-" + role,
     category,
     effort,
-    readOnly: readOnly.has(role),
-    kind: categorized ? "category" : readOnly.has(role) ? "advisory" : "reviewer",
+    readOnly: readOnly.has(template),
+    kind: categorized ? "category" : readOnly.has(template) ? "advisory" : "reviewer",
     marker: `[omo:${role}:${category}]`,
     instructions: body,
   }
+}
+
+// Resolve model and effort before rendering. The same selection feeds previews,
+// claims and actual spawns, including the model-dependent category template.
+export function workerProfile(request, settings, parent) {
+  const role = request.role ?? "executor"
+  const template = underlying(role, settings.personas)
+  const raw = request.category ?? roles[template][0]
+  const category = Object.hasOwn(categoryAliases, raw) ? categoryAliases[raw] : raw
+  check(Object.hasOwn(categories, category), "Unknown OMO category")
+  const route = resolveRouting(request, settings, {
+    role,
+    category,
+    parent,
+    native: nativeEffort.get(template),
+    standard: categories[category][0],
+  })
+  const p = profile(role, category, undefined, route.model, settings.personas)
+  return { ...p, ...route }
 }
 
 // Named Native agents receive their identity and instructions before the
@@ -159,9 +192,9 @@ export function workerMessage(p, task, options = {}) {
   return [core, message].filter(Boolean).join("\n\n")
 }
 
-export function brief(node, run, efforts, model, personas, disabledSkills) {
-  const p = profile(node.role, node.category, efforts, model, personas)
-  const { loaded, missing } = resolveSkills(node.skills, disabledSkills)
+export function brief(node, run, settings, model) {
+  const p = workerProfile(node, settings, model)
+  const { loaded, missing } = resolveSkills(node.skills, settings.disabledSkills)
   const tag = node.skills.length ? `[skills:${node.skills.join(",")}] ` : ""
   const fallback = [
     loaded.length &&
@@ -192,8 +225,10 @@ export function brief(node, run, efforts, model, personas, disabledSkills) {
     ...p,
     id: node.id,
     attempt: node.attempt,
+    writes: node.writes,
     skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })),
     missingSkills: missing,
+    spawn: launchArgs(p, taskSuffix(run, node), assignment),
     dispatch: p.marker + " " + tag + assignment,
     message: workerMessage(p, [fallback, assignment].filter(Boolean).join("\n\n")),
   }

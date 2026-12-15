@@ -8,7 +8,7 @@ A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.
 
 ## Install from this checkout
 
-Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. Tested with Codex CLI 0.177.4 and Node 22.14.0 and 24.24.0 on macOS. No package installation, OMO runtime or additional model credentials are required.
+Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. Tested on macOS with Codex CLI 0.177.4, the desktop app’s 0.178.0-alpha.5 executable and Node 22.14.0, 24.12.0 and 26.15.0. No package installation, OMO runtime or additional model credentials are required.
 
 From the root of this repository, run
 
@@ -22,6 +22,10 @@ npm run verify:installed
 1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect and trust the plugin hooks you want to use. Codex skips unreviewed hooks. Review changed hooks again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks). Rerun `npm run verify:installed` to check that the cached plugin matches the checkout and all eight hooks are trusted.
 2. Start a fresh thread in the project you want to work on. Select your preferred OpenAI model and reasoning effort in Codex. Ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match the project. The terminal doctor checks the local files and configuration. It cannot verify trust inside a running thread.
 3. Use a normal prompt with a keyword below or select a plugin skill from Codex. Allow the requested local MCP writes if you want durable checkpoints. If your client denies writes, the model may still implement a change, but cannot certify it through the denied tool.
+
+## Choose worker settings
+
+A fresh specialist can use its own prompt, listed Codex model and reasoning effort. See [worker profiles and desktop verification](docs/dispatch.md) for a settings example and fallback order. With trusted hooks, ask “Use fresh Explore and Gate Reviewer workers with my configured profiles. Verify their public OMO receipts and report the model and effort for each.” The lead should check the returned handles against `omo_status` detail `workers` and the app's settings. A role preview alone creates no worker.
 
 ## Included tools
 
@@ -67,7 +71,7 @@ npm run benchmark:replay
 
 The first command runs local tests, including the [Native registration audit](test/coverage.test.mjs). The second installs the plugin in a disposable Codex home, drives a real app server against local synthetic responses and verifies hook, MCP and child-agent behavior. The last replays the recorded solutions against independent graders. None uses model quota. `npm run check` runs the first two. Tests report whether ast-grep and TypeScript 7 could run locally. `npm run test:mcp:live` is separate and sends fixed public examples to both external services.
 
-The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets and 20 worker cases. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
+The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets, 20 marker cases and 24 named worker launches. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
 
 ## Development checks
 

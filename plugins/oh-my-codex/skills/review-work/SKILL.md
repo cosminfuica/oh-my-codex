@@ -11,7 +11,7 @@ Recover the agreed outcome, constraints and acceptance criteria. Inspect the bas
 
 Run the most faithful safe user journey in an isolated fixture. Try invalid inputs, stale cache, dirty state, empty data and false success after a failed dependency when relevant. Inspect the observable effect as well as the exit code. Record commands, observed values and cleanup. For UI include [visual QA](../visual-qa/SKILL.md).
 
-For a bound independent checkpoint, follow [Codex agent dispatch](../ultrawork/references/agents.md). Claim the unit first and send `[omo:gate-reviewer]` with `fork_turns: "none"` when delegation is allowed. Record the returned handle. Calling `omo_role` alone only previews the instructions.
+For a bound independent checkpoint, follow [Codex agent dispatch](../ultrawork/references/agents.md). Claim the unit first. When permitted, request `gate-reviewer` from `omo_role` with a unique `task_name` suffix and `task`. On named hosts send the returned `spawn` and verify the handle in `omo_status` detail `workers`. Calling `omo_role` alone only previews the instructions.
 
 Give the reviewer the goal, criteria, evidence, changed surface and a request to reproduce the strongest counterexample. Verify every concern. A blocker should name the failed criterion, triggering conditions, location, observable impact and a reproducer. Distinguish product defects from harness failures. If only self-review is available, label it accordingly.
 

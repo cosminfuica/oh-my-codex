@@ -68,7 +68,16 @@ test("graph assignments, waits and successful terminals use the pinned verificat
   const wait = (tool_response) =>
     details(f.fire("PostToolUse", { tool_name: "collaborationwait_agent", tool_response }))
   assert.equal(wait({}), "")
-  const assigned = f.task("assign", { id: "a", attempt: 1, worker: "reader" }, ctx)
+  const assign = () => f.task("assign", { id: "a", attempt: 1, worker: "reader" }, bound(f))
+  assert.throws(assign, /observed|delivery/i)
+  const launch = {
+    tool_name: "spawn_agent",
+    tool_use_id: "claim_read",
+    tool_input: { message: "[omo:executor:unspecified-low] Read it", fork_context: false },
+  }
+  const rewritten = f.fire("PreToolUse", launch).hookSpecificOutput.updatedInput
+  f.fire("PostToolUse", { ...launch, tool_input: rewritten, tool_response: { agent_id: "reader" } })
+  const assigned = assign()
   assert.match(assigned.verification, /A CLAIM UNTIL ITS EVIDENCE CHECKS OUT/)
   assert.equal(wait({ timed_out: true }), "")
   assert.ok(wait({}).includes(assigned.verification))

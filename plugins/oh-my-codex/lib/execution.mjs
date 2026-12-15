@@ -41,7 +41,7 @@ export const requiresCapture = (run, node) =>
 // A free-form worker string must not satisfy an independent gate on a
 // hook-bound thread. The standalone CLI cannot attest a host dispatch.
 export function verifyReviewer(ctx, run, node, record) {
-  if (!ctx.turn) {
+  if (!ctx.hostBound && !ctx.turn) {
     record.reviewerSource = "reported"
     return
   }
@@ -50,8 +50,15 @@ export function verifyReviewer(ctx, run, node, record) {
   )
   check(
     receipt && receipt.at >= node.claimedAt,
-    "Missing fresh Codex verifier spawn receipt. Dispatch a marked reviewer after claim with fork_turns: none and use its returned handle.",
+    "Missing fresh Codex verifier spawn receipt. Dispatch a fresh reviewer after claim using omo_role and use its returned handle.",
   )
+  const job = ctx.dispatches?.findLast((r) => r.handle === receipt.worker && r.tool === receipt.toolId)
+  if (job) {
+    check(
+      job.confirmed && !job.revoked && !job.failure && job.stopped,
+      "Wait for the running reviewer and verify its response before completing this checkpoint.",
+    )
+  }
   check(
     !run.ledger.some((e) => e.reviewer === record.reviewer && e.session === ctx.session),
     "Use a fresh independent reviewer for this checkpoint",

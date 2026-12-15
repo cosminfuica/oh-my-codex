@@ -220,6 +220,9 @@ export function sessionContext(data, id) {
   check(ctx.root === bound.cwd, "Workspace changed. Submit a new prompt before using OMO tools.")
   return {
     ...ctx,
+    // A resumed desktop thread can have a SessionStart binding before the
+    // first UserPromptSubmit. This is still a host-attested session.
+    hostBound: true,
     permission: bound.permission,
     turn: bound.turn,
     model: bound.model,
@@ -230,5 +233,7 @@ export function sessionContext(data, id) {
     plans: bound.plans ?? [],
     reviewSpawns: bound.reviewSpawns ?? [],
     verifierSpawns: bound.verifierSpawns ?? [],
+    dispatches: bound.dispatches ?? [],
+    workerRoles: bound.workerRoles ?? [],
   }
 }
