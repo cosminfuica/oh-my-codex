@@ -7,14 +7,14 @@ import { context } from "../lib/storage.mjs"
 import { invoke, tools } from "../lib/tools.mjs"
 
 const [command = "help", input] = process.argv.slice(2)
-const name = command.startsWith("omo_") ? command : "omo_" + command
+const name = /^(omo|lsp)_/.test(command) ? command : "omo_" + command
 try {
   const ctx = context(process.cwd(), process.env.CODEX_THREAD_ID || "local", process.env.PLUGIN_DATA)
   let result
   if (command === "help") {
     result = input ? tools.find(t => t.name === input || t.name === "omo_" + input) :
       { usage: "node bin/omc.mjs <tool> '<JSON>' (or - for stdin). Use help <tool> for parameters.",
-        commands: ["doctor", ...tools.map(t => t.name.slice(4))] }
+        commands: ["doctor", ...tools.map(t => t.name.replace(/^omo_/,""))] }
     if (!result) throw new Error("Unknown tool")
   } else if (command === "doctor") {
     const { personas, ...settings } = config(ctx.root)

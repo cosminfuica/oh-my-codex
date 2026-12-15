@@ -4,10 +4,11 @@ import { symlinkSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { fingerprint } from "../scripts/senpi-context.mjs"
 import { fixture, plugin } from "./fixture.mjs"
-import { sessionContext } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { calibration, presetFor } from "../plugins/oh-my-codex/lib/prompts.mjs"
 import { profile } from "../plugins/oh-my-codex/lib/roles.mjs"
 import { observe, unsupported } from "../plugins/oh-my-codex/lib/receipts.mjs"
+import {graphCheck,taskUsage} from "../plugins/oh-my-codex/lib/handoffs.mjs"
 
 const details = r => r.hookSpecificOutput?.additionalContext ?? ""
 const pre = (f, name, input) => f.fire("PreToolUse", { tool_name: name, tool_input: input }).hookSpecificOutput
@@ -30,6 +31,122 @@ test("skill loading prepends package-owned bodies once per assignment and never 
 })
 const bound = f => sessionContext(f.data, f.ctx.session)
 const model = "gpt-6.3-astra"
+
+test("the lead receives the task usage reminder once, even if its model only arrives on submit", t => {
+  const f=fixture(t)
+  assert.ok(!details(f.fire("SessionStart",{})).includes(taskUsage))
+  assert.ok(details(f.fire("UserPromptSubmit",{model,prompt:"Start"})).includes(taskUsage))
+  assert.ok(!details(f.fire("SessionStart",{model,source:"compact"})).includes(taskUsage))
+  assert.ok(!details(f.fire("UserPromptSubmit",{model,prompt:"More"})).includes(taskUsage))
+  const child=fixture(t)
+  assert.ok(!details(child.fire("SessionStart",{model,agent_id:"child"})).includes(taskUsage))
+  assert.ok(!details(child.fire("SubagentStart",{model,agent_id:"child",agent_type:"omo-explore"})).includes(taskUsage))
+})
+
+test("graph assignments, waits and successful terminals use the pinned verification branch", t=>{
+  const f=fixture(t)
+  const model="gpt-6.2-astra"
+  f.fire("UserPromptSubmit",{model,prompt:"mass ulw fix"})
+  const ctx=bound(f)
+  f.workflow("start",{mode:"graph",nodes:[{id:"a",prompt:"Read it"}]},ctx)
+  f.task("claim",{},ctx)
+  const wait=tool_response=>details(f.fire("PostToolUse",{tool_name:"collaborationwait_agent",tool_response}))
+  assert.equal(wait({}),"")
+  const assigned=f.task("assign",{id:"a",attempt:1,worker:"reader"},ctx)
+  assert.match(assigned.verification,/A CLAIM UNTIL ITS EVIDENCE CHECKS OUT/)
+  assert.equal(wait({timed_out:true}),"")
+  assert.ok(wait({}).includes(assigned.verification))
+  const done=f.task("complete",{id:"a",attempt:1,evidence:"Read it."},ctx)
+  assert.match(done.verification,/DAG RUN COMPLETION/)
+  assert.equal(wait({}),"")
+  assert.equal(graphCheck("openai/gpt-6-astra-fast:high","run"),done.verification)
+  for (const id of ["gpt-6.3-astra","gpt-6.2-sol","gpt-5.5",undefined]) {
+    assert.match(graphCheck(id,"run"),/TREAT AS FALSE UNTIL YOU PROVE IT/)
+  }
+})
+
+test("reviewers can save evidence but may not edit the implementation or delegate it",t=>{
+  const f=fixture(t)
+  const evidence=".oh-my-codex/evidence/ulw/session/goal/a1/review.md"
+  f.put(".oh-my-codex/evidence/readme.md","Test evidence")
+  symlinkSync(f.home,join(f.root,".oh-my-codex/evidence/link"),"dir")
+  for(const agent_type of ["omo-native-code-reviewer","omo-senpi-gate-reviewer","omo_qa_executor"]) {
+    const child=(tool_name,tool_input)=>f.fire("PreToolUse",{agent_type,agent_id:"review",tool_name,tool_input}).hookSpecificOutput?.permissionDecision
+    assert.equal(child("Write",{file_path:evidence}),undefined)
+    assert.equal(child("apply_patch",{input:"*** Add File: "+evidence+"\n*** Update File: index.mjs"}),"deny")
+    for (const file of ["index.mjs",".oh-my-codex/evidence/../../index.mjs",".oh-my-codex/evidence/.gitignore",".oh-my-codex/evidence/link/report.md"]) {
+      assert.equal(child("Write",{file_path:file}),"deny")
+    }
+    assert.equal(child("mcp___ast_grep__rewrite",{apply:true}),"deny")
+    assert.equal(child("mcp__oh_my_codex__lsp_rename",{apply:false}),undefined)
+    assert.equal(child("collaborationspawn_agent",{message:"fix it"}),"deny")
+  }
+})
+
+test("active child bindings support project reads, isolate the ledger and expire at stop or interrupt",t=>{
+  const f=fixture(t)
+  f.fire("UserPromptSubmit",{prompt:"ulw inspect",model})
+  const bind=(agent_id)=>f.fire("SubagentStart",{agent_id,agent_type:"default",model})
+  const worker=()=>sessionContext(f.data,"child-id")
+  assert.throws(worker,/no OMO workspace/)
+  bind("child-id")
+  assert.equal(f.call("status",{},worker()).workspace,f.root)
+  assert.equal(worker().permission,"read-only")
+  assert.throws(()=>f.call("memory",{action:"list"},worker()),/private notes/)
+  assert.throws(()=>f.workflow("start",{nodes:[{id:"child",prompt:"start"}]},worker()),/to the lead/)
+  assert.throws(()=>f.call("loop",{operation:"create-goals",brief:"- work"},worker()),/to the lead/)
+  f.fire("SubagentStop",{agent_id:"child-id",last_assistant_message:"Done"})
+  assert.ok(worker().child)
+  f.fire("SubagentStop",{agent_id:"child-id",last_assistant_message:"Checked the source."})
+  assert.throws(worker,/no active/)
+  bind("child-id")
+  f.fire("Interrupt")
+  assert.throws(worker,/no active/)
+  f.fire("UserPromptSubmit",{prompt:"another task"})
+  assert.throws(worker,/no active/)
+  assert.equal(bound(f).session,f.ctx.session)
+})
+
+test("named spawns join both callback orders without guessing identities in mixed batches",t=>{
+  const {fire}=fixture(t)
+  fire("UserPromptSubmit",{prompt:"check a change",model})
+  const launch=(name,role)=>{
+    const call={tool_name:"collaborationspawn_agent",tool_use_id:"c-"+name,
+      tool_input:{task_name:name,fork_turns:"none",message:role?"[omo:"+role+"] inspect":"ordinary request"}}
+    fire("PreToolUse",call)
+    return (ok=true)=>fire("PostToolUse",{...call,tool_response:ok?JSON.stringify({task_name:"/root/"+name}):{isError:true}})
+  }
+  const start=agent_id=>fire("SubagentStart",{agent_id,agent_type:"default"})
+  const writeAs=(agent_id,path="source.ts")=>fire("PreToolUse",{agent_type:"default",agent_id,tool_name:"Write",tool_input:{path}}).hookSpecificOutput?.permissionDecision
+  const report=".oh-my-codex/evidence/qa.md"
+  const a=launch("a","librarian")
+  start("one")
+  a()
+  assert.equal(writeAs("one",report),"deny")
+  launch("b","qa-executor")()
+  start("two")
+  assert.equal(writeAs("two"),"deny")
+  assert.equal(writeAs("two",report),undefined)
+  const c=launch("c","explore"), d=launch("d","librarian")
+  d()
+  start("four")
+  c()
+  start("three")
+  assert.equal(writeAs("four"),"deny")
+  assert.equal(writeAs("three"),"deny")
+  const e=launch("e","librarian"), f=launch("f")
+  e()
+  start("six")
+  start("five")
+  f()
+  assert.equal(writeAs("six"),undefined)
+  assert.equal(writeAs("five"),undefined)
+  launch("notstarted","librarian")(false)
+  launch("g","executor")()
+  start("seven")
+  assert.equal(writeAs("seven"),undefined)
+  assert.equal(writeAs("one"),"deny")
+})
 
 test("the entire installed prompt set matches the pinned adaptations without access to upstream", () => {
   const read = path => readFileSync(join(plugin, path), "utf8").trim()
@@ -238,16 +355,55 @@ test("the native guard records a scaffold before the planning prompt but cannot 
 
 test("question and fan-out reminders and bounded empty handoff recovery", t => {
   const f = fixture(t)
-  f.fire("UserPromptSubmit", { prompt: "ulw fix" })
   const ask = { questions: [{ options: ["Approve release", "Wait"] }] }
   assert.ok(pre(f, "request_user_input_async", ask).additionalContext)
+  f.fire("UserPromptSubmit", { prompt: "ulw fix" })
+  assert.ok(pre(f, "request_user_input_async", ask).additionalContext)
   const event = { tool_name: "update_plan", tool_input: { plan: [{ step: "Size" }] } }
+  assert.equal(details(f.fire("PostToolUse", {...event,tool_response:{isError:true}})), "")
+  assert.ok(details(f.fire("PostToolUse", event)))
+  assert.equal(details(f.fire("PostToolUse", event)), "")
+  f.fire("SessionStart",{source:"compact"})
   assert.ok(details(f.fire("PostToolUse", event)))
   assert.equal(details(f.fire("PostToolUse", event)), "")
   const end = details => f.fire("SubagentStop", { agent_id: "one", last_assistant_message: "Done.", ...details })
   assert.deepEqual(end({ stop_hook_active: true }), {})
   assert.equal(end().decision, "block")
   assert.deepEqual(end(), {})
+})
+
+test("the Native default records unsupported claims privately and only a personal opt-in surfaces the nudge", t=>{
+  const f=fixture(t)
+  f.put(".oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
+  f.fire("UserPromptSubmit",{prompt:"ulw verify"})
+  const message = {last_assistant_message:"Tests passed. Private sentence."}
+  assert.deepEqual(f.fire("Stop",message),{})
+  const state = json(f.data,sessionFile(f.ctx.session))
+  assert.equal(state.claimReceipts[0].reason,"no-check")
+  assert.doesNotMatch(JSON.stringify(state),/Tests passed|Private sentence/)
+  const review = ()=>pre(f,"spawn_agent",{task_name:"check",fork_turns:"none",message:"[omo:gate-reviewer] Tests passed. Verify it."})
+  assert.doesNotMatch(review().updatedInput.message,/<claim-receipt-flags>/)
+  write(f.home,".codex/oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
+  assert.match(review().updatedInput.message,/<claim-receipt-flags>/)
+  assert.match(f.fire("Stop",message).reason,/<claim-receipt>/)
+  assert.deepEqual(f.fire("Stop",message),{})
+})
+
+test("Native bare commands, the Git alias, disable lists and CLI reminder preference apply to matching inputs",t=>{
+  const f=fixture(t)
+  const submit=prompt=>details(f.fire("UserPromptSubmit",{prompt}))
+  assert.match(submit("/debugging investigate"),/skills\/debugging\/SKILL.md/)
+  assert.match(submit("/skill:git-master inspect"),/skills\/git\/SKILL.md/)
+  assert.match(submit("$oh-my-codex:github inspect"),/skills\/github\/SKILL.md/)
+  assert.equal(submit("Example /debugging investigate"),"")
+  assert.equal(submit("/debugging/secret"),"")
+  const spawn = ()=>pre(f,"spawn_agent",{task_name:"search",message:"[omo:executor] [skills:git-master,git] Inspect changes."})
+  assert.equal(spawn().updatedInput.message.split('<skill name="git"').length,2)
+  f.put(".oh-my-codex/settings.json",{disabled_skills:["git-master","ulw-plan"], github_cli_reminder:{enabled:false}})
+  assert.match(submit("/git inspect"),/disabled/)
+  assert.match(submit("/ulw-plan fix"),/disabled/)
+  assert.equal(spawn().permissionDecision,"deny")
+  assert.equal(details(f.fire("PostToolUse",{tool_name:"Bash",tool_input:{command:"gh repo view"}})),"")
 })
 
 test("native receipt rules distinguish lookup, failed checks, admitted gaps and stale results", () => {

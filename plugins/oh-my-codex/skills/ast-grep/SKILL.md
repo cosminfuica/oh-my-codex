@@ -9,13 +9,15 @@ Use current Codex tools, permissions and project instructions. Resolve skill-rel
 
 `sg` (also installed as `ast-grep`) is an **AST-aware search and rewrite tool** across 25 languages. It treats your pattern as code, parses it the same way it parses your project, and matches structurally. It is the right tool whenever your question depends on **code shape** rather than text bytes.
 
-This skill ships a Python wrapper at `scripts/ast_grep_helper.py` and platform install scripts at `install.sh` (POSIX) and `install.ps1` (Windows). The helper adds offline pattern validation, the two-pass write trick, and binary auto-resolution. Use it as your default entry point.
+This skill ships a Python wrapper at `scripts/ast_grep_helper.py` and platform install scripts at `install.sh` (POSIX) and `install.ps1` (Windows). The helper adds offline pattern validation, the two-pass write trick, and binary auto-resolution. Use it as a fallback when the MCP server is unavailable.
 
 ---
 
 ## Codex execution
 
-Use the installed CLI or the bundled Python wrapper under Codex's shell permissions. Read the match set before requesting any rewrite. Confirm that `sg` is ast-grep before invoking it.
+Discover `_ast_grep` in Codex and use `search`, `rewrite` or `scan` with workspace-relative paths. For example, call `search` with `{"language":"javascript","pattern":"console.log($$$ARGS)","paths":["src"]}`. Use a preview first and read the complete match set. Only request `apply: true` for an authorized, in-scope change. Review the diff and run the project's checks. Links and control files are excluded from mutation.
+
+If needed, use the installed CLI or bundled Python wrapper under Codex shell permissions. Confirm that `sg` is ast-grep before invoking it.
 
 ## When to use this skill
 

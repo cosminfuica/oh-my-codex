@@ -40,6 +40,12 @@ export function observe(ctx, state, event, files) {
     timeline.edits = timeline.edits.slice(-32)
     return
   }
+  if(event.tool_name==="lsp_diagnostics") {
+    const report = {action:"diagnostics",result:event.tool_response.map(severity=>({severity}))}
+    timeline.checks.push({at,entryId,kind:"lsp",outcome:diagnostics(JSON.stringify(report),"unknown")})
+    timeline.checks = timeline.checks.slice(-128)
+    return
+  }
   if (event.tool_name !== "Bash") return
   const command = event.tool_input?.command
   if (typeof command !== "string") return
@@ -62,9 +68,22 @@ export function observe(ctx, state, event, files) {
   timeline.checks = timeline.checks.slice(-128)
 }
 
-export function unsupported(state, text, reviewer = false) {
+function verdicts(state,text) {
   const timeline = state.timeline ?? { clock: 0, checks: [], edits: [] }
   const claims = classifyClaims(text.slice(0, 64000))
-  const flags = matchClaims(timeline, claims, timeline.clock + 1).filter(isFlagged).slice(0, 5)
+  return matchClaims(timeline, claims, timeline.clock + 1)
+}
+
+// Native records verdicts even when its optional nudge is off. Retain the
+// kind and reason only, never sentences or another copy of a conversation.
+export function recordClaims(state,text,surface) {
+  const entries = verdicts(state,text)
+  state.claimReceipts=entries.slice(-20).map(({claim,status,reason})=>({kind:claim.kind,rule:claim.rule,status,reason}))
+  const flags = entries.filter(isFlagged).slice(0,5)
+  return surface && flags.length ? nudgeText(flags) : ""
+}
+
+export function unsupported(state, text, reviewer = false) {
+  const flags = verdicts(state,text).filter(isFlagged).slice(0, 5)
   return flags.length ? (reviewer ? gateFlagsBlock(flags) : nudgeText(flags)) : ""
 }

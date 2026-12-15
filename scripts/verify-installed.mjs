@@ -1,5 +1,5 @@
-// Read the Codex catalogs without starting a thread, calling a model, running
-// a plugin command or writing trust. Only report this checkout's own plugin.
+// Read the Codex catalogs without starting a thread, calling a model or
+// writing trust. Optional --runtime asks Codex to initialize our servers.
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { lstatSync, readFileSync, readdirSync } from "node:fs"
@@ -44,19 +44,61 @@ function rpc(method, params) {
   })
 }
 
+function inventory(dir) {
+  const files = new Set()
+  function visit(base) {
+    for (const item of readdirSync(base,{withFileTypes:true})) {
+      if (item.name === ".DS_Store") continue
+      const path = join(base,item.name)
+      if (item.isDirectory()) visit(path)
+      else if (item.isFile() && lstatSync(path).isFile()) files.add(relative(dir,path))
+      else throw new Error("Unexpected link or non-file in plugin at "+relative(dir,path))
+    }
+  }
+  visit(dir)
+  return files
+}
+
 function compare(cache) {
-  const files = readdirSync(source, { recursive: true }).filter(path =>
-    !path.endsWith(".DS_Store") && lstatSync(join(source, path)).isFile())
-  const mismatches = files.filter(path => {
-    const target = join(cache, path)
-    return !lstatSync(target, { throwIfNoEntry: false })?.isFile() ||
-      !readFileSync(target).equals(readFileSync(join(source, path)))
-  })
-  return { compared: files.length, mismatches }
+  const sourceFiles=inventory(source)
+  const installedFiles=inventory(cache)
+  const mismatches = [...sourceFiles].filter(path => !installedFiles.has(path) ||
+      !readFileSync(join(cache,path)).equals(readFileSync(join(source,path))))
+  const unexpected = [...installedFiles].filter(path=>!sourceFiles.has(path))
+  return { compared: sourceFiles.size, mismatches, unexpected }
+}
+
+const same = (actual,wanted) => JSON.stringify([...actual].sort())===JSON.stringify([...wanted].sort())
+
+async function checkServers(profile) {
+  const {tools}=await import("../plugins/oh-my-codex/lib/tools.mjs")
+  const {tools:ast}=await import("../plugins/oh-my-codex/lib/mcp/ast.mjs")
+  const {remotes}=await import("../plugins/oh-my-codex/lib/mcp/remote.mjs")
+  const {enabled}=await import("../plugins/oh-my-codex/lib/mcp/policy.mjs")
+  const catalogs=new Map([["oh_my_codex",tools],["_ast_grep",ast],...[...remotes].map(([name,spec])=>[name,spec.tools])])
+  const results=[]
+  for(const [serverName,tools] of catalogs){
+    const active=enabled(serverName,profile)
+    if(!active) {
+      results.push({serverName,disabled:true})
+      continue
+    }
+    const {data}=await rpc("mcpServerStatus/list",{serverName,detail:"toolsAndAuthOnly"})
+    const item=data.find(row=>row.name===serverName)
+    const names=Object.keys(item?.tools??{}).sort()
+    // Outside a thread runtimeStatus can be null even after successful
+    // initialization. Check the returned handshake and catalog together.
+    const initialized=item?.pluginId===id && item?.serverCapabilities?.tools && !item.toolsError &&
+      item.serverInfo?.version===expected("plugin.json").version &&
+      item.serverInfo.name===(serverName==="oh_my_codex"?name:serverName)
+    const matched=Boolean(initialized && same(names,tools.map(t=>t.name)))
+    results.push({serverName,status:item?.runtimeStatus??(initialized?"initialized":"unavailable"),tools:names,matched})
+  }
+  return results
 }
 
 async function inspect() {
-  await rpc("initialize", { clientInfo: { name: "omo-check", version: "1.0" }, capabilities: { experimentalApi: true } })
+  const {codexHome}=await rpc("initialize", { clientInfo: { name: "omo-check", version: "1.0" }, capabilities: { experimentalApi: true } })
   send({ method: "initialized" })
   const { plugin } = await rpc("plugin/read", { marketplacePath, pluginName: name })
   const { installed, enabled } = plugin.summary
@@ -69,17 +111,24 @@ async function inspect() {
   if (!path) throw new Error("No plugin hooks found. Check Codex's hooks settings.")
   const cache = dirname(dirname(path))
   if (relative(cache, path) !== join("hooks", "hooks.json")) throw new Error("Unexpected Codex hook source path")
-  const { compared, mismatches } = compare(cache)
+  const { compared, mismatches, unexpected } = compare(cache)
   const trust = {}
   for (const hook of hooks) trust[hook.eventName] = hook.enabled ? hook.trustStatus : "disabled"
   const trusted = hooks.every(h => h.enabled && ["trusted", "managed"].includes(h.trustStatus))
-  const complete = mismatches.length === 0 && plugin.mcpServers.includes("oh_my_codex") &&
-    skills.length === readdirSync(join(source, "skills")).length &&
-    hooks.length === Object.keys(expected("hooks/hooks.json").hooks).length
-  console.log(JSON.stringify({ id, installed, enabled, version: expected("plugin.json").version, cache, compared, mismatches,
-    skills: skills.length, mcpServers: plugin.mcpServers, hooks: trust, complete, trusted }, null, 2))
+  const servers = Object.keys(expected("mcp.json").mcpServers)
+  const skillNames = readdirSync(join(source, "skills"),{withFileTypes:true}).filter(s=>s.isDirectory()).map(s=>name+":"+s.name)
+  const events = Object.keys(expected("hooks/hooks.json").hooks).map(key=>key[0].toLowerCase()+key.slice(1))
+  const complete = !mismatches.length && !unexpected.length && same(servers,plugin.mcpServers) &&
+    same(skills.map(s=>s.name),skillNames) && same(hooks.map(h=>h.eventName),events) && hooks.every(h=>h.sourcePath===path)
+  const runtime=complete && process.argv.includes("--runtime")?await checkServers(codexHome):undefined
+  console.log(JSON.stringify({ id, installed, enabled, version: expected("plugin.json").version, cache, compared, mismatches,unexpected,
+    skills: skills.length, mcpServers: plugin.mcpServers, hooks: trust, complete, trusted,runtime }, null, 2))
   if (!complete) throw new Error("The installation differs from this checkout. Reinstall and check your plugin settings.")
+  if(runtime?.some(server=>!server.disabled && (!server.matched || !["initialized","connected"].includes(server.status)))) {
+    throw new Error("Codex did not return the expected live tools from each enabled server.")
+  }
   if (!trusted) console.log("Review the hooks in /hooks or Settings → Hooks, then start a fresh thread.")
+  if (!trusted && process.argv.includes("--strict")) process.exitCode = 1
 }
 
 const timeout = setTimeout(() => failAll("Timed out reading the Codex catalogs"), 30000)

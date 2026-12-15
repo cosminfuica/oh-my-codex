@@ -93,9 +93,9 @@ export function workerMessage(p, task, options = {}) {
   return [core, message].filter(Boolean).join("\n\n")
 }
 
-export function brief(node, run, efforts, model, personas) {
+export function brief(node, run, efforts, model, personas,disabledSkills) {
   const p = profile(node.role, node.category, efforts, model, personas)
-  const { loaded, missing } = resolveSkills(node.skills)
+  const { loaded, missing } = resolveSkills(node.skills,disabledSkills)
   const tag = node.skills.length ? `[skills:${node.skills.join(",")}] ` : ""
   const fallback = [
     loaded.length && "Read the assigned skills in full before working. Resolve relative paths from each skill directory.",

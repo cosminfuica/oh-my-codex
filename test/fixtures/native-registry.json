@@ -1,0 +1,881 @@
+{
+  "version": "5.1.118",
+  "revision": "2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4",
+  "senpi": "2026.12.14-2",
+  "source": "packages/omo-senpi/src/extension/component-list.ts",
+  "sourceDigest": "36f2f6ddf98d6804d5ca5d97ac8328a5c353e85d897862ba06047c727e7d9657",
+  "extensionDigest": "e101128190298b32c1867cc710135b89f94dc69014d934952142bd98d791d36b",
+  "astDigest": "2ae25a1e69988bd8d3c686ddb46c5adfb2c6cb7d970d946a9a2747bccbed9a99",
+  "skills": [
+    "ast-grep",
+    "browser",
+    "coding-agent-sessions",
+    "data-scientist",
+    "debugging",
+    "eval-integrity",
+    "frontend",
+    "git",
+    "github",
+    "give-me-tips",
+    "hyperplan",
+    "init-deep",
+    "lsp-setup",
+    "mass-ulw",
+    "omo-relay",
+    "onboarding",
+    "programming",
+    "refactor",
+    "remove-ai-slops",
+    "review-work",
+    "ultimate-browsing",
+    "ultrawork",
+    "ulw-execute",
+    "ulw-loop",
+    "ulw-plan",
+    "ulw-research",
+    "visual-qa",
+    "visualize"
+  ],
+  "conditional": [
+    "x-search"
+  ],
+  "host": {
+    "flags": [
+      "omo-senpi-disabled",
+      "omo-senpi-config-startup-disabled",
+      "omo-senpi-model-profile-disabled",
+      "omo-senpi-bundled-skills-disabled",
+      "omo-senpi-skill-commands-disabled",
+      "omo-senpi-native-badge-disabled",
+      "omo-senpi-onboarding-disabled",
+      "omo-senpi-init-deep-advisor-disabled",
+      "omo-senpi-onboarding-scan-disabled",
+      "omo-senpi-side-panel-disabled",
+      "omo-senpi-telemetry-disabled",
+      "omo-senpi-ultrawork-disabled",
+      "omo-senpi-skill-pointers-disabled",
+      "omo-senpi-ulw-execute-continuation-disabled",
+      "omo-senpi-ulw-loop-disabled",
+      "omo-senpi-evidence-retention-disabled",
+      "omo-senpi-js-kernel-guard-disabled",
+      "omo-senpi-todo-fanout-reminder-disabled",
+      "omo-senpi-question-gates-disabled",
+      "omo-senpi-claim-receipt-disabled",
+      "omo-senpi-git-master-attribution-disabled",
+      "omo-senpi-github-cli-reminder-disabled",
+      "omo-senpi-fallback-architect-disabled",
+      "omo-senpi-ast-grep-disabled",
+      "omo-senpi-builtin-mcps-disabled",
+      "omo-senpi-lsp-disabled",
+      "omo-senpi-x-search-disabled",
+      "omo-senpi-computer-use-disabled",
+      "omo-senpi-feedback-disabled",
+      "omo-senpi-device-service-disabled",
+      "omo-senpi-remote-disabled",
+      "omo-senpi-browser-bridge-disabled",
+      "omo-senpi-desktop-toolkit-disabled",
+      "omo-senpi-claude-code-disabled",
+      "omo-senpi-comment-checker-disabled",
+      "omo-senpi-task-disabled",
+      "omo-senpi-thread-disabled",
+      "omo-senpi-memory-disabled",
+      "omo-senpi-config-watch-disabled"
+    ],
+    "defaults": {
+      "omo-senpi-disabled": false,
+      "omo-senpi-config-startup-disabled": false,
+      "omo-senpi-model-profile-disabled": false,
+      "omo-senpi-bundled-skills-disabled": false,
+      "omo-senpi-skill-commands-disabled": false,
+      "omo-senpi-native-badge-disabled": false,
+      "omo-senpi-onboarding-disabled": false,
+      "omo-senpi-init-deep-advisor-disabled": false,
+      "omo-senpi-onboarding-scan-disabled": false,
+      "omo-senpi-side-panel-disabled": false,
+      "omo-senpi-telemetry-disabled": false,
+      "omo-senpi-ultrawork-disabled": false,
+      "omo-senpi-skill-pointers-disabled": false,
+      "omo-senpi-ulw-execute-continuation-disabled": false,
+      "omo-senpi-ulw-loop-disabled": false,
+      "omo-senpi-evidence-retention-disabled": false,
+      "omo-senpi-js-kernel-guard-disabled": false,
+      "omo-senpi-todo-fanout-reminder-disabled": false,
+      "omo-senpi-question-gates-disabled": false,
+      "omo-senpi-claim-receipt-disabled": false,
+      "omo-senpi-git-master-attribution-disabled": false,
+      "omo-senpi-github-cli-reminder-disabled": false,
+      "omo-senpi-fallback-architect-disabled": false,
+      "omo-senpi-ast-grep-disabled": false,
+      "omo-senpi-builtin-mcps-disabled": false,
+      "omo-senpi-lsp-disabled": false,
+      "omo-senpi-x-search-disabled": false,
+      "omo-senpi-computer-use-disabled": false,
+      "omo-senpi-feedback-disabled": false,
+      "omo-senpi-device-service-disabled": false,
+      "omo-senpi-remote-disabled": false,
+      "omo-senpi-browser-bridge-disabled": false,
+      "omo-senpi-desktop-toolkit-disabled": false,
+      "omo-senpi-claude-code-disabled": false,
+      "omo-senpi-comment-checker-disabled": false,
+      "omo-senpi-task-disabled": false,
+      "omo-senpi-thread-disabled": false,
+      "omo-senpi-memory-disabled": false,
+      "omo-senpi-config-watch-disabled": false
+    },
+    "events": [
+      "session_shutdown",
+      "session_start",
+      "session_start",
+      "resources_discover",
+      "agent_start",
+      "agent_end",
+      "session_shutdown",
+      "session_start",
+      "session_shutdown",
+      "input",
+      "before_agent_start",
+      "session_shutdown"
+    ]
+  },
+  "components": [
+    {
+      "factory": "createConfigStartupComponent()",
+      "name": "config-startup",
+      "events": [
+        "session_start"
+      ]
+    },
+    {
+      "factory": "createModelProfileComponent()",
+      "name": "model-profile",
+      "rpc": [
+        "omo.project.model_profile.get",
+        "omo.project.model_profile.set"
+      ],
+      "events": [
+        "session_start"
+      ]
+    },
+    {
+      "factory": "createBundledSkillsComponent()",
+      "name": "bundled-skills",
+      "events": [
+        "session_start",
+        "resources_discover"
+      ]
+    },
+    {
+      "factory": "createSkillCommandsComponent()",
+      "name": "skill-commands",
+      "events": [
+        "input",
+        "session_start"
+      ]
+    },
+    {
+      "factory": "createNativeBadgeComponent()",
+      "name": "native-badge",
+      "events": [
+        "session_start",
+        "agent_settled"
+      ]
+    },
+    {
+      "factory": "createOnboardingComponent()",
+      "name": "onboarding",
+      "tools": [
+        "onboarding_session_history",
+        "onboarding_understand",
+        "onboarding_memory_apply"
+      ],
+      "rpc": [
+        "omo.onboarding.state.get",
+        "omo.onboarding.state.complete",
+        "omo.onboarding.state.reset",
+        "omo.onboarding.projects",
+        "omo.onboarding.sessions"
+      ],
+      "flags": [
+        "onboard"
+      ],
+      "defaults": {
+        "onboard": false
+      },
+      "events": [
+        "session_start",
+        "before_agent_start",
+        "agent_start",
+        "agent_end",
+        "agent_settled",
+        "input_disposition",
+        "session_abort",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createInitDeepAdvisorComponent()",
+      "name": "init-deep-advisor",
+      "events": [
+        "before_agent_start"
+      ]
+    },
+    {
+      "factory": "createOnboardingScanComponent()",
+      "name": "onboarding-scan",
+      "events": [
+        "session_start"
+      ],
+      "rpc": [
+        "omo.onboarding.understand",
+        "omo.onboarding.understand.skip",
+        "omo.onboarding.understand.stop",
+        "omo.onboarding.scan",
+        "omo.onboarding.apply"
+      ]
+    },
+    {
+      "factory": "createSidePanelComponent()",
+      "name": "side-panel",
+      "flags": [
+        "omo-side-panel"
+      ],
+      "events": [
+        "session_start",
+        "turn_end",
+        "agent_settled",
+        "message_end",
+        "tool_execution_start",
+        "tool_execution_end",
+        "input",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createOmoNativeTelemetryComponent()",
+      "name": "telemetry",
+      "events": [
+        "session_shutdown",
+        "session_shutdown",
+        "tool_execution_start",
+        "tool_execution_end",
+        "turn_start",
+        "turn_end",
+        "session_shutdown",
+        "session_shutdown",
+        "session_shutdown",
+        "session_shutdown",
+        "input",
+        "input_disposition",
+        "session_shutdown",
+        "session_shutdown",
+        "session_shutdown",
+        "session_start",
+        "session_shutdown",
+        "session_shutdown",
+        "turn_start",
+        "turn_end",
+        "agent_end",
+        "tool_result",
+        "session_shutdown",
+        "session_start"
+      ],
+      "bus": [
+        "senpi.eval.execution",
+        "handoff_hint"
+      ]
+    },
+    {
+      "factory": "createUltraworkComponent()",
+      "name": "ultrawork",
+      "events": [
+        "input",
+        "context",
+        "session_start",
+        "session_before_switch",
+        "session_compact"
+      ]
+    },
+    {
+      "factory": "createSkillPointersComponent()",
+      "name": "skill-pointers",
+      "events": [
+        "input"
+      ]
+    },
+    {
+      "factory": "createUlwExecuteContinuationComponent()",
+      "name": "ulw-execute-continuation",
+      "events": [
+        "input",
+        "agent_end",
+        "agent_settled"
+      ]
+    },
+    {
+      "factory": "createUlwLoopComponent()",
+      "name": "ulw-loop",
+      "hints": [
+        "omo_agent_toolkit",
+        "bunshin"
+      ],
+      "events": [
+        "session_start",
+        "input",
+        "agent_end",
+        "agent_settled",
+        "tool_result",
+        "session_before_switch",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createEvidenceRetentionComponent()",
+      "name": "evidence-retention",
+      "events": [
+        "session_start"
+      ]
+    },
+    {
+      "factory": "createJsKernelGuardComponent()",
+      "name": "js-kernel-guard",
+      "tools": [
+        "js_kernel_guard"
+      ]
+    },
+    {
+      "factory": "createTodoFanoutReminderComponent()",
+      "name": "todo-fanout-reminder",
+      "events": [
+        "tool_result",
+        "session_compact",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createQuestionGatesComponent()",
+      "name": "question-gates",
+      "events": [
+        "tool_call"
+      ]
+    },
+    {
+      "factory": "createClaimReceiptComponent()",
+      "name": "claim-receipt",
+      "flags": [
+        "omo-senpi-claim-receipt-nudge"
+      ],
+      "defaults": {
+        "omo-senpi-claim-receipt-nudge": false
+      },
+      "events": [
+        "input",
+        "agent_end",
+        "agent_before_settle",
+        "tool_call",
+        "session_compact",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createGitMasterAttributionComponent()",
+      "name": "git-master-attribution",
+      "events": [
+        "tool_call",
+        "tool_result"
+      ]
+    },
+    {
+      "factory": "createGithubCliReminderComponent()",
+      "name": "github-cli-reminder",
+      "events": [
+        "agent_start",
+        "session_shutdown",
+        "tool_result"
+      ]
+    },
+    {
+      "factory": "createFallbackArchitectComponent()",
+      "name": "fallback-architect",
+      "renderers": [
+        "omo-fallback-architect:notice"
+      ],
+      "events": [
+        "message_end",
+        "model_select",
+        "input"
+      ]
+    },
+    {
+      "factory": "createAstGrepComponent()",
+      "name": "ast-grep",
+      "servers": [
+        {
+          "name": "_ast_grep",
+          "type": "stdio",
+          "enabled": true,
+          "lifecycle": "lazy",
+          "exposure": "search"
+        }
+      ]
+    },
+    {
+      "factory": "createBuiltinMcpsComponent()",
+      "name": "builtin-mcps",
+      "servers": [
+        {
+          "name": "context7",
+          "type": "http",
+          "url": "https://mcp.context7.com/mcp",
+          "enabled": true,
+          "lifecycle": "lazy",
+          "exposure": "search",
+          "auth": false
+        },
+        {
+          "name": "grep_app",
+          "type": "http",
+          "url": "https://mcp.grep.app",
+          "enabled": true,
+          "lifecycle": "lazy",
+          "exposure": "search",
+          "auth": false
+        }
+      ]
+    },
+    {
+      "factory": "createLspComponent()",
+      "name": "lsp",
+      "flags": [
+        "omo-senpi-lsp-tools-enabled",
+        "omo-senpi-lsp-post-edit-diagnostics-enabled"
+      ],
+      "defaults": {
+        "omo-senpi-lsp-tools-enabled": true,
+        "omo-senpi-lsp-post-edit-diagnostics-enabled": true
+      },
+      "tools": [
+        "lsp_diagnostics",
+        "lsp_goto_definition",
+        "lsp_find_references",
+        "lsp_symbols",
+        "lsp_prepare_rename",
+        "lsp_rename"
+      ],
+      "inputs": {
+        "lsp_diagnostics": {
+          "required": [
+            "filePath"
+          ],
+          "fields": {
+            "filePath": "string",
+            "severity": [
+              "all",
+              "error",
+              "hint",
+              "information",
+              "warning"
+            ]
+          }
+        },
+        "lsp_goto_definition": {
+          "required": [
+            "character",
+            "filePath",
+            "line"
+          ],
+          "fields": {
+            "filePath": "string",
+            "line": "number",
+            "character": "number"
+          }
+        },
+        "lsp_find_references": {
+          "required": [
+            "character",
+            "filePath",
+            "line"
+          ],
+          "fields": {
+            "filePath": "string",
+            "line": "number",
+            "character": "number",
+            "includeDeclaration": "boolean"
+          }
+        },
+        "lsp_symbols": {
+          "required": [
+            "filePath",
+            "scope"
+          ],
+          "fields": {
+            "filePath": "string",
+            "scope": [
+              "document",
+              "workspace"
+            ],
+            "query": "string",
+            "limit": "number"
+          }
+        },
+        "lsp_prepare_rename": {
+          "required": [
+            "character",
+            "filePath",
+            "line"
+          ],
+          "fields": {
+            "filePath": "string",
+            "line": "number",
+            "character": "number"
+          }
+        },
+        "lsp_rename": {
+          "required": [
+            "character",
+            "filePath",
+            "line",
+            "newName"
+          ],
+          "fields": {
+            "filePath": "string",
+            "line": "number",
+            "character": "number",
+            "newName": "string"
+          }
+        }
+      },
+      "events": [
+        "tool_result",
+        "session_start",
+        "session_compact",
+        "session_shutdown"
+      ]
+    },
+    {
+      "factory": "createXSearchComponent()",
+      "name": "x-search"
+    },
+    {
+      "factory": "createComputerUseComponent()",
+      "name": "computer-use",
+      "events": [
+        "session_start",
+        "session_shutdown",
+        "agent_end",
+        "session_shutdown",
+        "session_shutdown",
+        "session_start",
+        "resources_discover",
+        "tool_execution_start",
+        "tool_activated",
+        "tool_execution_end",
+        "message_end"
+      ],
+      "commands": [
+        "computer"
+      ],
+      "tools": [
+        "computer"
+      ]
+    },
+    {
+      "factory": "createFeedbackComponent()",
+      "name": "feedback",
+      "events": [
+        "session_start",
+        "session_shutdown"
+      ],
+      "rpc": [
+        "omo.feedback.prepare",
+        "omo.feedback.submit"
+      ],
+      "commands": [
+        "feedback",
+        "bug"
+      ]
+    },
+    {
+      "factory": "createDeviceServiceComponent()",
+      "name": "device-service",
+      "events": [
+        "session_start"
+      ]
+    },
+    {
+      "factory": "createRemoteTuiComponent()",
+      "name": "remote",
+      "events": [
+        "session_shutdown"
+      ],
+      "commands": [
+        "remote"
+      ]
+    },
+    {
+      "factory": "createBrowserBridgeComponent()",
+      "name": "browser-bridge",
+      "tools": [
+        "omo_browser_bridge"
+      ],
+      "rpc": [
+        "omo.browser.stop"
+      ],
+      "events": [
+        "input"
+      ]
+    },
+    {
+      "factory": "createDesktopToolkitComponent()",
+      "name": "desktop-toolkit",
+      "tools": [
+        "omo_desktop_toolkit"
+      ]
+    },
+    {
+      "factory": "createClaudeCodeComponent()",
+      "name": "claude-code"
+    },
+    {
+      "factory": "createCommentCheckerComponent()",
+      "name": "comment-checker",
+      "events": [
+        "turn_start",
+        "tool_result"
+      ]
+    },
+    {
+      "factory": "taskComponent",
+      "name": "task",
+      "events": [
+        "before_provider_request",
+        "session_before_compact",
+        "session_start",
+        "session_start",
+        "turn_start",
+        "tool_result",
+        "input",
+        "session_start",
+        "session_shutdown",
+        "session_start",
+        "session_shutdown",
+        "session_start",
+        "message_update",
+        "session_shutdown",
+        "context",
+        "session_before_reload",
+        "session_hold_changed",
+        "session_start",
+        "session_resumed",
+        "session_before_switch",
+        "session_before_compact",
+        "session_compact",
+        "session_shutdown",
+        "model_select",
+        "agent_end",
+        "before_agent_start",
+        "session_start",
+        "before_agent_start",
+        "session_resumed",
+        "session_shutdown",
+        "session_start",
+        "session_shutdown"
+      ],
+      "flags": [
+        "omo-task",
+        "omo-task-usage-hint"
+      ],
+      "defaults": {
+        "omo-task": true,
+        "omo-task-usage-hint": true
+      },
+      "rpc": [
+        "omo.modelRouting.resolve",
+        "omo.dag.list",
+        "omo.dag.snapshot",
+        "omo.dag.history",
+        "omo.dag.subscribe",
+        "omo.task.list",
+        "omo.task.send",
+        "omo.task.cancel",
+        "omo.task.output"
+      ],
+      "renderers": [
+        "senpi-task.completion",
+        "senpi-task.team-member-liveness",
+        "senpi-task.category-unavailable"
+      ],
+      "tools": [
+        "task",
+        "task_send",
+        "task_cancel",
+        "task_output",
+        "workflow",
+        "workpool",
+        "team_create",
+        "team_delete",
+        "task_create",
+        "task_get",
+        "task_list",
+        "task_update"
+      ],
+      "evalHandleHost": true,
+      "hints": [
+        "team_wait"
+      ],
+      "commands": [
+        "tasks",
+        "task-kill",
+        "dag"
+      ]
+    },
+    {
+      "factory": "createThreadComponent()",
+      "name": "thread",
+      "rpcRemoteSource": true,
+      "events": [
+        "session_start",
+        "session_start",
+        "tool_call",
+        "session_start",
+        "agent_start",
+        "external_message_admitted",
+        "message_start",
+        "message_end",
+        "agent_end",
+        "agent_settled",
+        "session_shutdown"
+      ],
+      "rpc": [
+        "omo.thread.ledger"
+      ],
+      "tools": [
+        "thread_create",
+        "thread_list",
+        "thread_read",
+        "thread_send",
+        "thread_interrupt",
+        "thread_retract",
+        "thread_close",
+        "thread_handoff",
+        "thread_rename",
+        "thread_set_model",
+        "thread_set_reasoning",
+        "thread_archive",
+        "harnesses",
+        "devices"
+      ]
+    },
+    {
+      "factory": "createMemoryComponent()",
+      "name": "memory",
+      "rpc": [
+        "omo.memory.sync.enable",
+        "omo.memory.sync.pending",
+        "omo.memory.sync.approve",
+        "omo.memory.sync.status",
+        "omo.memory.sync.devices",
+        "omo.memory.sync.features",
+        "omo.memory.sync.acknowledge",
+        "omo.memory.sync.disable",
+        "omo.memory.sync.recover",
+        "omo.memory.status",
+        "omo.memory.reflections",
+        "omo.memory.facts.apply"
+      ],
+      "events": [
+        "input",
+        "input_disposition",
+        "tool_result",
+        "session_compact",
+        "session_shutdown",
+        "session_start",
+        "session_shutdown",
+        "input",
+        "input_disposition",
+        "tool_call",
+        "before_agent_start",
+        "before_agent_start",
+        "before_agent_start",
+        "tool_call",
+        "tool_result",
+        "turn_end",
+        "agent_settled",
+        "session_start",
+        "agent_settled",
+        "agent_settled",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "tool_execution_end",
+        "session_shutdown",
+        "resources_discover",
+        "tool_call",
+        "tool_call",
+        "agent_end",
+        "agent_settled",
+        "session_compact",
+        "agent_settled",
+        "input",
+        "agent_start",
+        "session_compact",
+        "session_shutdown",
+        "session_abort",
+        "before_agent_start",
+        "session_start",
+        "session_shutdown"
+      ],
+      "entry": [
+        "senpi-memory.reflection-completion",
+        "senpi-memory.health",
+        "senpi-memory.reflection-parked",
+        "omo-memory:soul-updated",
+        "omo-memory:agreement-flagged",
+        "omo-kibitzer:recall",
+        "omo-kibitzer:nudged",
+        "omo-kibitzer:gate",
+        "omo-kibitzer:unavailable",
+        "omo-memorian:recall",
+        "omo-memorian:nudged",
+        "omo-memorian:gate",
+        "senpi-memory.session-binding"
+      ],
+      "tools": [
+        "memory"
+      ],
+      "commands": [
+        "palace",
+        "memory",
+        "memfs",
+        "remember",
+        "init",
+        "doctor",
+        "recompile",
+        "memory-repository",
+        "sleeptime",
+        "reflect",
+        "dream",
+        "search",
+        "people",
+        "facts",
+        "agreements"
+      ],
+      "bus": [
+        "config-watch:reloaded"
+      ]
+    },
+    {
+      "factory": "createConfigWatchComponent()",
+      "name": "config-watch",
+      "bus": [
+        "config-watch:ready",
+        "config-watch:register",
+        "config-watch:reloaded",
+        "config-watch:rejected"
+      ],
+      "events": [
+        "before_agent_start",
+        "session_shutdown"
+      ]
+    }
+  ]
+}

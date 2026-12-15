@@ -3,6 +3,7 @@ import { bindRun } from "./hooks.mjs"
 import { roleGuard } from "./guards.mjs"
 import { loop, loopOperations } from "./loop.mjs"
 import { memory } from "./memory.mjs"
+import {language, languageTools} from "./mcp/lsp.mjs"
 import { research } from "./research.mjs"
 import { review } from "./review.mjs"
 import { probes } from "./execution.mjs"
@@ -91,6 +92,7 @@ export const tools = [
       anchor: str("Locator within source"), group: str("Original, independent source group"), primary: bool,
       evidence: str("Observation"), counterSearch: str("Counter-search and result"), exception: str("Single-source justification"),
       resolution: str("Reasoned disposition of counterevidence"), withdrawn: bool, detail: bool }, ["action", "key"]),
+  ...languageTools,
 ]
 
 function validate(value, schema, field = "arguments") {
@@ -111,11 +113,17 @@ function validate(value, schema, field = "arguments") {
   }
 }
 
-export function invoke(ctx, name, args) {
+export function invoke(ctx, name, args,signal) {
   const spec = tools.find(t => t.name === name)
   check(spec, "Unknown OMO tool")
   validate(args, spec.inputSchema)
+  if(name.startsWith("lsp_")) return language(ctx,name,args,signal)
   const settings = config(ctx?.root, ctx?.home, ctx?.model)
+  if(ctx?.child) {
+    const read = name==="omo_status" || name==="omo_role" || (name==="omo_plan" && args.action==="inspect") ||
+      (name==="omo_loop" && args.operation==="help") || (name==="omo_research" && args.action==="audit")
+    check(read,"Workers may inspect the workspace. Leave workflow changes and private notes to the lead.")
+  }
   if (name === "omo_loop") return loop(ctx, args)
   if (name === "omo_role") {
     const denial = roleGuard(ctx?.root, ctx ?? {}, args.role)

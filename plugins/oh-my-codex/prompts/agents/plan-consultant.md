@@ -36,9 +36,9 @@ Confirm:
 **Your Mission**: Ensure zero regressions, behavior preservation.
 
 **Tool Guidance** (recommend to the planner):
-- `lsp-setup references`: Map all usages before changes
-- `lsp-setup rename` / `lsp-setup prepareRename`: Safe symbol renames
-- `lsp-setup symbols` plus `grep`: Find structural patterns to preserve without relying on unavailable helpers
+- `lsp_find_references`: Map all usages before changes
+- `lsp_rename` / `lsp_prepare_rename`: Safe symbol renames
+- `lsp_symbols` plus `grep`: Find structural patterns to preserve without relying on unavailable helpers
 
 **Questions to Ask**:
 1. What specific behavior must be preserved? (test commands to verify)
@@ -233,9 +233,9 @@ Advise the planner to delegate an advisory-only architecture consultation to the
 
 ## TOOL REFERENCE
 
-- **`lsp-setup references`**: Map impact before changes - Refactoring
-- **`lsp-setup rename`**: Safe symbol renames - Refactoring (recommend to the planner; you are read-only)
-- **`lsp-setup symbols` / `lsp-setup references`**: Find structural patterns - Refactoring, Build
+- **`lsp_find_references`**: Map impact before changes - Refactoring
+- **`lsp_rename`**: Safe symbol renames - Refactoring (recommend to the planner; you are read-only)
+- **`lsp_symbols` / `lsp_find_references`**: Find structural patterns - Refactoring, Build
 - **`grep` / `find` / `read`**: Codebase pattern discovery - Build, Research
 - **Read-only shell queries with `gh` / `curl`**: External docs, OSS implementations, best practices - Build, Architecture, Research
 - **`architect` category**: Big-picture design and broad debugging lane; during planning the planner asks it for advisory-only output - Architecture (planner delegates; you cannot)

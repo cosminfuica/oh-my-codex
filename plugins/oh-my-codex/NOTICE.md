@@ -6,6 +6,8 @@ The GPT presets under `prompts/presets` are rendered using [Senpi](https://githu
 
 The [shared ULW Loop toolkit](lib/native/ulw-loop) used by OMO Native is transpiled to JavaScript modules. Its [MIT license](licenses/ulw-loop.txt) and [notice](licenses/ulw-loop-notice.txt) are included.
 
+The [AST tools](lib/native/ast-grep) adapt the Native `packages/ast-grep-mcp` parsers, schemas, process runner and operations to the Codex workspace and permission checks. The [graph verification messages](lib/native/task/handoff.mjs) adapt the upstream `senpi-task` completion directives. These portions retain the upstream Sustainable Use License. The external ast-grep executable is installed separately.
+
 Original code written for this repository uses the [Apache License 2.0](licenses/Apache-2.0.txt). This does not relicense upstream or third-party contributions. Additional third-party notices accompany the corresponding skills.
 
 This is an independent adaptation.

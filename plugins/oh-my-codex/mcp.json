@@ -5,6 +5,21 @@
       "type": "stdio",
       "command": "node",
       "args": ["${PLUGIN_ROOT}/bin/server.mjs"]
+    },
+    "_ast_grep": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/server.mjs", "_ast_grep"]
+    },
+    "context7": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/server.mjs", "context7"]
+    },
+    "grep_app": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/server.mjs", "grep_app"]
     }
   }
 }

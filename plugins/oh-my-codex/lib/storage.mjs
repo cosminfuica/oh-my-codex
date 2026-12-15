@@ -123,13 +123,41 @@ export function sessionFile(id) {
   return `threads/${slug(id, "thread id")}.json`
 }
 
+const childFile = id => `children/${slug(id,"agent id")}.json`
+
+// Codex reports the parent session on SubagentStart but supplies the child
+// UUID as threadId on MCP requests. Only a host event can create this link.
+// The parent holds the live set so stop/interrupt revokes it atomically.
+export function bindChild(ctx,state,event) {
+  const id=event.agent_id
+  if(!id || id===ctx.session || state.interrupted) return
+  const binding={parent:ctx.session,worker:id,cwd:ctx.root,model:event.model??state.model,turn:event.turn_id}
+  write(ctx.data,childFile(id),binding)
+  state.children=[...(state.children??[]).filter(worker=>worker!==id),id].slice(-256)
+}
+
+function childContext(data,id) {
+  const link=json(data,childFile(id))
+  if(!link) return
+  const owner=json(data,sessionFile(link.parent))
+  check(link.worker===id && owner?.session===link.parent && owner.cwd===link.cwd &&
+    !owner.interrupted && owner.children?.includes(id),"Worker has no active OMO workspace binding")
+  const child=context(owner.cwd,id,data)
+  check(child.root===owner.cwd,"Worker workspace changed")
+  return {...child,child:true,permission:"read-only",turn:link.turn,model:link.model}
+}
+
 export function sessionContext(data, id) {
   check(data && id, "Missing Codex thread. Review the plugin hooks and start a fresh turn, or use the bundled CLI.")
   const bound = json(data, sessionFile(id))
+  if(!bound) {
+    const worker=childContext(data,id)
+    if(worker) return worker
+  }
   check(bound?.cwd && bound.session === id, "Thread has no OMO workspace binding. Trust the hooks and submit a prompt, or use the bundled CLI.")
   const ctx = context(bound.cwd, id, data)
   check(ctx.root === bound.cwd, "Workspace changed. Submit a new prompt before using OMO tools.")
-  return { ...ctx, permission: bound.permission, turn: bound.turn, model: bound.model,
+  return { ...ctx, permission: bound.permission, turn: bound.turn, model: bound.model, interrupted: bound.interrupted,
     planning: bound.planning, executing: bound.executing, planOnly: bound.planOnly, plans: bound.plans ?? [],
     reviewSpawns: bound.reviewSpawns ?? [], verifierSpawns: bound.verifierSpawns ?? [] }
 }

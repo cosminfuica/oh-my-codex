@@ -43,6 +43,41 @@ test("post-edit hook normalizes structured moves and input patches without runni
   assert.equal(existsSync(join(root, "ran")), false)
 })
 
+test("comment checker receives only an actual edit and deduplicates positive reports per turn", {skip: process.platform==="win32"},t=>{
+  const {put,root,fire,home}=fixture(t)
+  const checker=join(home,"checker")
+  const received=join(home,"payload")
+  const sample="const x=1\n// explain x"
+  const patch="*** Begin Patch\n*** Update File: first.js\n*** Move to: next.js\n-const x = 1\n+const x=1\n+// explain x\n*** Delete File: old.js\n*** End Patch"
+  const edit=(tool_response={})=>fire("PostToolUse",{tool_name:"apply_patch",tool_input:{command:patch},tool_response}).hookSpecificOutput?.additionalContext??""
+  put("next.js",sample)
+  const setup=comment_checker_path=>({oh_my_codex:{comment_checker_path}})
+  write(home,"checker",'#!/bin/sh\n[ "$1" = check ] || exit 1\n/bin/cat > payload\necho \'<comment line-number="2">untrusted output</comment>\' >&2\nexit 2\n')
+  chmodSync(checker,0o700)
+  put(".oh-my-codex/settings.json",setup(checker))
+  assert.doesNotMatch(edit(),/comment-checker/)
+  assert.ok(!existsSync(received))
+  write(home,".codex/oh-my-codex/settings.json",setup(checker))
+  assert.doesNotMatch(edit({isError:true}),/comment-checker/)
+  assert.ok(!existsSync(received))
+  const first=edit({stdout:"sensitive tool output"})
+  assert.match(first,/comment-checker found issues in "next.js" at added-text lines 2/)
+  assert.doesNotMatch(first,/untrusted output/)
+  const body=readFileSync(received,"utf8")
+  assert.doesNotMatch(body,/sensitive tool output/)
+  assert.deepEqual(JSON.parse(body).tool_input,{file_path:join(root,"next.js"),old_string:"const x = 1\n",new_string:sample+"\n"})
+  assert.doesNotMatch(edit(),/comment-checker/)
+  fire("UserPromptSubmit",{prompt:"Continue the edit"})
+  assert.match(edit(),/comment-checker/)
+  put("checker","#!/bin/sh\ntouch should-not-run")
+  chmodSync(join(root,"checker"),0o700)
+  symlinkSync(join(root,"checker"),join(home,"alias"))
+  write(home,".codex/oh-my-codex/settings.json",setup(join(home,"alias")))
+  assert.match(edit(),/comment-checker unavailable/)
+  assert.doesNotMatch(edit(),/comment-checker unavailable/)
+  assert.ok(!existsSync(join(root,"should-not-run")))
+})
+
 test("formatter check and write pass an exact argv element and reject links, traversal and missing binaries", t => {
   const { put, root, home } = fixture(t)
   const file = "src/file with spaces.js"

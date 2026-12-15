@@ -22,6 +22,10 @@ Use the complete `message` from `omo_task`, or call `omo_role` with e.g. `{"role
 
 ## Routes
 
+Use `_ast_grep` for local structural searches and the `oh_my_codex` LSP tools for references, definitions and diagnostics in trusted projects. When a task needs external public examples or documentation and access is permitted, discover `grep_app` or `context7`. Submit only public queries, excluding personal data, internal names, proprietary code and credentials. Do not contact a service just to activate it. Check the original source for important claims.
+
+For completed graph workers, follow the verification directive supplied with the assignment, wait or status result. Match all deliverables to the task, inspect artifacts and send precise corrections through the worker's actual handle. An assignment alone never establishes completion.
+
 - `explore` traces the local codebase. `librarian` checks external primary sources and version compatibility.
 - `executor` with a category owns implementation. Available categories are `quick`, `unspecified-low`, `unspecified-high`, `deep`, `ultrabrain`, `architect`, `artistry`, `visual-engineering`, `writing` and `git`. Old plans using `deep-low` or `deep-high` dispatch as `deep`.
 - `plan-consultant` and `plan-reviewer` require a user-requested planning session with a plan actually read or written, before execution. Use the [review protocol](../../ulw-plan/references/review.md).

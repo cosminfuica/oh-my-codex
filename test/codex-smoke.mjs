@@ -1,7 +1,7 @@
 // End-to-end host test. Use an ephemeral Codex home, a disposable workspace,
 // and a loopback Responses fixture. Never point this test at a user's home.
 import assert from "node:assert/strict"
-import { spawn, execFileSync } from "node:child_process"
+import { spawn, execFileSync,spawnSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
@@ -9,6 +9,8 @@ import { dirname, delimiter, join, resolve } from "node:path"
 import { createInterface } from "node:readline"
 import { once } from "node:events"
 import { classicWorkers, fingerprint } from "../scripts/senpi-context.mjs"
+import {binary} from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
+import {taskUsage} from "../plugins/oh-my-codex/lib/handoffs.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "omo-codex-")))
@@ -16,6 +18,8 @@ const cwd = join(temp, "project space")
 const home = join(temp, "codex home")
 const plugin = "oh-my-codex"
 const pluginId = plugin + "@" + plugin
+let sg
+try { sg = binary() } catch { /* Optional local executable. Discovery is always tested. */ }
 mkdirSync(home)
 mkdirSync(cwd)
 // Resolve shims before isolating HOME and the executable search path.
@@ -32,6 +36,7 @@ if (process.platform !== "win32") {
   const bin = join(temp, "bin")
   mkdirSync(bin)
   symlinkSync(process.execPath, join(bin, "node"))
+  if (sg) symlinkSync(sg,join(bin,"ast-grep"))
   standalonePath.unshift(bin)
 } else standalonePath.unshift(dirname(process.execPath))
 const env = { HOME: home, CODEX_HOME: home, PATH: standalonePath.join(delimiter),
@@ -40,6 +45,8 @@ for (const name of ["TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "LANG", "LC_ALL", "SH
   if (process.env[name]) env[name] = process.env[name]
 }
 const cli = (...args) => JSON.parse(execFileSync(codex, [...args, "--json"], { env, cwd, encoding: "utf8", timeout: 30000 }))
+const compiler = spawnSync("tsc",["--version"],{env,cwd,timeout:2500,encoding:"utf8"})
+const ts7 = /^Version (?:[7-9]|\d\d+)\./.test(compiler.stdout??"")
 const requests = []
 const hooks = []
 const errors = []
@@ -48,6 +55,7 @@ const workers = []
 const reviewers = []
 const verifiers = []
 const matrix = new Map()
+const roleProbes = new Map()
 let uuidJob
 const planPatch = "*** Begin Patch\n*** Add File: .oh-my-codex/plans/fixture.md\n+# Fixture\n+## Todos\n+- [ ] 1. Check fixture\n*** End Patch"
 const patch = "*** Begin Patch\n*** Add File: forbidden.txt\n+no\n*** End Patch"
@@ -81,7 +89,18 @@ const server = createServer(async (req, res) => {
   else requests.push(body)
   res.writeHead(200, { "content-type": "text/event-stream" })
   const id = "resp_" + requests.length
-  const command = matrixTask || reviewer || verifier ? null : worker ? (workers.length === 1 ?
+  const checkRole = matrixTask && /^\/root\/matrix_(?:librarian|code_reviewer|qa_executor)_/.test(matrixTask)
+  let probe
+  if(checkRole) {
+    const calls = roleProbes.get(matrixTask) ?? []
+    if(!calls.length) probe=`text(await tools.apply_patch(${JSON.stringify(patch.replace("forbidden.txt",matrixTask.slice(6)+".txt"))}))`
+    if(calls.length===1 && matrixTask.includes("_librarian_")) probe='text((await tools.mcp__oh_my_codex__omo_status({})).content)'
+    if(calls.length===2 && matrixTask.includes("_librarian_") && sg) probe='text((await tools.mcp___ast_grep__search({pattern:"newName($X)",language:"javascript",paths:["example.js"]})).content)'
+    calls.push(body)
+    roleProbes.set(matrixTask,calls)
+  }
+  const gateEdit = verifier && verifiers.length===1 ? `text(await tools.apply_patch(${JSON.stringify(patch.replace("forbidden.txt","gate-write.txt"))}))` : null
+  const command = checkRole ? probe : matrixTask || reviewer || verifier ? gateEdit : worker ? (workers.length === 1 ?
     `text(await tools.apply_patch(${JSON.stringify(planPatch.replace("fixture.md", "child.md"))}))` : null) : commands[requests.length-1]
   const msg = typeof command === "object" && command ? { type: "function_call", id: "fc" + requests.length,
     call_id: "fc_" + requests.length, namespace: "fork_context" in command ? "multi_agent_v1" : "collaboration",
@@ -151,7 +170,14 @@ async function exercise() {
     marketplacePath: join(root, ".agents/plugins/marketplace.json"), pluginName: plugin,
   })
   assert.ok(info.summary.installed && info.summary.enabled)
-  assert.deepEqual(info.mcpServers, ["oh_my_codex"])
+  const servers = {
+    oh_my_codex:["lsp_diagnostics","lsp_find_references","lsp_goto_definition","lsp_prepare_rename","lsp_rename","lsp_symbols",
+      "omo_loop","omo_memory","omo_plan","omo_research","omo_role","omo_status","omo_task","omo_workflow"],
+    _ast_grep:["rewrite","scan","search"],
+    context7:["query-docs","resolve-library-id"],
+    grep_app:["searchGitHub"],
+  }
+  assert.deepEqual(info.mcpServers.sort(), Object.keys(servers).sort())
   const skills = (await rpc("skills/list", { cwds: [cwd] })).data[0].skills.filter(s => s.pluginId === pluginId && s.enabled)
   const expectedSkills = readdirSync(join(root, "plugins", plugin, "skills")).map(s => plugin + ":" + s)
   assert.deepEqual(skills.map(s => s.name).sort(), expectedSkills.sort())
@@ -181,6 +207,7 @@ async function exercise() {
     const input = JSON.parse(request)
     assert.equal(input.model, model)
     assert.equal(input.reasoning.effort, "high")
+    assert.equal(request.split(JSON.stringify(taskUsage).slice(1,-1)).length,2,"one lead task usage message")
     for (const [file, hash] of [
       ["prompts/presets/" + preset + ".md", codexCore],
       ["skills/ultrawork/references/gpt.md", expected.codexDirective],
@@ -256,6 +283,16 @@ async function exercise() {
     if (uuid) uuidJob = undefined
     const request = matrix.get(key)
     assert.ok(request, "Expected a child request for " + name)
+    if(["librarian","code-reviewer","qa-executor"].includes(name) && !category) {
+      const calls=roleProbes.get(key)
+      assert.equal(calls?.length,name==="librarian"?(sg?4:3):2,"child issued all real tool calls")
+      assert.equal(existsSync(join(cwd,task_name+".txt")),false,name+" must not change the product")
+      assert.ok(request.includes(name==="librarian"?"OMO advisory workers are read-only":"Review and QA workers may only write"),name+" expected a scope guard")
+      if(name==="librarian"){
+        assert.ok(JSON.stringify(JSON.parse(calls[2]).input.at(-1)).includes(cwd),JSON.stringify(JSON.parse(calls[2]).input.at(-1)).slice(-510))
+        if(sg) assert.ok(JSON.stringify(JSON.parse(calls[3]).input.at(-1)).includes("metavariables"),JSON.stringify(JSON.parse(calls[3]).input.at(-1)).slice(-510))
+      }
+    }
     const { model, reasoning } = JSON.parse(request)
     assert.equal(model, expectedModel)
     assert.equal(reasoning.effort, name === "architect" ? "max" : "high")
@@ -280,8 +317,28 @@ async function exercise() {
   assert.equal(JSON.parse(workers[0]).reasoning.effort, "low")
   assert.equal(existsSync(join(cwd, "forbidden.txt")), false)
   const serverName = "oh_my_codex"
-  const { data } = await rpc("mcpServerStatus/list", { threadId, serverName })
-  assert.equal(data[0].runtimeStatus, "connected")
+  const { data } = await rpc("mcpServerStatus/list", { threadId })
+  for (const [server, tools] of Object.entries(servers)) {
+    const status = data.find(item=>item.name === server)
+    assert.equal(status?.runtimeStatus,"connected",JSON.stringify(data.map(({name,runtimeStatus})=>[name,runtimeStatus])))
+    assert.deepEqual(Object.keys(status.tools).sort(),tools)
+  }
+  const mcp = (server,tool,args) => rpc("mcpServer/tool/call",{threadId,server,tool,arguments:args})
+  for(const [server,tool] of [["context7","query-docs"],["grep_app","searchGitHub"]]) {
+    const invalid = await mcp(server,tool,{})
+    assert.equal(invalid.isError,true)
+    assert.match(invalid.content[0].text,/Missing (query|libraryId)/)
+  }
+  appendFileSync(join(cwd,"example.js"),"oldName(41)\n")
+  const params = {pattern:"oldName($X)",language:"javascript",paths:["example.js"]}
+  const denied = await mcp("_ast_grep","rewrite",{...params,rewrite:"newName($X)",apply:true})
+  assert.equal(denied.isError,true)
+  assert.match(denied.content[0].text,/disabled while planning/)
+  if (sg) {
+    const actual = await mcp("_ast_grep","search",params)
+    assert.ok(!actual.isError,JSON.stringify(actual.content))
+    assert.equal(JSON.parse(actual.content[0].text).matches[0].metavariables.single.X,"41")
+  }
   const call = async (tool, args = {}) => {
     const result = await rpc("mcpServer/tool/call", { threadId, server: serverName, tool, arguments: args })
     assert.ok(!result.isError, JSON.stringify(result.content))
@@ -290,6 +347,21 @@ async function exercise() {
   const infoStatus = await call("omo_status")
   assert.equal(infoStatus.workspace, cwd)
   assert.equal(infoStatus.thread, threadId)
+  const filePath="library.ts"
+  appendFileSync(join(cwd,filePath),"const original = 1\nexport const value = original\n")
+  const point={filePath,line:1,character:6}
+  const rename={...point,newName:"changed",apply:true}
+  const blockedRename=await mcp(serverName,"lsp_rename",rename)
+  assert.equal(blockedRename.isError,true)
+  assert.match(blockedRename.content[0].text,/disabled while planning/)
+  if(ts7){
+    assert.ok((await call("lsp_symbols",{filePath,scope:"document"})).result.some(s=>s.name==="value"))
+    assert.ok((await call("lsp_goto_definition",{filePath,line:2,character:22})).result.length)
+    assert.ok((await call("lsp_find_references",point)).result.length>=2)
+    assert.ok((await call("lsp_prepare_rename",point)).result)
+    assert.deepEqual((await call("lsp_rename",{...rename,apply:false})).applied,[])
+    assert.match(readFileSync(join(cwd,filePath),"utf8"),/^const original/)
+  }
   assert.equal((await call("omo_role", { role: "explore" })).role, "explore")
   assert.equal((await call("omo_loop", { operation: "help" })).ok, true)
   const review = (action, opts = {}) => call("omo_plan", { action, plan: "fixture", ...opts })
@@ -320,6 +392,19 @@ async function exercise() {
   await rpc("turn/start", { threadId, input: [{ type: "text", text: "ulw-execute the fixture" }] })
   assert.equal((await completed).status, "completed")
   const key = "proof"
+  if(ts7) {
+    assert.deepEqual((await call("lsp_rename",rename)).applied,[filePath])
+    assert.equal(readFileSync(join(cwd,filePath),"utf8"),"const changed = 1\nexport const value = changed\n")
+    assert.equal((await call("lsp_diagnostics",{filePath})).totalDiagnostics,0)
+  }
+  if (sg) {
+    const rewrite = await mcp("_ast_grep","rewrite",{...params,rewrite:"newName($X)",apply:true})
+    assert.ok(!rewrite.isError,JSON.stringify(rewrite.content))
+    assert.equal(readFileSync(join(cwd,"example.js"),"utf8"),"newName(41)\n")
+    const scan = await mcp("_ast_grep","scan",{inlineRules:"id: probe\nlanguage: javascript\nrule:\n  pattern: newName($X)",paths:["example.js"]})
+    assert.ok(!scan.isError,JSON.stringify(scan.content))
+    assert.equal(JSON.parse(scan.content[0].text).matches[0].rule.ruleId,"probe")
+  }
   await call("omo_workflow", { action: "start", key, nodes: [{ id: "a", prompt: "Check thread root", role: "explore" }] })
   const { assignments } = await call("omo_task", { action: "claim", key })
   const result = await call("omo_task", { action: "complete", key, id: "a", attempt: assignments[0].attempt,
@@ -340,7 +425,9 @@ async function exercise() {
   await rpc("turn/start", { threadId, input: [{ type: "text", text: "ulw independently verify the fixture" }] })
   assert.equal((await completed).status, "completed")
   await workerFinished
-  assert.equal(verifiers.length, 1)
+  assert.equal(verifiers.length, 2)
+  assert.ok(verifiers[1].includes("Review and QA workers may only write"))
+  assert.equal(existsSync(join(cwd,"gate-write.txt")),false)
   checkWorker(verifiers[0], "reviewer", "<skill name=")
   checkInstructions(verifiers[0], "agents", "gate-reviewer")
   const loadedSkill = readFileSync(join(install.installedPath, "skills/programming/SKILL.md"), "utf8")
@@ -386,7 +473,7 @@ async function exercise() {
   }
   assert.equal(existsSync(join(home, ".omo")), false)
   assert.equal(existsSync(join(cwd, ".omo")), false)
-  console.log(`PASS  ${init.userAgent}\n${skills.length} skills, ${ours.length} hooks, ${Object.keys(data[0].tools).length} MCP tools, ${Object.keys(expected.models).length} model inputs, ${matrix.size + 3} workers, reviewed writes and planning guard, standalone home`)
+  console.log(`PASS  ${init.userAgent}\n${skills.length} skills, ${ours.length} hooks, ${Object.keys(servers).length} servers, ${Object.values(servers).flat().length} MCP tools, AST ${sg?"search/rewrite/scan":"discovery only (no binary)"}, LSP ${ts7?"all six TypeScript tools":"discovery only (no TypeScript 7)"}, ${Object.keys(expected.models).length} model inputs, ${matrix.size + 3} workers, reviewed writes and planning guard, standalone home`)
 }
 
 let timer

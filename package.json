@@ -1,6 +1,6 @@
 {
   "name": "oh-my-codex",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Native OMO workflows for OpenAI Codex",
   "type": "module",
@@ -8,6 +8,8 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:codex": "node test/codex-smoke.mjs",
+    "test:mcp:live": "node scripts/check-mcp.mjs",
+    "audit:native": "node --test test/coverage.test.mjs",
     "verify:installed": "node scripts/verify-installed.mjs",
     "benchmark:replay": "node test/benchmark/replay.mjs",
     "check": "npm test && npm run test:codex",

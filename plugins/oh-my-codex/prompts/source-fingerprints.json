@@ -173,9 +173,9 @@
     "architect": "01a68fecd83df672d0010d10d1aabcc51cd14b43fb028bcaffd3a11ade1418b9"
   },
   "codexAgents": {
-    "explore": "2d0c60b02c4dd25bbb4a3c29a9dc577572672acd539dd1d91654c0d03c77c38b",
+    "explore": "96d3dc4b7dd4d74b53925785efddbe5613af83bd7fd07913b5ecb5aa18e2e4d1",
     "librarian": "83f0679cfa95ad7fced5b2cc1589d0f8bacf455e40a3f6d5a10eeaf45e557ba3",
-    "plan-consultant": "bd6ba54bc4fb8840a4bfc0fc16b03626c7137defef8079b63559343d3e651c82",
+    "plan-consultant": "b235c73455f25a36e05e93447e94783d4fbfc29ac65fefe43d4aa95a0069b574",
     "plan-reviewer": "eae9196fa46ac1524587e7d9d79e3abc2e074237f9ea0564349b7419f6c988ac",
     "code-reviewer": "36be4eb29a161afdfac71bd36c4c50b290a21e62e2f4f10605dd0191065a95c9",
     "qa-executor": "d54de67c7315fc29b4cccaabf278269c19289aa1772f28a7764b34d4039e5499",

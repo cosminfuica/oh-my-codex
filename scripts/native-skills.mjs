@@ -90,8 +90,9 @@ for (const name of ["frontend/ATTRIBUTION.md", "frontend/LICENSE-Apache-2.0.txt"
   "ast-grep/SOURCE", "ast-grep/scripts/ast_grep_helper.py", "ast-grep/install.sh", "ast-grep/install.ps1",
   "visual-qa/scripts/visual-qa.mjs", "ulw-research/ATTRIBUTION.md"]) copy(name)
 tree("ast-grep/references")
-skill("ast-grep", main("ast-grep").replace(/## OmO native:[\s\S]*?(?=## When to use)/,
-  "## Codex execution\n\nUse the installed CLI or the bundled Python wrapper under Codex's shell permissions. Read the match set before requesting any rewrite. Confirm that `sg` is ast-grep before invoking it.\n\n"))
+skill("ast-grep", main("ast-grep").replace("Use it as your default entry point.", "Use it as a fallback when the MCP server is unavailable.")
+  .replace(/## OmO native:[\s\S]*?(?=## When to use)/,
+  () => "## Codex execution\n\nDiscover `_ast_grep` in Codex and use `search`, `rewrite` or `scan` with workspace-relative paths. For example, call `search` with `{\"language\":\"javascript\",\"pattern\":\"console.log($$$ARGS)\",\"paths\":[\"src\"]}`. Use a preview first and read the complete match set. Only request `apply: true` for an authorized, in-scope change. Review the diff and run the project's checks. Links and control files are excluded from mutation.\n\nIf needed, use the installed CLI or bundled Python wrapper under Codex shell permissions. Confirm that `sg` is ast-grep before invoking it.\n\n"))
 skill("eval-integrity", main("eval-integrity"))
 skill("git", main("git")
   .replace(/^Load this skill with .+/m, "Use current repository and user instructions for git policy. Each command below runs through the Codex shell with `git` as its executable.")

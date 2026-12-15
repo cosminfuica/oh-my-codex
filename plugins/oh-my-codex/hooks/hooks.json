@@ -30,7 +30,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^(apply_patch|Edit|Write|Bash|update_plan|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?spawn_agent)$",
+        "matcher": "^(apply_patch|Edit|Write|Bash|update_plan|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|wait_agent)|multi_agent_v1([.:/]|__)?wait)$",
         "hooks": [
           {
             "type": "command",
@@ -84,7 +84,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^(apply_patch|Edit|Write|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|send_message|send_input|followup_task|resume_agent)|((functions|message_user)[.:/]?)?(request_user_input(_async)?|ask_user_question))$",
+        "matcher": "^(apply_patch|Edit|Write|Agent|(mcp__)?(_?ast_grep(__|[.:/])(rewrite|scan)|(oh_my_codex(__|[.:/]))?lsp_rename)|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|send_message|send_input|followup_task|resume_agent)|((functions|message_user)[.:/]?)?(request_user_input(_async)?|ask_user_question))$",
         "hooks": [
           {
             "type": "command",

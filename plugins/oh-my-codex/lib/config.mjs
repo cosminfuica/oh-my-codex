@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, normalize } from "node:path"
 import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
+import {skillAlias} from "./skills.mjs"
 
 // Tokenize strings first, so URLs and commas inside strings survive JSONC.
 export function parseConfig(text) {
@@ -74,7 +75,8 @@ export function settingsText(dir, base) {
 
 export function config(root, home, model) {
   const options = { presets: true, keywords: true, memory: true, recall: true, rules: true, checks: true,
-    continuation: true, advisor: true, concurrency: 4, diagnostics: true, format: { languages: {} } }
+    continuation: true, advisor: true, concurrency: 4, diagnostics: true, claimReceiptNudge:false, githubReminder:true,
+    disabledSkills:[], format: { languages: {} } }
   const efforts = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
   let custom = true
@@ -100,6 +102,16 @@ export function config(root, home, model) {
           }
         }
         if (personal && layer.oh_my_codex?.custom_prompts === false) custom = false
+        const checker = layer.oh_my_codex?.comment_checker_path
+        if(personal && typeof checker==="string" && isAbsolute(checker)) options.commentChecker=checker
+        if(layer.github_cli_reminder?.enabled===false) options.githubReminder=false
+        if (Array.isArray(layer.disabled_skills)) {
+          options.disabledSkills = [...new Set([...options.disabledSkills,
+            ...layer.disabled_skills.filter(s=>typeof s==="string" && /^[a-z0-9-]{1,80}$/.test(s)).map(skillAlias)])]
+        }
+        if(personal && typeof layer.oh_my_codex?.claim_receipt_nudge==="boolean") {
+          options.claimReceiptNudge=layer.oh_my_codex.claim_receipt_nudge
+        }
         const detector = layer.keyword_detector
         if (detector?.disabled_keywords?.includes("ultrawork") ||
             (Array.isArray(detector?.enabled_expansions) && !detector.enabled_expansions.includes("ultrawork"))) {

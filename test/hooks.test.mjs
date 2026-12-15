@@ -179,7 +179,8 @@ test("rules match relevant patches once per session, reappear on compaction and 
 
 test("successful checks count after an edit, unrelated Bash outcomes do not", t => {
   for (const [command, code, blocked] of [["npm test", 0, false], ["npm test", 1, true], ["pwd", 0, true]]) {
-    const { fire } = fixture(t)
+    const { fire, home } = fixture(t)
+    write(home,".codex/oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
     fire("UserPromptSubmit", { prompt: "ulw verify" })
     fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command: "*** Add File: a.ts\n+42" } })
     fire("PostToolUse", { tool_name: "Bash", tool_input: { command }, tool_response: { exit_code: code } })
@@ -189,7 +190,8 @@ test("successful checks count after an edit, unrelated Bash outcomes do not", t 
 
 test("Codex Node summaries can clear a prior failure. A worker's tests cannot verify the lead's result", t => {
   for (const [agent_id, blocked] of [[undefined, false], ["worker", true]]) {
-    const { fire } = fixture(t)
+    const { fire, home } = fixture(t)
+    write(home,".codex/oh-my-codex/settings.json",{oh_my_codex:{claim_receipt_nudge:true}})
     fire("UserPromptSubmit", { prompt: "ulw verify" })
     fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command: "*** Add File: a.mjs\n+42" } })
     const tool = { tool_name: "Bash", tool_input: { command: "node --test" } }

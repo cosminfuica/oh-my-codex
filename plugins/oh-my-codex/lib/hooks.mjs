@@ -1,12 +1,12 @@
 import { join } from "node:path"
 import { mkdirSync } from "node:fs"
-import { context, json, locked, sessionFile, slug, write } from "./storage.mjs"
+import { bindChild,context, json, locked, sessionFile, slug, write } from "./storage.mjs"
 import { config } from "./config.mjs"
 import { advice } from "./advisor.mjs"
 import { arming, binding, detect, wantsStop } from "./keywords.mjs"
 import { calibration, directive, presetFor } from "./prompts.mjs"
-import { agentType, observePlanning, preTool, workerStop } from "./guards.mjs"
-import { observe, unsupported } from "./receipts.mjs"
+import { agentType, correlateLaunch,observePlanning, preTool,trackLaunch,workerStop } from "./guards.mjs"
+import { completedResult, observe, recordClaims } from "./receipts.mjs"
 import { remainingLoop } from "./loop.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
@@ -15,10 +15,12 @@ import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
 import { recall } from "./memory.mjs"
 import { patchInfo, projectRules } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
+import {commentFeedback} from "./comments.mjs"
 import { getRun } from "./workflow.mjs"
+import {commandSkill} from "./skills.mjs"
+import {graphCheck,taskUsage} from "./handoffs.mjs"
 import { ready } from "./graph.mjs"
 
-const execution = ["ultrawork", "ulw-execute", "ulw-loop", "mass-ulw"]
 const continuation = "OMO checkpoint reminder."
 const threadLock = id => sessionFile(id) + ".lock"
 const noAction = {}
@@ -111,16 +113,22 @@ function stop(ctx, state, event, settings) {
     }
     return { decision: "block", reason: `${continuation} This turn still has unfinished work in ${run.key}. Check omo_status for that key. Continue only the requested work, or report a concrete blocker and pause the run.` }
   }
-  if (settings.checks && (state.modes?.some(m => execution.includes(m)) || state.timeline?.edits.length)) {
-    const nudge = unsupported(state, text)
+  if (settings.checks) {
+    const nudge = recordClaims(state, text,settings.claimReceiptNudge)
     if (nudge) return { decision: "block", reason: `${continuation} ${nudge}` }
   }
   return noAction
 }
 
 function editFeedback(ctx, state, event, settings, plugin) {
+  if(/^(?:(?:collaboration|multi_agent_v1)(?:[.:/]|__)?)?wait_agent$|^multi_agent_v1(?:[.:/]|__)?wait$/.test(event.tool_name)){
+    if(event.agent_id || completedResult(event.tool_response).failed || event.tool_response?.timed_out) return []
+    const run = currentRun(ctx,state)
+    if(run?.mode==="graph" && run.status==="active" && run.nodes.some(n=>n.worker && n.status==="running")) return [graphCheck(state.model,"node")]
+    return []
+  }
   if (event.tool_name === "update_plan") {
-    if (!state.armed || state.sized || !event.tool_input?.plan?.length) return []
+    if (!state.armed || state.sized || !event.tool_input?.plan?.length || completedResult(event.tool_response).failed) return []
     state.sized = true
     return [TODO_FANOUT_REMINDER, "Delegate only when the host and user allow it."]
   }
@@ -129,12 +137,13 @@ function editFeedback(ctx, state, event, settings, plugin) {
   if (typeof command !== "string") return []
   if (event.tool_name === "Bash") {
     if (settings.checks && !event.agent_id) observe(ctx, state, event)
-    if (settings.checks && !state.githubHint && !event.agent_id && /\bgh\b/i.test(command) && lineRunsGh(command.slice(0, 32768))) {
+    if (settings.checks && settings.githubReminder && !settings.disabledSkills.includes("github") && !state.githubHint && !event.agent_id && /\bgh\b/i.test(command) && lineRunsGh(command.slice(0, 32768))) {
       state.githubHint = true
       return [`OMO GitHub reminder. Use the connected GitHub tools where available. For missing operations use the approved CLI. See ${join(plugin, "skills/github/SKILL.md")} for review, evidence and head checks.`]
     }
     return []
   }
+  if(completedResult(event.tool_response).failed) return []
   const { files, warnings } = patchInfo(ctx.root, command, event.tool_input)
   if (!files.length) return []
   if (settings.checks) observe(ctx, state, event, files)
@@ -147,7 +156,9 @@ function editFeedback(ctx, state, event, settings, plugin) {
   const postEdit = settings.checks && changed.length && !state.planOnly
     ? postEditHint(ctx.root, changed, settings, plugin) : ""
   if (postEdit) state.postEdit = [...notified, ...changed].slice(-100)
-  return [reference("Matching OMO rules", fresh), postEdit, ...(settings.checks && state.modes?.length ? warnings : [])]
+  const comments=settings.checks && settings.commentChecker && !state.planOnly &&
+    commentFeedback(ctx,state,event,files,settings.commentChecker)
+  return [reference("Matching OMO rules", fresh), postEdit, comments, ...(settings.checks ? warnings : [])]
 }
 
 export function hook(event, { data, plugin, home }) {
@@ -163,6 +174,7 @@ export function hook(event, { data, plugin, home }) {
     const previousPreset = presetFor(state.model)
     if (event.model && ["SessionStart", "UserPromptSubmit"].includes(type)) state.model = event.model
     const settings = config(ctx.root, home, event.tool_input?.model ?? event.model ?? state.model)
+    const enabled = name => !settings.disabledSkills.includes(name)
     let output = noAction
     if (type === "SessionStart") {
       state.permission = event.permission_mode
@@ -170,33 +182,44 @@ export function hook(event, { data, plugin, home }) {
       state.postEdit = []
       const run = currentRun(ctx, state)
       const continuing = event.source === "compact" && !state.interrupted
+      const guide = !event.agent_id && !state.taskGuidance && settings.presets && presetFor(state.model)
+      if(guide) state.taskGuidance=true
+      if(event.source==="compact") state.sized=false
       if (event.source === "compact") state.armed = Boolean(continuing && state.armed && state.modes?.length && settings.keywords)
       const hint = run && ["active", "blocked", "paused"].includes(run.status)
         ? recovery(run) : ""
       output = extra(type, [
         settings.presets && calibration(state.model),
+        guide && taskUsage,
         settings.rules && reference("OMO project context", projectRules(ctx.root)),
-        settings.advisor && !event.agent_id && event.source === "startup" && advice(ctx),
+        settings.advisor && enabled("init-deep") && !event.agent_id && event.source === "startup" && advice(ctx),
         continuing && settings.keywords && directions(state.modes, plugin, state.armed || undefined, state.bound), hint, ...settings.warnings,
         state.loop && "Read omo_loop status and the current brief, goals and ledger before resuming the requested loop.",
       ])
     } else if (type === "UserPromptSubmit") {
       const prompt = event.prompt ?? ""
       const automatic = prompt.startsWith(continuation) && state.continued
+      const command = !automatic && commandSkill(prompt)
       state.turn = event.turn_id
       state.permission = event.permission_mode
       if (!automatic) {
+        delete state.launchGroup
         state.interrupted = wantsStop(prompt)
-        state.modes = settings.keywords && !state.interrupted ? detect(prompt) : []
+        if(state.interrupted) state.children=[]
+        state.modes = settings.keywords && !state.interrupted ? detect(prompt).filter(enabled) : []
+        if(command && enabled(command) && settings.keywords &&
+          ["ultrawork","ulw-plan","ulw-execute","ulw-research","ulw-loop","mass-ulw","hyperplan"].includes(command) &&
+          !state.modes.includes(command)) state.modes.unshift(command)
         state.bound = state.modes.length ? binding(prompt).filter(m => state.modes.includes(m)) : []
         // A reply accepting the planning brief authorizes writing a plan only.
         // Do not trap a later independent request in the previous workflow.
-        if (state.planOnly && settings.keywords && !state.interrupted && !state.modes.length &&
+        if (state.planOnly && enabled(state.planOnly) && settings.keywords && !state.interrupted && !state.modes.length &&
           /^\s*(?:(?:yes|ok(?:ay)?|approved?|continue|proceed|go ahead|change approach|write (?:the )?plan|skip review|revise (?:the )?plan)\b|<send_user_message_question_reply>)/i.test(prompt) &&
           !/\b(?:implement|execute|start work|build it)\b/i.test(prompt)) state.modes = [state.planOnly]
         state.planOnly = state.modes.find(mode => ["ulw-plan", "hyperplan"].includes(mode))
         state.continued = false
         state.githubHint = false
+        state.commentReports=[]
         state.postEdit = []
         state.nudged = []
         state.active = []
@@ -213,14 +236,23 @@ export function hook(event, { data, plugin, home }) {
       }
       const fragments = [
         settings.presets && previousPreset !== presetFor(state.model) && calibration(state.model),
+        command && !enabled(command) && `The requested ${command} skill is disabled in Oh My Codex settings.`,
+        command && enabled(command) && !state.modes?.includes(command) &&
+          `The user selected ${command}. Read ${join(plugin,"skills",command,"SKILL.md")} in full if not already loaded. Follow it subject to host permissions.`,
         directions(state.modes, plugin, full, state.bound),
       ]
+      if(!event.agent_id && !state.taskGuidance && settings.presets && presetFor(state.model)) {
+        state.taskGuidance=true
+        fragments.push(taskUsage)
+      }
       if (!automatic && settings.memory && settings.recall && !state.interrupted) {
         try { fragments.push(reference("Relevant local OMO notes", recall(ctx, prompt))) }
         catch { fragments.push("OMO project memory could not be read. Inspect it with omo_memory before relying on it.") }
       }
       output = extra(type, fragments)
     } else if (type === "Interrupt") {
+      delete state.launchGroup
+      state.children=[]
       state.interrupted = true
       state.armed = false
       state.active = []
@@ -229,14 +261,19 @@ export function hook(event, { data, plugin, home }) {
       if (output.decision) state.continued = true
     } else if (type === "PreToolUse") {
       output = preTool(ctx, state, event, settings)
+      trackLaunch(state,event,output.hookSpecificOutput)
     } else if (type === "PostToolUse") {
+      correlateLaunch(state,event)
       output = extra(type, editFeedback(ctx, state, event, settings, plugin))
     } else if (type === "SubagentStop") {
       output = settings.continuation ? workerStop(state, event) : noAction
-    } else if (type === "SubagentStart" && (state.modes?.length || state.active?.length || agentType(event.agent_type))) {
+      if(!output.decision && state.children) state.children=state.children.filter(id=>id!==event.agent_id)
+    } else if (type === "SubagentStart") {
+      bindChild(ctx,state,event)
+      correlateLaunch(state,event)
       const role = agentType(event.agent_type)
       const named = role && profile(role, undefined, settings.efforts, event.model ?? state.model, settings.personas)
-      output = extra(type, [
+      if (state.modes?.length || state.active?.length || named) output = extra(type, [
         named && settings.presets && calibration(event.model ?? state.model, named.kind),
         named?.instructions,
         "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",

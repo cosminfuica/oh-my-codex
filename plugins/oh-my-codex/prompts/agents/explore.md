@@ -62,7 +62,7 @@ Your response has **FAILED** if:
 ## Tool Strategy
 
 Use the right tool for the job:
-- **Semantic search** (definitions, references): LSP tools (lsp-setup definition, lsp-setup references, lsp-setup symbols, lsp-setup diagnostics)
+- **Semantic search** (definitions, references): LSP tools (lsp_goto_definition, lsp_find_references, lsp_symbols, lsp_diagnostics)
 - **Structural patterns** (function shapes, class structures): combine LSP symbols/references with focused grep and read calls
 - **Text patterns** (strings, comments, logs): grep
 - **File patterns** (find by name/extension): find

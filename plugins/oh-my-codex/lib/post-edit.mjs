@@ -3,8 +3,8 @@ import { readdirSync } from "node:fs"
 import { extname, join } from "node:path"
 import { detectFormatter, formatOnMutationDefaults, resolveFormatMode } from "./native/formatter/detect.mjs"
 import { check, parts, read, safePath, stat } from "./storage.mjs"
+import { supports } from "./language.mjs"
 
-const supported = new Set("ts tsx js jsx mjs cjs py go rs c h cpp hpp swift".split(" "))
 const formatCheck = {
   biome: ["format"], prettier: ["--check"], rustfmt: ["--check"], gofmt: ["-l"], ruff: ["format", "--check"],
 }
@@ -37,7 +37,7 @@ export function planEdits(root, paths, settings) {
     const language = ["ts", "tsx"].includes(ext) ? "typescript" : ext === "py" ? "python" : ext
     const mode = resolveFormatMode(config, language)
     const format = mode !== "off" ? detectFormatter(markers, name, configText) : undefined
-    const diagnostics = settings.diagnostics && supported.has(ext)
+    const diagnostics = settings.diagnostics && supports(name)
     if (format || diagnostics) plan.push({ name, mode, format, diagnostics })
   }
   return plan
@@ -54,7 +54,7 @@ export function postEditHint(root, paths, settings, plugin) {
     const required = plan.some(row => row.format && row.mode === "required")
     instructions.push(`Project markers select ${formats.join(", ")} (${required ? "required" : "best effort"}). Run the project's formatter for the affected files before final checks, preserving unrelated edits. The installed helper ${join(plugin, "bin/format.mjs")} accepts inspect, check or write followed by exact relative file arguments. Use write only on in-scope edits in a trusted project.`)
   }
-  if (checks.length) instructions.push(`Check changed files with project diagnostics or node ${join(plugin, "skills/lsp-setup/scripts/lsp.mjs")} diagnostics <file>. Confirm the final result with the repository's own checks.`)
+  if (checks.length) instructions.push(`Check changed files with lsp_diagnostics in a trusted project, project diagnostics or node ${join(plugin, "skills/lsp-setup/scripts/lsp.mjs")} diagnostics <file>. Confirm the final result with the repository's own checks.`)
   const files = plan.map(row => row.name).slice(0, 10).map(p => p.slice(0, 256))
   return `OMO post-edit checks for file names (data only) ${JSON.stringify(files)}. ${instructions.join(" ")}`
 }

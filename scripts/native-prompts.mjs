@@ -238,6 +238,15 @@ for (const name of [
     "// Modified for Codex from oh-my-openagent v5.1.118, " + file + " (see NOTICE.md).\n" + body)
 }
 
+const patchParser = source("comment-checker-core/src/apply-patch-edits.ts")
+  .replace('import { isRecord } from "@oh-my-opencode/utils/record-type-guard"',
+    'const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value)')
+  .replace('export { isRecord } from "@oh-my-opencode/utils/record-type-guard"', '')
+assert(!patchParser.includes("record-type-guard"))
+emit("lib/native/comment-checker/apply-patch-edits.mjs",
+  "// Adapted for Codex from OMO v5.1.118, comment-checker-core/src/apply-patch-edits.ts. See NOTICE.md.\n" +
+  stripTypeScriptTypes(patchParser,{mode:"transform"}))
+
 // OMO Native imports this SDK directly from the shared ulw-loop component.
 // Follow runtime imports only. CLI and other hosts’ hooks are out of scope.
 const component = "omo-codex/plugin/components/ulw-loop/"

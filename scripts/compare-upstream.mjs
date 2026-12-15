@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { classicWorkers, codexAgent, codexCategory, codexCore, codexDirective, coreOf, fingerprint,
-  taskManagementOf } from "./senpi-context.mjs"
+  taskManagementOf, selectedTools,workerTools } from "./senpi-context.mjs"
+import {NATIVE_USAGE_DIGEST} from "../plugins/oh-my-codex/lib/native/task/handoff.mjs"
 
 const plugin = resolve(import.meta.dirname, "../plugins/oh-my-codex")
 const read = file => readFileSync(join(plugin, file), "utf8")
@@ -57,8 +58,8 @@ const server = createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/v1/responses") { res.writeHead(404).end(); return }
   let body = ""
   for await (const chunk of req) body += chunk
-  const { model, input, reasoning } = JSON.parse(body)
-  requests.push({ model, input, reasoning })
+  const { model, input, reasoning,tools } = JSON.parse(body)
+  requests.push({ model, input, reasoning,tools:tools.map(t=>t.name).sort() })
   const msg = { type: "message", id: "msg_1", role: "assistant", status: "completed",
     content: [{ type: "output_text", text: responseText, annotations: [] }] }
   const base = { id: "resp_1", model, output: [], status: "in_progress" }
@@ -111,6 +112,10 @@ async function check(model, env) {
   const request = requests.pop()
   assert.equal(request.model, model)
   assert.equal(request.reasoning.effort, "high")
+  const usage = request.input.map(content).filter(t=>t.startsWith("<omo-senpi-task>"))
+  assert.equal(usage.length,1,"once per session task guidance")
+  assert.equal(fingerprint(usage[0]),NATIVE_USAGE_DIGEST)
+  assert.deepEqual(request.tools,[...selectedTools].sort())
   const system = content(request.input.find(m => m.role === "developer"))
   const directives = request.input.map(content).filter(t => t.startsWith("<ultrawork-mode>"))
   assert.equal(directives.length, 1)
@@ -141,6 +146,8 @@ async function checkWorker(name, env, model = "gpt-6.3-astra", templateName = na
   const child = calls.at(-2)
   assert.equal(child.model, model)
   assert.equal(child.reasoning.effort, config.reasoning)
+  const allowed = category ? selectedTools : workerTools[reviewer?"reviewer":"advisory"]
+  assert.deepEqual(child.tools,[...allowed].sort(),name+" Native tool surface")
   const system = content(child.input.find(m => m.role === "developer"))
   const task = content(child.input.at(-1))
   const source = category ? expected.models[model] : expected.workers[model][reviewer ? "reviewer" : "advisory"]

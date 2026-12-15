@@ -1,5 +1,6 @@
 import { check, json, list, locked, now, slug, string, write } from "./storage.mjs"
 import { brief } from "./roles.mjs"
+import {graphCheck} from "./handoffs.mjs"
 import { buildNodes, ready, reset, retry, settle, validate } from "./graph.mjs"
 import { loadPlan, planProjection } from "./plans.mjs"
 import { evidence, verify } from "./evidence.mjs"
@@ -63,6 +64,7 @@ export function status(ctx, args, settings) {
     const result = { ...details(run, settings.concurrency), owned: run.session === session }
     if (args.id) {
       result.task = findNode(run, args.id)
+      if(run.mode==="graph" && result.task.worker) result.verification=graphCheck(ctx.model,"node")
       result.history = run.ledger.filter(event => event.id === args.id).slice(-20)
     }
     if (args.detail === "ledger") Object.assign(result, ledgerPage(run.ledger, args))
@@ -250,7 +252,7 @@ function claim(ctx, run, args, settings) {
     node.attempt++
     node.claimedAt = now()
     if (run.plan) node.opened ??= now()
-    const assignment = brief(node, run, settings.efforts, ctx.model, settings.personas)
+    const assignment = brief(node, run, settings.efforts, ctx.model, settings.personas,settings.disabledSkills)
     log(run, "claimed", { id: node.id, attempt: node.attempt, opened: node.opened,
       skillDigests: assignment.skillDigests, missingSkills: assignment.missingSkills })
     return assignment
@@ -313,6 +315,10 @@ export function task(ctx, args, settings) {
     if (!assignments) update(ctx, run, args)
     settle(run)
     commit(ctx, run)
-    return { ...details(run, settings.concurrency), assignments }
+    // Codex owns background delivery. Supply Native's lead-only reminder
+    // at binding, on visible agent waits, and on the terminal graph result.
+    const verification = run.mode==="graph" && (args.action==="assign" || run.status==="completed")
+      ? graphCheck(ctx.model,run.status==="active"?"node":"run") : undefined
+    return { ...details(run, settings.concurrency), assignments,verification }
   })
 }

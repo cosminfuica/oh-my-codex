@@ -111,7 +111,9 @@ test("stdio server negotiates MCP, returns tool errors, and never accepts a call
   assert.equal(result[0].code, -32601)
   assert.equal(result[1].protocolVersion, "2025-11-25")
   assert.equal(result[2], undefined)
-  assert.deepEqual(result[3].tools.map(t => t.name).sort(), ["omo_loop", "omo_memory", "omo_plan", "omo_research", "omo_role", "omo_status", "omo_task", "omo_workflow"])
+  assert.deepEqual(result[3].tools.map(t => t.name).sort(), [
+    "lsp_diagnostics", "lsp_find_references", "lsp_goto_definition", "lsp_prepare_rename", "lsp_rename", "lsp_symbols",
+    "omo_loop", "omo_memory", "omo_plan", "omo_research", "omo_role", "omo_status", "omo_task", "omo_workflow"])
   assert.ok(result[4].isError)
   assert.equal(JSON.parse(result[5].content[0].text).workspace, root)
   assert.ok(result[6].isError)

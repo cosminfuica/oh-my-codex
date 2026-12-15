@@ -64,8 +64,6 @@ export function codexAgent(persona) {
     .replace(/- bash is not a general shell[^\n]*[\s\S]+?(?=## )/, "- Use the host’s read-only web and GitHub search capabilities for remote research. Restrict command-line retrieval to read-only gh queries and HTTPS GET. No cloning, uploads or filesystem writes. State any retrieval limit.\n\n")
     .replace(/use the structured read-only bash broker[^\n]+/, "use approved read-only GitHub or HTTPS retrieval requests.")
     .replaceAll("Structured read-only `bash`", "Read-only shell queries")
-    .replaceAll(/lsp_(goto_definition|find_references|symbols|diagnostics|rename|prepare_rename)/g, (_, method) =>
-      "lsp-setup " + ({ goto_definition: "definition", find_references: "references", prepare_rename: "prepareRename" }[method] ?? method))
     .replace(/^When the session routes bash through eval[^\n]+\n\n/m, "")
     .replace(/Write your report artifact to ([^,]+), where you read .*?\. (Include |The report must)/,
       "Write your report artifact to $1 in the assigned evidence directory. If no path is assigned or writes are unavailable, return the report inline for the lead to save. $2")

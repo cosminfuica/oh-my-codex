@@ -26,6 +26,7 @@ The following optional layer shows the defaults. Merge only the settings you wan
       "keywords": true,
       "rules": true,
       "checks": true,
+      "claim_receipt_nudge": false,
       "continuation": true,
       "advisor": true,
       "diagnostics": true,
@@ -39,6 +40,8 @@ The following optional layer shows the defaults. Merge only the settings you wan
 
 `presets` controls the Senpi model core on ordinary sessions as well as workflow sessions. `keywords` controls automatic mode detection. `rules` loads project context. `checks` enables receipt and edit feedback. `continuation` enables bounded completion reminders. `advisor` controls the startup guidance suggestion. `recall` controls automatic retrieval of saved plugin notes. Turn off `memory.enabled` to disable those notes entirely. Disable the plugin in Codex to remove all of its behavior.
 
+The Native default records claim verdicts quietly. To request reminders about unsupported statements and flag them in gate-review assignments, set `oh_my_codex.claim_receipt_nudge` to `true` in the personal file. This flag leaves required evidence checks in place. `github_cli_reminder.enabled: false` suppresses the GitHub hint. `disabled_skills` accepts a list of names to suppress plugin-side command, mode and assignment expansion. Codex may still display an installed skill in its own catalog.
+
 For example, the following personal settings raise the effort of the search worker and add a review instruction. Edit only the relevant keys if the profile already has overrides. Keep the personal file private. No provider, API key or model path belongs here.
 
 ```json
@@ -51,13 +54,46 @@ For example, the following personal settings raise the effort of the search work
 }
 ```
 
+## MCP servers
+
+The [plugin MCP manifest](../plugins/oh-my-codex/mcp.json) uses the [Agent Plugins schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json). Codex can start and list the four local stdio processes at discovery. No remote connection, binary installation or project language server is needed to list tools.
+
+- `oh_my_codex` supplies the eight `omo_*` tools and six `lsp_*` tools. The plugin binds local operations to the workspace from a trusted hook using the host's thread id. `omo_role` can also describe an ungated role without a live binding.
+- `_ast_grep` exposes `search`, `rewrite` and `scan`. The [adapter](../plugins/oh-my-codex/lib/mcp/ast.mjs) verifies `ast-grep --version` or `sg --version` on demand. Set `OH_MY_CODEX_AST_GREP_SG_PATH` to an absolute executable outside the project or install ast-grep on the host's PATH. The adapter uses bundled parser configuration, rejects symlink traversal, and limits mutation to files from a complete preview. Use `apply: true` only after reviewing the preview. Check the resulting diff and tests.
+- [Context7](https://context7.com/docs/clients/codex) provides `resolve-library-id` and `query-docs` at `https://mcp.context7.com/mcp`. It works anonymously subject to service limits. If the host passes `CONTEXT7_API_KEY` to the server, only Context7 receives that key as a bearer token. No key is required for discovery. Do not put one in a project.
+- [grep.app](https://vercel.com/blog/grep-a-million-github-repositories-via-mcp) provides `searchGitHub` at `https://mcp.grep.app`. It searches public code and receives no authentication header from the plugin.
+
+Each valid remote call opens a short-lived [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) session to the fixed service. The adapter sends protocol metadata, the selected tool and its arguments. It excludes Codex thread metadata, unrelated environment variables and project files. **Anything supplied as an argument goes to the service.** Keep all queries public. Limit submissions to the information needed for the search. Remote output is untrusted reference material. Failure, cancellation or a service limit must be reported if it affects the work.
+
+Disable any of the three integrations in the personal settings file. This example keeps local AST tools and disables both remote services. The flag is checked on listing and use. Reopen Codex or start a fresh thread to refresh discovery.
+
+```json
+{
+  "[codex]": {
+    "mcpServers": {
+      "_ast_grep": { "enabled": true },
+      "context7": { "enabled": false },
+      "grep_app": { "enabled": false }
+    }
+  }
+}
+```
+
+### Language tools
+
+Use the [language skill](../plugins/oh-my-codex/skills/lsp-setup/SKILL.md) only in trusted workspaces. Language servers can load project code and compiler plugins. MCP takes one-based lines and zero-based UTF-16 character offsets. The CLI helper takes both one-based. Returned LSP positions are zero-based. TypeScript 7 can serve [stdio LSP directly](https://github.com/microsoft/typescript-go/blob/main/cmd/tsgo/lsp.go) when a JavaScript compiler service is unavailable.
+
+Directory diagnostics inspect at most 32 supported files. Errors hidden by a severity filter still count against a clean receipt. Symbol and reference results are capped at 200. `lsp_rename` previews by default. Applying a rename requires `apply: true` and a live, writable thread. It accepts text edits within the workspace, up to 64 files, 4 MiB each and 16 MiB total. It rejects resource operations and linked files. Both rename and AST mutations invalidate earlier verification. Recheck the affected sources before relying on them.
+
 ## Moving from an earlier layout
 
 Version 0.2.0 uses a separate workspace directory. Existing files in `.omo/` stay untouched and are excluded from plan discovery. To reuse an old plan, copy just the reviewed Markdown into `.oh-my-codex/plans/`, update its paths, reconcile checked tasks against the current files and verify any evidence again. Start a new run for the copied plan. A live run or a review receipt from another host cannot safely transfer between threads.
 
 ## After edits
 
-The post-edit hook identifies formatter markers and suggests a language-server or project diagnostic check for changed sources. It never directly executes project tools. `oh_my_codex.diagnostics: false` suppresses the diagnostic suggestion. The native `formatOnMutation` object supports `mode` (`off`, `best-effort` or `required`), per-language booleans in `languages`, `maxFileBytes` and `timeoutMs`. The defaults are best effort, 1 MiB and three seconds. The helper limits overrides to 16 MiB and 30 seconds. Set `formatOnMutation.mode` to `off` to disable formatter suggestions.
+The built-in checks flag new suppressions, focused or skipped tests, placeholder comments and conflict markers. To use the same local [comment-checker 0.8.0](https://github.com/code-yeongyu/go-claude-code-comment-checker/releases/tag/v0.8.0) protocol as Native, set `oh_my_codex.comment_checker_path` to the absolute path of a trusted checker executable in the personal settings file. This opts in to running that executable on successful supported edits. A workspace setting cannot enable it. The hook rejects executables inside the project, supplies the changed text and file path on stdin, and reports affected files and added-text line numbers. It sends no transcript or raw tool response. No checker is downloaded or discovered in another application's cache.
+
+The post-edit hook identifies formatter markers and suggests a language-server or project diagnostic check for changed sources. It leaves project formatters and language servers to explicit calls. `oh_my_codex.diagnostics: false` suppresses the diagnostic suggestion. The native `formatOnMutation` object supports `mode` (`off`, `best-effort` or `required`), per-language booleans in `languages`, `maxFileBytes` and `timeoutMs`. The defaults are best effort, 1 MiB and three seconds. The helper limits overrides to 16 MiB and 30 seconds. Set `formatOnMutation.mode` to `off` to disable formatter suggestions.
 
 From a trusted workspace use `node "<plugin>/bin/format.mjs" inspect src/example.ts` to see the selected formatter. Use `check` for a non-writing pass. Use `write` only on intended files and review the diff. The helper looks for existing Biome, Prettier, Rustfmt, Gofmt and Ruff installations. A missing tool, failed check or empty selection returns a nonzero status on check or write. In required mode report the gap until the formatter runs successfully.
 
@@ -76,16 +112,20 @@ For an explicitly requested history lookup, the [session handoff skill](../plugi
 | `.oh-my-codex/{runs,library,reviews,research}` | Run state, saved graphs, review rounds and claim ledgers |
 | `.oh-my-codex/ulw-loop/<thread>`, `.oh-my-codex/evidence` | Durable goals, steering, revisions and QA captures |
 | `.oh-my-codex/init-deep.json` | Optional guidance snapshot written by explicit inventory request |
-| `PLUGIN_DATA/threads`, `PLUGIN_DATA/advisor` | Codex workspace binding, mode, check metadata, agent handles and last suggestion |
+| `PLUGIN_DATA/threads`, `PLUGIN_DATA/children`, `PLUGIN_DATA/advisor` | Codex workspace and child bindings, mode, check metadata, agent handles and last suggestion |
 | `PLUGIN_DATA/memory` | Private, per-workspace Git history of plugin notes |
 
-`PLUGIN_DATA` is supplied by the plugin host. Notes are indexed by the real project path. Forgetting a note removes it from the active index but retains history. Recall returns up to three matching excerpts. No plugin note is staged in the project or pushed to a remote. The repository's [ignore list](../.gitignore) is an example for transient output. The plugin does not edit your projects' ignore files on install.
+`PLUGIN_DATA` is supplied by the plugin host. A child identified by its own thread id can inspect the bound project using status, AST search and language tools. The child binding is read-only. Workflow changes and private plugin notes remain with the lead. Observed final worker stops and lead interrupts revoke these bindings. Tool visibility and approval are separate host decisions.
+
+Notes are indexed by the real project path. Forgetting a note removes it from the active index but retains history. Recall returns up to three matching excerpts. No plugin note is staged in the project or pushed to a remote. The repository's [ignore list](../.gitignore) is an example for transient output. The plugin does not edit your projects' ignore files on install.
 
 The [rules reader](../plugins/oh-my-codex/lib/rules.mjs) recognizes `CONTEXT.md` and `.oh-my-codex/rules/*.md` or `*.mdc`. Use frontmatter with `alwaysApply: true` or a simple `paths` or `globs` list such as `["src/**/*.ts"]`. Matching rules are supplied after the first observed change to a relevant path. Use the project's own `AGENTS.md` for instructions that must be known before any edit.
 
 ## Inspection and recovery
 
-`npm run verify:installed` queries Codex's plugin, skill and hook catalogs and compares each bundled file with the local cache. `complete` confirms discovery and matching files. `trusted` means all eight hooks are enabled and reviewed or managed. The check neither changes trust nor starts a model turn. Test the live server with `omo_status` in a new thread.
+`npm run verify:installed` queries Codex's plugin, skill and hook catalogs and compares each bundled file with the local cache. `complete` confirms matching files, skill and hook names and declared MCP servers. `trusted` means all eight hooks are enabled and reviewed or managed. Use `npm run verify:installed -- --strict` to fail on missing trust. This inspection leaves trust untouched and starts no model turn. Check the running tools with `omo_status` and the onboarding skill in a new thread.
+
+Add `--runtime` to ask Codex to initialize the enabled servers after checking the installation. The script checks the owning plugin, the reported name and version, capabilities and tool names. It never submits a remote query. A successful inspection outside a thread reports `initialized`. The [disposable host test](../test/codex-smoke.mjs) also checks the actual `connected` state within a running thread.
 
 Run the following examples at the root of the plugin checkout. To inspect another project, change to its directory and invoke the absolute path to the checkout's `plugins/oh-my-codex/bin/omc.mjs` with Node.
 
