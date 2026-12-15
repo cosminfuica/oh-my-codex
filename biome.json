@@ -7,6 +7,8 @@
       "oxlint.config.ts",
       "knip.json",
       ".agents/plugins/marketplace.json",
+      ".agents/skills/verify-oh-my-codex/verify.mjs",
+      ".agents/skills/verify-oh-my-codex/features/*.md",
       "scripts/**/*.mjs",
       "test/*.mjs",
       "test/benchmark/*.mjs",

@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    ".agents/skills/verify-oh-my-codex/verify.mjs",
     "plugins/oh-my-codex/bin/{format,hook,server}.mjs",
     "plugins/oh-my-codex/skills/coding-agent-sessions/scripts/sessions.mjs",
     "plugins/oh-my-codex/skills/init-deep/scripts/inventory.mjs",
