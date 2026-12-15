@@ -1,0 +1,16 @@
+{
+  "name": "oh-my-codex",
+  "version": "0.2.1",
+  "private": true,
+  "description": "Native OMO workflows for OpenAI Codex",
+  "type": "module",
+  "engines": { "node": ">=22.14" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:codex": "node test/codex-smoke.mjs",
+    "verify:installed": "node scripts/verify-installed.mjs",
+    "benchmark:replay": "node test/benchmark/replay.mjs",
+    "check": "npm test && npm run test:codex",
+    "omc": "node plugins/oh-my-codex/bin/omc.mjs"
+  }
+}

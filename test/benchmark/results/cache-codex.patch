@@ -1,0 +1,167 @@
+--- a/cache.mjs
++++ b/cache.mjs
+@@ -1,19 +1,30 @@
+ export function createCache(load) {
+-  const values = new Map(), pending = new Map()
++  const entries = new Map()
+   return {
+-    async get(key) {
+-      if (values.get(key)) return values.get(key)
+-      if (!pending.has(key)) {
+-        const job = Promise.resolve(load(key)).then(value => {
+-          values.set(key, value)
+-          pending.delete(key)
+-          return value
+-        })
+-        pending.set(key, job)
++    get(key) {
++      const current = entries.get(key)
++      if (current) return current.promise
++
++      // Publish before calling load so reentrant reads join this generation.
++      const { promise, resolve, reject } = Promise.withResolvers()
++      const entry = { key, promise }
++      entries.set(key, entry)
++
++      // An invalidated load may never settle. Its cleanup must not keep the key alive.
++      const ref = new WeakRef(entry)
++      promise.catch(() => {
++        const failed = ref.deref()
++        if (failed && entries.get(failed.key) === failed) entries.delete(failed.key)
++      })
++
++      try {
++        resolve(load(key))
++      } catch (error) {
++        reject(error)
+       }
+-      return pending.get(key)
++      return promise
+     },
+-    invalidate(key) { values.delete(key) },
+-    clear() { values.clear() },
++    invalidate(key) { entries.delete(key) },
++    clear() { entries.clear() },
+   }
+ }
+--- a/cache.test.mjs
++++ b/cache.test.mjs
+@@ -9,3 +9,118 @@
+   assert.equal(await cache.get("x"), 1)
+   assert.equal(calls, 1)
+ })
++
++test("fulfilled falsy values stay cached and hits return promises", async () => {
++  for (const value of [undefined, null, false, 0, "", NaN]) {
++    let calls = 0
++    const cache = createCache(() => ++calls === 1 ? value : "reloaded")
++    const first = cache.get("x")
++    assert.ok(first instanceof Promise)
++    assert.equal(await first, value)
++    const hit = cache.get("x")
++    assert.ok(hit instanceof Promise)
++    assert.equal(await hit, value)
++  }
++})
++
++for (const failure of ["throw", "rejection"]) {
++  test(`a loader ${failure} reaches both callers unchanged and permits retry`, async () => {
++    const error = new Error("load failed")
++    let calls = 0
++    const cache = createCache(() => {
++      if (++calls > 1) return "recovered"
++      if (failure === "throw") throw error
++      return Promise.reject(error)
++    })
++
++    const reads = [cache.get("x"), cache.get("x")]
++    await Promise.all(reads.map(read => assert.rejects(read, reason => reason === error)))
++    assert.equal(await cache.get("x"), "recovered")
++    assert.equal(calls, 2)
++  })
++}
++
++test("Map keys preserve object identity, NaN and signed zero across invalidation", async () => {
++  const a = {}, b = {}
++  let calls = 0
++  const cache = createCache(() => ++calls)
++  const read = keys => Promise.all(keys.map(key => cache.get(key)))
++
++  assert.deepEqual(await read([a, b, a, NaN, NaN, -0, 0, "0"]), [1, 2, 1, 3, 3, 4, 4, 5])
++  cache.invalidate(a)
++  assert.deepEqual(await read([a, b, NaN, 0, "0"]), [6, 2, 3, 4, 5])
++  cache.clear()
++  assert.deepEqual(await read([a, b, NaN, 0, "0"]), [7, 8, 9, 10, 11])
++})
++
++test("a read inside the loader joins the load already in progress", async () => {
++  let nested
++  let calls = 0
++  const cache = createCache(key => {
++    if (++calls === 1) nested = cache.get(key)
++    return calls
++  })
++  const first = cache.get("x")
++  assert.deepEqual(await Promise.all([first, nested]), [1, 1])
++})
++
++test("invalidate leaves another pending key alone, while clear detaches both", async () => {
++  const a = Promise.withResolvers()
++  const b = Promise.withResolvers()
++  let calls = 0
++  const cache = createCache(key => {
++    calls++
++    if (calls <= 2) return key === "a" ? a.promise : b.promise
++    return calls
++  })
++
++  const first = cache.get("a")
++  const second = cache.get("b")
++  cache.invalidate("a")
++  const fresh = cache.get("a")
++  const joined = cache.get("b")
++  assert.equal(calls, 3)
++  cache.clear()
++  assert.deepEqual(await Promise.all([cache.get("a"), cache.get("b")]), [4, 5])
++  a.resolve("a")
++  b.resolve("b")
++  assert.deepEqual(await Promise.all([first, second, fresh, joined]), ["a", "b", 3, "b"])
++  assert.deepEqual(await Promise.all([cache.get("a"), cache.get("b")]), [4, 5])
++})
++
++for (const reset of ["invalidate", "clear"]) {
++  for (const outcome of ["success", "failure"]) {
++    for (const state of ["pending", "fulfilled"]) {
++      test(`${reset}: late ${outcome} leaves the ${state} replacement intact`, async () => {
++        const old = Promise.withResolvers()
++        const next = Promise.withResolvers()
++        let calls = 0
++        const cache = createCache(() => ++calls === 1 ? old.promise : next.promise)
++        const first = cache.get("x")
++        if (reset === "clear") cache.clear()
++        else cache.invalidate("x")
++        const second = cache.get("x")
++        assert.equal(calls, 2)
++
++        if (state === "fulfilled") {
++          next.resolve("new")
++          assert.equal(await second, "new")
++        }
++        if (outcome === "success") {
++          old.resolve("old")
++          assert.equal(await first, "old")
++        } else {
++          const error = new Error("old")
++          old.reject(error)
++          await assert.rejects(first, reason => reason === error)
++        }
++
++        const third = cache.get("x")
++        if (state === "pending") next.resolve("new")
++        assert.deepEqual(await Promise.all([second, third]), ["new", "new"])
++        assert.equal(await cache.get("x"), "new")
++        assert.equal(calls, 2)
++      })
++    }
++  }
++}

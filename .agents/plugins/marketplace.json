@@ -1,0 +1,12 @@
+{
+  "name": "oh-my-codex",
+  "interface": { "displayName": "Oh My Codex" },
+  "plugins": [
+    {
+      "name": "oh-my-codex",
+      "source": { "source": "local", "path": "./plugins/oh-my-codex" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

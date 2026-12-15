@@ -1,0 +1,114 @@
+--- a/window.mjs
++++ b/window.mjs
+@@ -1,12 +1,35 @@
++function isMinute(value) {
++  return Number.isSafeInteger(value) && value >= 0
++}
++
+ // Public API. Minutes are nonnegative safe integers.
+ export function freeSlots(busy, start, end, min = 1) {
++  if (!Array.isArray(busy) || !isMinute(start) || !isMinute(end) || start > end ||
++      !Number.isSafeInteger(min) || min < 1) {
++    throw new TypeError("invalid schedule")
++  }
++
++  const meetings = []
++  for (const meeting of busy) {
++    if (!Array.isArray(meeting) || meeting.length !== 2) {
++      throw new TypeError("invalid meeting")
++    }
++    const [left, right] = meeting
++    if (!isMinute(left) || !isMinute(right) || left >= right) {
++      throw new TypeError("invalid meeting")
++    }
++    if (right > start && left < end) {
++      meetings.push([Math.max(start, left), Math.min(end, right)])
++    }
++  }
++
++  meetings.sort((a, b) => a[0] - b[0])
+   const free = []
+   let cursor = start
+-  busy.sort((a, b) => a[0] - b[0])
+-  for (const [left, right] of busy) {
++  for (const [left, right] of meetings) {
+     if (left - cursor >= min) free.push([cursor, left])
+-    cursor = right
++    cursor = Math.max(cursor, right)
+   }
+-  if (end - cursor > min) free.push([cursor, end])
++  if (end - cursor >= min) free.push([cursor, end])
+   return free
+ }
+--- a/window.test.mjs
++++ b/window.test.mjs
+@@ -1,7 +1,69 @@
+ import { test } from "node:test"
+ import assert from "node:assert/strict"
++import { spawnSync } from "node:child_process"
++import { fileURLToPath } from "node:url"
+ import { freeSlots } from "./window.mjs"
+ 
+ test("one meeting", () => {
+   assert.deepEqual(freeSlots([[30, 45]], 10, 70, 5), [[10, 30], [45, 70]])
+ })
++
++test("overlapping, nested, touching and repeated meetings form one busy span", () => {
++  const busy = [[9, 12], [3, 10], [4, 5], [12, 14], [3, 10]]
++  const original = structuredClone(busy)
++  assert.deepEqual(freeSlots(busy, 0, 17, 3), [[0, 3], [14, 17]])
++  assert.deepEqual(busy, original)
++})
++
++test("clip to the window without writing to frozen schedules", () => {
++  const busy = Object.freeze([[21, 22], [0, 3], [15, 21], [4, 8]].map(Object.freeze))
++  assert.deepEqual(freeSlots(busy, 5, 20), [[8, 15]])
++  assert.deepEqual(freeSlots([[0, 5], [20, 23]], 5, 20), [[5, 20]])
++  assert.deepEqual(freeSlots([[0, 23]], 5, 20), [])
++})
++
++test("include exact minimum gaps, including the default one-minute tail", () => {
++  assert.deepEqual(freeSlots([], 0, 1), [[0, 1]])
++  assert.deepEqual(freeSlots([[1, 3], [5, 6]], 0, 8, 2), [[3, 5], [6, 8]])
++  assert.deepEqual(freeSlots([], 0, 0), [])
++  const end = Number.MAX_SAFE_INTEGER
++  assert.deepEqual(freeSlots([[0, end - 1]], 0, end), [[end - 1, end]])
++})
++
++test("reject invalid timestamps and minimums without coercion", () => {
++  for (const value of [-1, 1.5, NaN, Infinity, 2 ** 53, "2", null, true]) {
++    assert.throws(() => freeSlots([], value, 10))
++    assert.throws(() => freeSlots([], 0, value))
++    assert.throws(() => freeSlots([[value, 9]], 0, 10))
++    assert.throws(() => freeSlots([[0, value]], 0, 10))
++    assert.throws(() => freeSlots([], 0, 10, value))
++  }
++  assert.throws(() => freeSlots([], 0, 10, 0))
++  assert.throws(() => freeSlots([], 10, 9))
++})
++
++test("validate the entire schedule even for full and empty windows", () => {
++  for (const busy of [null, {}, "12", Array(1)]) {
++    assert.throws(() => freeSlots(busy, 0, 10))
++  }
++  for (const meeting of [null, "12", [], [1], [1, 2, 3], [20, 20], [22, 21]]) {
++    assert.throws(() => freeSlots([[0, 10], meeting], 0, 10))
++    assert.throws(() => freeSlots([meeting], 5, 5))
++  }
++})
++
++test("CLI prints JSON on success and a single diagnostic on invalid input", () => {
++  const cli = fileURLToPath(new URL("./cli.mjs", import.meta.url))
++  const run = input => spawnSync(process.execPath, [cli, input], { encoding: "utf8" })
++  const valid = run('{"busy":[[6,10],[2,4]],"start":1,"end":8}')
++  assert.equal(valid.status, 0)
++  assert.equal(valid.stdout, "[[1,2],[4,6]]\n")
++  assert.equal(valid.stderr, "")
++
++  for (const input of ["{", '{"busy":[[20,20]],"start":1,"end":8}']) {
++    const invalid = run(input)
++    assert.equal(invalid.status, 2)
++    assert.equal(invalid.stdout, "")
++    assert.equal(invalid.stderr, "invalid schedule\n")
++  }
++})

@@ -1,1 +1,59 @@
-# oh-my-codex
+# Oh My Codex
+
+A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.1.118](https://github.com/code-yeongyu/oh-my-openagent/tree/2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4/packages/omo-senpi) to OpenAI models. It packages the Senpi GPT instructions, agent prompts, planning and execution skills, native goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
+
+**Standalone since 0.2.0.** The [plugin directory](plugins/oh-my-codex) includes the complete runtime. It never launches OMO, reads its settings or checks for upstream updates. Installing, updating or removing OMO leaves Oh My Codex unchanged. Fresh installations work with built-in defaults. Optional personal settings live in `~/.codex/oh-my-codex/settings.jsonc` and project files live under `.oh-my-codex/`.
+
+## Install from this checkout
+
+Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. Tested with Codex CLI 0.177.4 and Node 22.14.0 and 24.24.0 on macOS. No package installation, OMO runtime or additional model credentials are required.
+
+From the root of this repository, run
+
+```sh
+npm run omc -- doctor
+codex plugin marketplace add "$PWD"
+codex plugin add oh-my-codex@oh-my-codex
+npm run verify:installed
+```
+
+1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect and trust the plugin hooks you want to use. Codex skips unreviewed hooks. Review changed hooks again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks). Rerun `npm run verify:installed` to check that the cached plugin matches the checkout and all eight hooks are trusted.
+2. Start a fresh thread in the project you want to work on. Select your preferred OpenAI model and reasoning effort in Codex. Ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match the project. The terminal doctor checks the local files and configuration. It cannot verify trust inside a running thread.
+3. Use a normal prompt with a keyword below or select a plugin skill from Codex. Allow the requested local MCP writes if you want durable checkpoints. If your client denies writes, the model may still implement a change, but cannot certify it through the denied tool.
+
+## Choose a workflow
+
+| Try this prompt | Expected behavior |
+| --- | --- |
+| `ulw Fix the CSV parser. Reproduce the bug and test the CLI.` | Size the risk, register criteria, implement, exercise the real interface, clean up and review. |
+| `ulw-plan Add an offline export. Stop after the reviewed plan.` | Explore, resolve material decisions, write one Markdown plan and run the requested review. |
+| `hyperplan Design a resumable import with no duplicate records.` | Compare approaches through five specialist roles before producing a plan. |
+| `ulw-execute offline-export` | Read `.oh-my-codex/plans/offline-export.md`, claim ready rows, record proof and synchronize progress. |
+| `ulw-loop Repair the streaming parser and verify recovery after interruption.` | Work through a durable brief, per-goal criteria, steering, evidence and review checkpoints. |
+| `run mass ulw on the three independent adapters and their integration tests` | Schedule a dependency graph with exclusive write scopes and verify the combined result. |
+| `use ulw-research to compare these releases against their changelogs` | Track claims, disagreements and sources, verify figures and check the promised deliverables. |
+| `init-deep Refresh the guidance for this repository.` | Measure the tree and suggest or update scoped `AGENTS.md` files. |
+
+Use `stop` or `pause` to disarm continuation. For a durable handoff, ask the lead to pause the run, account for workers and report the run key. Resume by key in the same project. Resume a native loop in its original thread.
+
+## What matches OMO
+
+The [implementation map](docs/native.md) identifies source modules, Codex adaptations and limits. It includes the [agent dispatch contract](plugins/oh-my-codex/skills/ultrawork/references/agents.md), [workflow protocol](plugins/oh-my-codex/skills/ultrawork/references/runs.md) and [goal loop](plugins/oh-my-codex/skills/ulw-loop/SKILL.md). The [settings and state guide](docs/operations.md) covers private role settings, opt-outs, project files, permissions and recovery. The `omo_*` tool names and `[omo:role]` markers refer to this plugin's own handlers.
+
+Two paired coding tasks using `gpt-6.3-astra` at `high` passed **33 of 33 checks on each client**. These are recorded single-agent outcomes. The model routes, host instructions, tools and sampling can differ. The first Codex run had two denied checkpoint writes. The second exercised the complete workflow. See [the comparison, source patches and caveats](test/benchmark/README.md).
+
+## Verify the checkout
+
+```sh
+npm test
+npm run test:codex
+npm run benchmark:replay
+```
+
+The first command runs local tests. The second installs the plugin in a disposable Codex home, drives a real app server against local synthetic responses and verifies actual hook, MCP and child-agent behavior. The last replays the recorded solutions against independent graders. None of these commands uses model quota. `npm run check` runs the first two.
+
+The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets and 20 worker cases. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
+
+## Attribution
+
+This is an independent, modified port of OMO Native, targeting OpenAI Codex. See the [notices](plugins/oh-my-codex/NOTICE.md) and [upstream Sustainable Use License](plugins/oh-my-codex/licenses/oh-my-openagent.md) before redistribution. The repository's [Apache 2.0 license](LICENSE) applies to original contributions. Upstream components retain their own licenses.

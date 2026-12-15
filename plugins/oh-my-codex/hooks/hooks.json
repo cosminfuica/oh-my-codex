@@ -1,0 +1,113 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Restoring OMO context",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking OMO requests",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch|Edit|Write|Bash|update_plan|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?spawn_agent)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking edits and verification"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking unfinished OMO work"
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 2,
+            "statusMessage": "Pausing OMO continuation"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 2,
+            "statusMessage": "Loading OMO worker guidance",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(apply_patch|Edit|Write|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|send_message|send_input|followup_task|resume_agent)|((functions|message_user)[.:/]?)?(request_user_input(_async)?|ask_user_question))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Applying OMO scope and role guards"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/bin/hook.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/bin/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking OMO worker handoff"
+          }
+        ]
+      }
+    ]
+  }
+}

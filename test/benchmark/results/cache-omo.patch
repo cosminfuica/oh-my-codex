@@ -1,0 +1,162 @@
+--- a/cache.mjs
++++ b/cache.mjs
+@@ -1,19 +1,38 @@
+ export function createCache(load) {
+-  const values = new Map(), pending = new Map()
++  const entries = new Map()
++  // Pending callbacks look up their key instead of retaining it after invalidation.
++  const pendingKeys = new Map()
++
++  function invalidate(key) {
++    pendingKeys.delete(entries.get(key))
++    entries.delete(key)
++  }
++
+   return {
+-    async get(key) {
+-      if (values.get(key)) return values.get(key)
+-      if (!pending.has(key)) {
+-        const job = Promise.resolve(load(key)).then(value => {
+-          values.set(key, value)
+-          pending.delete(key)
+-          return value
+-        })
+-        pending.set(key, job)
++    get(key) {
++      if (entries.has(key)) return entries.get(key)
++
++      const { promise, resolve, reject } = Promise.withResolvers()
++      entries.set(key, promise)
++      pendingKeys.set(promise, key)
++      promise.then(
++        () => pendingKeys.delete(promise),
++        () => {
++          if (pendingKeys.has(promise)) invalidate(pendingKeys.get(promise))
++        },
++      )
++
++      try {
++        resolve(load(key))
++      } catch (error) {
++        reject(error)
+       }
+-      return pending.get(key)
++      return promise
+     },
+-    invalidate(key) { values.delete(key) },
+-    clear() { values.clear() },
++    invalidate,
++    clear() {
++      entries.clear()
++      pendingKeys.clear()
++    },
+   }
+ }
+--- a/cache.test.mjs
++++ b/cache.test.mjs
+@@ -9,3 +9,105 @@
+   assert.equal(await cache.get("x"), 1)
+   assert.equal(calls, 1)
+ })
++
++test("a miss starts immediately and a reentrant read joins it", async () => {
++  let calls = 0, nested
++  const cache = createCache(key => {
++    if (++calls === 1) nested = cache.get(key)
++    return calls
++  })
++  const first = cache.get("x")
++  assert.ok(first instanceof Promise)
++  assert.equal(calls, 1)
++  assert.deepEqual(await Promise.all([first, nested]), [1, 1])
++})
++
++test("fulfilled falsy values are hits and still return promises", async () => {
++  for (const value of [undefined, null, false, 0, "", NaN]) {
++    let calls = 0
++    const cache = createCache(() => ++calls === 1 ? value : "reloaded")
++    assert.equal(await cache.get("x"), value)
++    const hit = cache.get("x")
++    assert.ok(hit instanceof Promise)
++    assert.equal(await hit, value)
++  }
++})
++
++test("Map key equality and invalidation keep distinct keys independent", async () => {
++  const a = {}, b = {}
++  let calls = 0
++  const cache = createCache(key => ({ key, id: ++calls }))
++  const [first, second] = await Promise.all([cache.get(a), cache.get(b)])
++  assert.equal(first.key, a)
++  assert.equal(second.key, b)
++  cache.invalidate(a)
++  assert.equal(await cache.get(b), second)
++  assert.notEqual(await cache.get(a), first)
++  assert.equal(await cache.get(NaN), await cache.get(NaN))
++  assert.equal(await cache.get(-0), await cache.get(+0))
++})
++
++for (const mode of ["throw", "reject"]) {
++  test(`${mode} rejects concurrent readers with the original error and allows retry`, async () => {
++    const error = new Error("failed")
++    let calls = 0
++    const cache = createCache(() => {
++      if (++calls > 1) return "recovered"
++      if (mode === "throw") throw error
++      return Promise.reject(error)
++    })
++    const readers = [cache.get("x"), cache.get("x")]
++    await Promise.all(readers.map(read => assert.rejects(read, reason => reason === error)))
++    assert.equal(await cache.get("x"), "recovered")
++    assert.equal(calls, 2)
++  })
++}
++
++for (const operation of ["invalidate", "clear"]) {
++  for (const outcome of ["resolve", "reject"]) {
++    for (const order of ["old first", "new first"]) {
++      test(`${operation}: stale ${outcome} leaves the replacement intact (${order})`, async () => {
++        const old = Promise.withResolvers(), fresh = Promise.withResolvers()
++        let calls = 0
++        const cache = createCache(() => ++calls === 1 ? old.promise : fresh.promise)
++        const readers = [cache.get("x"), cache.get("x")]
++        if (operation === "clear") cache.clear()
++        else cache.invalidate("x")
++        const replacement = cache.get("x")
++        assert.equal(calls, 2)
++
++        if (order === "new first") {
++          fresh.resolve("new")
++          assert.equal(await replacement, "new")
++        }
++        if (outcome === "reject") {
++          const error = new Error("old")
++          old.reject(error)
++          await Promise.all(readers.map(read => assert.rejects(read, reason => reason === error)))
++        } else {
++          old.resolve("old")
++          assert.deepEqual(await Promise.all(readers), ["old", "old"])
++        }
++
++        const next = cache.get("x")
++        if (order === "old first") fresh.resolve("new")
++        assert.deepEqual(await Promise.all([replacement, next]), ["new", "new"])
++        assert.equal(await cache.get("x"), "new")
++        assert.equal(calls, 2)
++      })
++    }
++  }
++}
++
++test("clear drops cached and pending keys without cancelling callers", async () => {
++  const pending = Promise.withResolvers()
++  let calls = 0
++  const cache = createCache(() => ++calls === 2 ? pending.promise : calls)
++  assert.equal(await cache.get("a"), 1)
++  const old = cache.get("b")
++  cache.clear()
++  pending.resolve(2)
++  assert.equal(await old, 2)
++  assert.equal(await cache.get("a"), 3)
++  assert.equal(await cache.get("b"), 4)
++})

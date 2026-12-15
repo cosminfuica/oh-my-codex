@@ -1,0 +1,51 @@
+# OMO run protocol
+
+Discover `oh_my_codex` tools by their short names. Only the lead changes shared state. Start with `omo_status({})` to locate existing plans and keys in the project. A key is a stable slug. A second start with the same definition is idempotent. Inspect the run and its scope before resuming it.
+
+After compaction or a handoff, read `omo_status` with `{"key":"export","detail":"ledger"}`, using your own key. Each page is in chronological order. While `ledgerPage.nextBefore` is non-null, pass it as `before` with the same key and detail for the preceding page. Use `limit` (1–50) for smaller pages. Reconstruct the sequence from the oldest page forward and reconcile it with live files and worker status. Treat earlier notes as observations to verify.
+
+## Ultrawork
+
+For ordinary `ulw` use `omo_workflow` with a goal and one or more task nodes. One cohesive change can be a single node. Set `independentReview` when the user asks for strict review or a HEAVY implementation has a written ulw-plan. One or two criteria suffice for LIGHT. Use at least three distinct criteria for HEAVY, covering the primary outcome, a named adjacent regression, edge and adversarial behavior. If risk increases, `upgrade` with a new `tierReason` and any extra `nodes`. The tier only increases.
+
+```json
+{"action":"start","key":"export","mode":"ulw","objective":"The CLI emits a CSV that parses correctly with quoted fields. Run the CLI with the fixture and inspect parsed rows in .oh-my-codex/evidence/export.txt.","tier":"light","tierReason":"Extends an existing serializer without new boundaries","nodes":[{"id":"csv","prompt":"Fix export and cover quoted fields","writes":["src/csv.ts","test/csv.ts"],"criteria":["CLI round-trip preserves a quoted row"]}]}
+```
+
+Claim the node with `omo_task` before starting it. Record observations per criterion, including `surface`, `invocation`, nonempty `artifacts` and `cleanup`. For a single criterion you can include them directly on `complete`. The last task requires `review` describing the diff, diagnostics and evidence check. An independent gate also requires `reviewer` with the actual separate agent id and `verdict: "confirmed"`.
+
+```json
+{"action":"complete","key":"export","id":"csv","attempt":1,"surface":"cli","invocation":"node cli.js export test/quoted.json","evidence":"Independent CSV parser returned the original three fields","artifacts":[".oh-my-codex/evidence/export.txt"],"cleanup":"Process exited, no service or temporary files left","review":"Re-read the escaping branch and test. Type check passed and parsed records match."}
+```
+
+For an independent Ultrawork gate, claim the final unit before spawning a fresh `[omo:gate-reviewer]` with `fork_turns: "none"`. Wait for its verdict and verify the report. Pass the exact returned handle, such as `/root/final_gate`, as `reviewer`. Bound Codex calls check this against an observed spawn. A standalone CLI can record an externally reported id but cannot attest it.
+
+An evidence record is a claim tied to files. Capture actual output and inspect it. Never fabricate files or claim a missing review. Use `block` and report any unverified result. Use `omo_loop` for the separate `ulw-loop` protocol.
+
+## Example graph
+
+Call `omo_workflow` with this shape, substituting the actual objective, files and checks.
+
+```json
+{
+  "action": "start",
+  "key": "export-csv",
+  "name": "Export a valid CSV from the CLI",
+  "mode": "graph",
+  "nodes": [
+    {"id":"format","prompt":"Implement escaping and test quoted cells","writes":["src/csv.ts","test/csv.ts"],"category":"unspecified-low","criteria":["Parse the exported row with an independent reader","Cover commas, quotes and empty cells"]},
+    {"id":"docs","prompt":"Document the export invocation","writes":["README.md"],"category":"writing","criteria":["Run the example"]},
+    {"id":"verify","prompt":"Verify the installed CLI produces the documented CSV","role":"gate-reviewer","dependsOn":["format","docs"]}
+  ]
+}
+```
+
+1. Call `omo_task` with `{"action":"claim","key":"export-csv","limit":2}`. Use a limit within the host's available slots. Read `assignments`. Each includes the attempt, scoped message and suggested effort. A claim reserves work and returns a brief. It does not launch a process.
+2. Follow [Codex agent dispatch](agents.md). Use `dispatch` with trusted hooks or `message` for an already expanded brief. Inherit the active OpenAI model. Treat prior results as claims. Use `omo_task` with `action: "assign"`, `key`, `id`, `attempt` and `worker` for the real agent id. Record a finding with `action: "note"` and `evidence` instead of `worker`.
+3. Record each acceptance result with `omo_task`. For example, `{"action":"evidence","key":"export-csv","id":"format","attempt":1,"criterion":1,"result":"pass","evidence":"Python csv.reader returned the original row including the quoted newline","artifacts":[".oh-my-codex/evidence/csv.txt"]}`. Number criteria from one. Artifacts are optional existing files under the workspace. Record failures as `fail` or `blocked`. Rerun stale checks. Keep credentials and raw sensitive data out.
+4. Call `omo_task` with `action: "complete"`, `key`, `id`, `attempt` and a concrete `evidence` summary. A single criterion with no prior record can supply the observation and artifacts here. An execution plan also requires `verdict: "confirmed"` and `review` describing independent QA. For an unmet check, use `fail` (retryable) or `block` (cannot proceed) with evidence. Read the resulting `ready`, `running` and `gaps`, then claim again.
+5. Check `omo_status` by key with `detail: "nodes"`, `detail: "ledger"` or a specific `id`. Use `omo_workflow` with `key` and `action` set to `pause`, `cancel` or `resume`. Use `retry` with `id` and `reason` after a failure or lost worker. Verify the previous lead and workers have stopped before an explicit cross-thread `takeover: true`. Reclaiming a task starts a new attempt. A later old result cannot complete it.
+
+## Tool fallback
+
+If MCP is unavailable and the task allows local file writes, run `node "<plugin>/bin/omc.mjs" status` from the project root. Resolve the plugin root three levels above this reference directory. The CLI accepts the same JSON via stdin with `node "<plugin>/bin/omc.mjs" task -` and similarly for `workflow`, `role` and `research`. Never interpolate untrusted prose into shell code. Use one workspace and thread throughout. Memory and automatic continuation require the installed integration. In a read-only session keep an explicit checklist in context and state that it was not persisted.

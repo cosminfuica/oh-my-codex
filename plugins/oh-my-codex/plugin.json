@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "oh-my-codex",
+  "version": "0.2.1",
+  "description": "A standalone Codex port of OMO Native's ultrawork, planning, research and evidence-driven agent workflows.",
+  "author": { "name": "Oh My Codex contributors" },
+  "repository": "https://github.com/cosminfuica/oh-my-codex",
+  "license": "SEE LICENSE IN NOTICE.md",
+  "keywords": ["codex", "omo", "ultrawork", "agents", "workflows"],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "onboardingSkill": "./skills/onboarding/SKILL.md",
+      "interface": {
+        "displayName": "Oh My Codex",
+        "shortDescription": "Plan, delegate and verify work in Codex",
+        "longDescription": "Break work into dependency graphs, resume saved plans, keep local project memory and check each result against its acceptance criteria.",
+        "developerName": "Oh My Codex contributors",
+        "category": "Developer Tools",
+        "capabilities": ["Read", "Write"],
+        "defaultPrompt": [
+          "ulw diagnose this failing test and verify the fix.",
+          "ulw-plan a migration for this repository.",
+          "mass ulw audit this change in parallel and check each finding."
+        ],
+        "brandColor": "#165948",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}
