@@ -5,7 +5,7 @@ import {
 } from "./native/task/handoff.mjs"
 
 export const readGuidance =
-  "Prefer omo_read for ordinary workspace text when available. Use a relative path and follow nextOffset for more lines. Use authorized host tools for plans, images and larger files."
+  "Prefer omo_read by default for workspace text. For each known file, use mcp__oh_my_codex__omo_read first, including parallel reads. Pass a workspace-relative path and optional one-based offset and limit. Follow nextOffset for more lines. Reserve shell reads such as cat, head, tail and sed for explicit shell requests or when the reader is unavailable or unsuitable. Keep using search tools to locate matches and authorized host tools for plans, images and large files."
 
 // Native task/usage-guidance.ts is a separate first-turn message. Codex
 // delivers worker notifications itself and requires the lead to collect them.

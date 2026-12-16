@@ -4,7 +4,43 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { json, sessionContext, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { unsupported } from "../plugins/oh-my-codex/lib/receipts.mjs"
+import { readGuidance } from "../plugins/oh-my-codex/lib/handoffs.mjs"
 import { fixture } from "./fixture.mjs"
+import { desktop, model, reader as explore } from "./worker-fixture.mjs"
+
+test("the lead keeps the reader default after resume and compaction without repeating task setup", (t) => {
+  const { fire } = fixture(t)
+  const context = (event, fields) =>
+    fire(event, { model, ...fields }).hookSpecificOutput?.additionalContext ?? ""
+  assert.ok(context("SessionStart", { source: "startup" }).includes(readGuidance))
+  assert.ok(!context("UserPromptSubmit", { prompt: "Check a calculation." }).includes(readGuidance))
+  for (const source of ["compact", "resume"]) {
+    const restored = context("SessionStart", { source })
+    assert.equal(restored.split(readGuidance).length, 2)
+    assert.doesNotMatch(restored, /<omo-codex-task>/)
+  }
+})
+
+test("an ordinary child receives the same reader default as a named worker without inheriting a role", (t) => {
+  const f = desktop(t)
+  const plain = f.pre("check_totals")
+  assert.equal(plain.result, undefined)
+  f.post(plain)
+  assert.equal(f.start("check_totals", "ordinary"), readGuidance)
+  assert.equal(f.bound().dispatches.length, 0)
+  f.post(f.pre(explore))
+  assert.equal(f.start(explore, "scoped").split(readGuidance).length, 2)
+  assert.equal(f.edit("scoped"), "deny")
+})
+
+test("a plain worker does not receive reader instructions when presets are disabled or interrupted", (t) => {
+  for (const disabled of [true, false]) {
+    const f = desktop(t)
+    if (disabled) f.put(".oh-my-codex/settings.jsonc", '{ "oh_my_codex": { "presets": false } }')
+    else f.fire("Interrupt")
+    assert.ok(!f.start("check_totals", "ordinary").includes(readGuidance))
+  }
+})
 
 function reader(t) {
   const f = fixture(t)

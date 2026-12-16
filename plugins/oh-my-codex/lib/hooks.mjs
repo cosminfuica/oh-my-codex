@@ -24,7 +24,7 @@ import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
 import { patchInfo, projectRules } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
 import { commentFeedback } from "./comments.mjs"
-import { graphCheck } from "./handoffs.mjs"
+import { graphCheck, readGuidance } from "./handoffs.mjs"
 import { clearPending, desktopResult, startWorker } from "./desktop.mjs"
 import { syncClaims } from "./worker-claim.mjs"
 import { observeVerdict } from "./plan-dispatch.mjs"
@@ -207,15 +207,17 @@ export function hook(event, { data, plugin, home }) {
       const role = !startup && agentType(event.agent_type)
       const named =
         role && profile(role, undefined, settings.efforts, event.model ?? state.model, settings.personas)
-      if (state.modes?.length || state.active?.length || named || startup) {
-        output = extra(type, [
-          startup,
-          named && settings.presets && calibration(event.model ?? state.model, named.kind),
-          named?.instructions,
-          startup && reference("Relevant local OMO notes", workerRecall(ctx, state, event, settings)),
+      // Plain Codex workers lack the role instructions delivered through the two OMO transports.
+      const plain = !startup && !named && !state.workerRoles?.some((r) => r.worker === event.agent_id)
+      output = extra(type, [
+        startup,
+        named && settings.presets && calibration(event.model ?? state.model, named.kind),
+        named?.instructions,
+        plain && settings.presets && event.agent_id && event.model && !state.interrupted && readGuidance,
+        startup && reference("Relevant local OMO notes", workerRecall(ctx, state, event, settings)),
+        (state.modes?.length || state.active?.length || named || startup) &&
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",
-        ])
-      }
+      ])
     } else if (type !== "Interrupt") return noAction
     if (before !== JSON.stringify(state)) write(data, file, state)
     if (pending) unlinkSync(marker)

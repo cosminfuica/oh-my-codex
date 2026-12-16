@@ -8,7 +8,7 @@ import { beginMemory } from "./memory/learning.mjs"
 import { projectRules } from "./rules.mjs"
 import { getRun } from "./run-store.mjs"
 import { commandSkill } from "./skills.mjs"
-import { taskUsage } from "./handoffs.mjs"
+import { readGuidance, taskUsage } from "./handoffs.mjs"
 import { ready } from "./graph.mjs"
 import { clearPending } from "./desktop.mjs"
 
@@ -90,10 +90,11 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
   const type = event.hook_event_name
   const guide =
     !event.agent_id &&
-    !state.taskGuidance &&
+    (!state.taskGuidance || type === "SessionStart") &&
     settings.presets &&
     state.model &&
     (presetFor(state.model) || settings.catalog().has(state.model))
+  const usage = state.taskGuidance ? readGuidance : taskUsage
   if (guide) state.taskGuidance = true
   if (type === "SessionStart") {
     state.permission = event.permission_mode
@@ -108,7 +109,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     const hint = run && ["active", "blocked", "paused"].includes(run.status) ? recovery(run) : ""
     return [
       settings.presets && calibration(state.model),
-      guide && taskUsage,
+      guide && usage,
       settings.rules && reference("OMO project context", projectRules(ctx.root)),
       memoryReference(ctx, state, settings, event),
       settings.advisor &&
@@ -198,7 +199,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       !state.modes?.includes(command) &&
       `The user selected ${command}. Read ${join(plugin, "skills", command, "SKILL.md")} in full if not already loaded. Follow it subject to host permissions.`,
     directions(state.modes, plugin, full, state.bound),
-    guide && taskUsage,
+    guide && usage,
   ]
   if (!automatic) {
     fragments.push(beginMemory(state, event, settings), memoryReference(ctx, state, settings, event))
