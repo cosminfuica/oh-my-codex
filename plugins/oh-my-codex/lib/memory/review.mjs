@@ -86,7 +86,7 @@ function resolve({ ctx, repo, all, queue }, args, decision) {
   if (current?.kind === "agreement") note.kind = "agreement"
   if (current?.pinned) note.pinned = true
   if (current && row.candidate.origin === "verified") note.workers = current.workers
-  const result = commit(repo ?? repository(ctx, true), row.target, note)
+  const result = commit(repo ?? repository(ctx, "create"), row.target, note)
   save(ctx, queue, row.target)
   return result
 }
@@ -120,7 +120,7 @@ function store(transaction, note, args) {
   if ((conflict && !refresh) || (verified && ctx.settings.memoryPolicy.learning === "review")) {
     return propose(transaction, note, conflict)
   }
-  const result = commit(repo ?? repository(ctx, true), key, note)
+  const result = commit(repo ?? repository(ctx, "create"), key, note)
   if (queue.pending.length || queue.suppressed.length) {
     queue.suppressed = queue.suppressed.filter((x) => !fingerprints.has(x))
     save(ctx, queue, key)
@@ -135,7 +135,7 @@ export function change(ctx, args, decision) {
     ? candidate(ctx, args, action === "reflect")
     : undefined
   return locked(ctx.data, "memory/" + ctx.project + ".lock", () => {
-    const repo = repository(ctx)
+    const repo = repository(ctx, "tool")
     const all = notes(repo)
     const queue = reviewQueue(ctx, repo, action !== "forget")
     const transaction = { ctx, repo, all, queue }

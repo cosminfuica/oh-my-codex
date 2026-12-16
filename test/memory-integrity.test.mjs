@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { execFile } from "node:child_process"
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { execFile, execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { delimiter, join } from "node:path"
 import { promisify } from "node:util"
 import { cli } from "./fixture.mjs"
 import { desktop, reader } from "./worker-fixture.mjs"
@@ -24,6 +24,27 @@ test("compaction and distinct worker deliveries keep the actual matching passage
     readFileSync(join(f.data, "threads", f.ctx.session + ".json"), "utf8"),
     /Hydrangea|important fact/,
   )
+})
+
+test("memory tool calls wait out a slow Git while hook recall stays within its budget", (t) => {
+  const f = project(t)
+  f.memory("remember", lesson)
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
+  const bin = join(f.temp, "slow-git")
+  mkdirSync(bin)
+  // Every open of an existing note repository lists its tree once.
+  const script = `#!/bin/sh\ncase " $* " in *" ls-tree "*) sleep 2 ;; esac\nexec "${real}" "$@"\n`
+  writeFileSync(join(bin, "git"), script, { mode: 0o755 })
+  const original = process.env.PATH
+  process.env.PATH = bin + delimiter + original
+  try {
+    assert.match(f.prompt("session rotation"), /memory could not be read/)
+    const second = { key: "release-checklist", text: "Update the changelog before tagging a release." }
+    assert.equal(f.memory("remember", second).changed, true)
+    assert.equal(f.memory("read", { key: lesson.key }).text, lesson.text)
+  } finally {
+    process.env.PATH = original
+  }
 })
 
 test("worker retrieval rechecks opt-outs, revision identity and delivery before disclosing notes", (t) => {

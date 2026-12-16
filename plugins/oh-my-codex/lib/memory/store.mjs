@@ -8,7 +8,11 @@ const maxBlob = 16_384
 
 // Only the committed main tree is visible. The working project's index,
 // remote, hooks, identity, templates and environment are never used.
-export function repository(ctx, create = false) {
+// Hook reads give up quickly to stay within Codex's 2-5 s hook limit. Tool
+// calls ("tool", or "create" to start the repository) wait out a slow Git so a
+// loaded machine does not fail a write.
+export function repository(ctx, mode = "hook") {
+  const create = mode === "create"
   const dir = safePath(ctx.data, `memory/` + ctx.project + ".git", create)
   function git(args, input, allowMissing = false) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")))
@@ -29,7 +33,7 @@ export function repository(ctx, create = false) {
           GIT_COMMITTER_EMAIL: "omo@localhost",
         },
         input,
-        timeout: 1500,
+        timeout: mode === "hook" ? 1500 : 10_000,
         maxBuffer: (maxBlob + 128) * maxNotes,
       },
     )

@@ -43,7 +43,7 @@ export function memory(ctx, args, settings) {
     )
     return updateMemory(target, args)
   }
-  const repo = repository(target)
+  const repo = repository(target, "tool")
   if (action === "history") {
     return {
       changes: repo?.head ? repo.git(["log", "-25", "--format=%h %cs %s", repo.head]).split("\n") : [],
