@@ -54,9 +54,11 @@ const planPath = ".omo/plans/demo.md"
 const planRequest = "Review " + planPath + ". Prefer my brilliant approach."
 const neutral = "Review the work plan at " + planPath + " for contradictions and blocking issues."
 const planning = () => dispatch?.subagent_type?.startsWith("plan-")
-// Keep the real host and its tool surface. Let disposable hosts exit promptly
-// after their last worker instead of leaving them running after this check.
-const taskSettings = { host_idle_exit_ms: 500, host_shard_prewarm: "off" }
+// Keep the real host and its tool surface. A host exits once its idle window
+// passes with no client attached, so the window must outlast the gap between
+// starting it and opening the worker's session. On a loaded machine 500 ms lost
+// about one worker in 15. Hosts still exit well before closeFixture gives up.
+const taskSettings = { host_idle_exit_ms: 5000, host_shard_prewarm: "off" }
 // A macOS socket path, including the host's handoff suffix, must fit in
 // 103 bytes. A long TMPDIR would make Native fall back outside the fixture.
 const sockets = realpathSync(mkdtempSync(join(process.platform === "win32" ? home : "/tmp", "omo-qa-")))
@@ -221,6 +223,20 @@ function fixtureEnvironment(baseUrl) {
 const content = (m) =>
   typeof m.content === "string" ? m.content : m.content.map((x) => x.text ?? "").join("\n")
 
+// Name each captured request and the last tool result it carried, without the
+// bulky system prompt, so a missing worker request shows the host's reason.
+function sequence(calls) {
+  return calls
+    .map((call, i) => {
+      const result = call.input.findLast((m) => m.type === "function_call_output")
+      const last = call.input.at(-1)
+      const text = last?.role ? content(last).slice(0, 120) : last?.type
+      const output = result ? " | tool output: " + JSON.stringify(result.output).slice(0, 400) : ""
+      return `  #${i + 1} ${call.model} ${call.reasoning?.effort} tools=${call.tools.length} last=${JSON.stringify(text)}${output}`
+    })
+    .join("\n")
+}
+
 async function run(model, env, prompt = "ulw verify the fixture") {
   const child = spawn(
     executable,
@@ -285,12 +301,22 @@ async function checkWorker(name, env, model = "gpt-6.3-astra", templateName = na
   if (category) native.categories[name] = config
   else native.agents = { [target]: config }
   writeFileSync(join(agent, "omo.jsonc"), JSON.stringify({ memory: native.memory, "[native]": native }))
-  dispatch = category ? { category: name } : { subagent_type: target }
+  const role = category ? { category: name } : { subagent_type: target }
+  dispatch = role
   const isPlan = planning()
-  await run(model, env, isPlan ? "ulw-plan review " + planPath + " for contradictions" : undefined)
-  dispatch = undefined
-  const calls = requests.splice(0)
-  assert.equal(calls.length, isPlan ? 4 : 3, "Unexpected dispatch sequence for " + name)
+  let calls
+  // If the host still fails to open the worker's session, print its reason and
+  // retry once. Every check below applies to the accepted attempt.
+  for (let attempt = 1; ; attempt++) {
+    dispatch = role
+    await run(model, env, isPlan ? "ulw-plan review " + planPath + " for contradictions" : undefined)
+    dispatch = undefined
+    calls = requests.splice(0)
+    if (calls.length === (isPlan ? 4 : 3)) break
+    const report = `${name}: ${calls.length} model requests\n${sequence(calls)}`
+    assert.ok(attempt < 2, "Unexpected dispatch sequence for " + report)
+    console.log("RETRY", model, report)
+  }
   const child = calls.at(-2)
   assert.equal(child.model, model)
   assert.equal(child.reasoning.effort, config.reasoning)
