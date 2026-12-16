@@ -20,9 +20,10 @@ function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
   if (!required && info?.isDirectory()) {
     const entries = readdirSync(file).sort()
     check(entries.length <= 4096, "Declare narrower write scopes to fingerprint a large directory")
-    return digest(
+    const contents = digest(
       JSON.stringify(entries.map((child) => [child, fingerprint(root, name + "/" + child, false, budget)])),
     )
+    return ["directory", info.mode & 0o111, contents]
   }
   check(info?.isFile(), `Missing or non-file artifact: ${name}`)
   check(!required || info.size > 0, `Empty evidence file: ${name}`)
@@ -32,7 +33,8 @@ function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
     "Declare narrower write scopes for evidence snapshots",
   )
   check(info.size <= 64 * 1024 * 1024, `Use a smaller evidence file for ${name} (maximum 64 MiB)`)
-  return digest(readFileSync(file))
+  const contents = digest(readFileSync(file))
+  return required ? contents : ["file", info.mode & 0o111, contents]
 }
 
 function snapshot(root, task, artifacts) {
@@ -67,6 +69,14 @@ export function evidence(root, task, args, rigorous = false) {
   }
   task.proofs[index - 1] = proof
   return proof
+}
+
+export function verifyArtifacts(root, task) {
+  for (const proof of task.proofs) {
+    for (const { name, sha256 } of proof.artifacts) {
+      check(fingerprint(root, name, true) === sha256, `Changed artifact for ${task.id}: ${name}`)
+    }
+  }
 }
 
 export function verify(root, task) {

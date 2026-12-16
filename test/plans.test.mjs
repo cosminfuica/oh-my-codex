@@ -111,6 +111,8 @@ test("read native structured plans, CRLF, fences, simple checklists and blocked 
   )
   assert.deepEqual(nodes[2].dependsOn, ["T1", "T2"])
   assert.deepEqual(nodes[0].writes, ["example.js"])
+  const mixed = plan.replace("T2. Document it", "Document it\r\n- [ ] Test rollback")
+  assert.throws(() => parsePlan(mixed), /lines 11, 12\b/)
   const simple = parsePlan("* [X] old\n- [~] issue\n- [ ] new\n")
   assert.deepEqual(
     simple.nodes.map((n) => n.status),
@@ -288,6 +290,19 @@ test("light profile collapses the entire final wave into one captured integratio
   )
 })
 
+test("a fresh light run retries failed synthetic verification after cancellation", (t) => {
+  const { put, workflow, task } = fixture(t)
+  put(path, "- [ ] T1. Feature")
+  workflow("execute", { profile: "light" })
+  task("claim")
+  task("complete", { id: "T1", attempt: 1, evidence: "Tests passed" })
+  task("claim")
+  const id = "final-verification"
+  assert.equal(task("fail", { id, attempt: 1, evidence: "QA failed" }).status, "blocked")
+  workflow("cancel")
+  assert.deepEqual(workflow("execute", { key: "fresh", profile: "light" }).ready, [id])
+})
+
 test("identical failure signatures ignore run ids and clock noise. Repeated harness failures stop", (t) => {
   for (const kind of ["product", "harness"]) {
     const { put, workflow, task, root } = fixture(t)
@@ -312,15 +327,40 @@ test("identical failure signatures ignore run ids and clock noise. Repeated harn
   }
 })
 
+function expireFirstCheckpoint({ root, put }) {
+  const file = ".oh-my-codex/runs/work.json"
+  const run = json(root, file)
+  run.nodes[0].opened = new Date(Date.now() - 14_400_000).toISOString()
+  put(file, run)
+}
+
+for (const timing of ["before retry", "before reclaim"]) {
+  test(`expired plan checkpoints cannot be dispatched again when time runs out ${timing}`, (t) => {
+    const { put, workflow, task, root, status } = fixture(t)
+    put(path, plan)
+    workflow("execute")
+    task("claim")
+    const retry = () => workflow("retry", { id: "T1", reason: "interrupted" })
+    if (timing === "before reclaim") retry()
+    expireFirstCheckpoint({ root, put })
+    if (timing === "before retry") {
+      assert.throws(retry, /expired/)
+      assert.match(read(root, path), /\[~\] T1/)
+    }
+    assert.ok(!status().ready.includes("T1"))
+    assert.throws(() => task("claim", { id: "T1" }), /ready|expired/)
+    const { task: checkpoint } = status({ id: "T1" })
+    assert.equal(checkpoint.status, "blocked")
+    assert.equal(checkpoint.attempt, 1)
+  })
+}
+
 test("a running plan checkpoint expires at four hours even on a late success", (t) => {
   const { put, workflow, task, root, status } = fixture(t)
   put(path, plan)
   workflow("execute")
   task("claim")
-  const file = ".oh-my-codex/runs/work.json"
-  const run = json(root, file)
-  run.nodes[0].opened = new Date(Date.now() - 14_400_000).toISOString()
-  put(file, run)
+  expireFirstCheckpoint({ root, put })
   assert.ok(status().running[0].expired)
   assert.throws(() => task("complete", proof("T1")), /Four-hour/)
   assert.match(read(root, path), /\[~\] T1/)

@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFile, execFileSync } from "node:child_process"
-import { existsSync, readFileSync, symlinkSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { fixture, cli } from "./fixture.mjs"
@@ -90,6 +90,24 @@ test("only disjoint writers run together, deps unlock without a global barrier",
   assert.match(task("claim").assignments[0].message, /Verified a/)
 })
 
+test("Unicode-equivalent write scopes serialize without changing stored paths", (t) => {
+  const { workflow, task, status } = fixture(t)
+  const alias = "cafe\u0301.js"
+  workflow("start", {
+    nodes: [
+      node("a", { writes: ["caf\u00e9.js"] }),
+      node("b", { writes: [alias] }),
+      node("c", { writes: [alias + "/child"] }),
+    ],
+  })
+  assert.deepEqual(
+    task("claim", { limit: 3 }).assignments.map((n) => n.id),
+    ["a"],
+  )
+  assert.deepEqual(status({ id: "b" }).task.writes, [alias])
+  assert.deepEqual(task("complete", done("a")).ready, ["b"])
+})
+
 test("dense acyclic graphs settle in linear traversal", (t) => {
   const { workflow } = fixture(t)
   const nodes = []
@@ -152,6 +170,56 @@ test("checkpoint rejects missing, failing, stale and outside evidence", (t) => {
   assert.equal(task("complete", first).status, "completed")
   assert.equal(status({ id: "a" }).task.proofs[1].artifacts[0].sha256.length, 64)
 })
+
+for (const change of ["file becomes an empty directory", "file loses execute permission"]) {
+  test(`checkpoint rejects stale output when a ${change}`, (t) => {
+    const { workflow, task, put, root } = fixture(t)
+    const file = join(root, "out")
+    put("out", "[]")
+    chmodSync(file, 0o755)
+    workflow("start", { nodes: [node("a", { writes: ["out"] })] })
+    task("claim")
+    task("evidence", done("a"))
+    if (change === "file becomes an empty directory") {
+      unlinkSync(file)
+      mkdirSync(file)
+    } else chmodSync(file, 0o644)
+    assert.throws(() => task("complete", done("a")), /Stale evidence for criterion 1/)
+  })
+}
+
+for (const change of ["missing", "changed"]) {
+  test(`final Ultrawork review rejects a ${change} earlier capture`, (t) => {
+    const { workflow, task, put, root } = fixture(t)
+    workflow("start", {
+      mode: "ulw",
+      tier: "light",
+      tierReason: "Two CLI checks",
+      objective: "Verify both steps",
+      nodes: [node("a", { writes: ["out"] }), node("b", { dependsOn: ["a"] })],
+    })
+    const complete = (id) =>
+      task("complete", {
+        ...done(id),
+        artifacts: [id + ".log"],
+        surface: "CLI",
+        invocation: "node " + id,
+        cleanup: "Exited",
+        review: "Checked both steps",
+      })
+    task("claim")
+    put("a.log", "first")
+    complete("a")
+    task("claim")
+    put("out", "integrated")
+    put("b.log", "second")
+    if (change === "missing") unlinkSync(join(root, "a.log"))
+    else put("a.log", "replacement")
+    assert.throws(() => complete("b"), /artifact.*a\.log/i)
+    put("a.log", "first")
+    assert.equal(complete("b").status, "completed")
+  })
+}
 
 test("evidence follows tree contents across commits", (t) => {
   const { workflow, task, put, root } = fixture(t)

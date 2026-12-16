@@ -30,7 +30,7 @@ export function executionNodes(nodes, profile) {
     dependsOn: work.map((n) => n.id),
     writes: [],
     criteria: ["Verify the full plan with one real-surface QA artifact and cleanup"],
-    status: nodes.every((n) => n.status === "completed") ? "completed" : "pending",
+    status: final.length && nodes.every((n) => n.status === "completed") ? "completed" : "pending",
   })
   return work
 }
@@ -121,10 +121,10 @@ export function failed(run, node, args, record, summary) {
     : "failed"
 }
 
-export function expireRunning(run) {
+export function expireCheckpoints(run) {
   if (!run.plan || run.status !== "active") return
   for (const node of run.nodes) {
-    if (node.status !== "running" || !expired(node)) continue
+    if (!["running", "pending"].includes(node.status) || !expired(node)) continue
     node.status = "blocked"
     node.outcome =
       "Four-hour checkpoint limit reached. Stop any running worker and inspect the last evidence."

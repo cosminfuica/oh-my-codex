@@ -1,8 +1,8 @@
 import { check, json, list, now, slug, write } from "./storage.mjs"
 import { graphCheck } from "./handoffs.mjs"
-import { ready, validate } from "./graph.mjs"
+import { ready, settle, validate } from "./graph.mjs"
 import { planProjection } from "./plans.mjs"
-import { expired, mirrorLedger } from "./execution.mjs"
+import { expireCheckpoints, expired, mirrorLedger } from "./execution.mjs"
 
 const runs = ".oh-my-codex/runs"
 export const library = ".oh-my-codex/library"
@@ -153,6 +153,17 @@ export function commit(ctx, run, recovery = false) {
       { cause: error },
     )
   }
+}
+
+export function enforceExpiry(ctx, run) {
+  const before = run.ledger.length
+  expireCheckpoints(run)
+  if (before === run.ledger.length) return
+  settle(run)
+  commit(ctx, run)
+  throw new Error(
+    "Four-hour checkpoint limit reached. Inspect gaps and stop the expired workers before continuing.",
+  )
 }
 
 export function findNode(run, id) {

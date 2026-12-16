@@ -1,8 +1,18 @@
 import { check, json, list, locked, now, slug, string, write } from "./storage.mjs"
 import { buildNodes, reset, retry, settle } from "./graph.mjs"
 import { loadPlan } from "./plans.mjs"
-import { executionNodes, expired, expireRunning } from "./execution.mjs"
-import { commit, details, findNode, getRun, library, lock, log, planDir } from "./run-store.mjs"
+import { executionNodes, expired, expireCheckpoints } from "./execution.mjs"
+import {
+  commit,
+  details,
+  enforceExpiry,
+  findNode,
+  getRun,
+  library,
+  lock,
+  log,
+  planDir,
+} from "./run-store.mjs"
 
 function definition(nodes) {
   return nodes.map(
@@ -133,12 +143,13 @@ export function workflow(ctx, args, settings) {
     )
     const fields = {}
     if (action === "resume") {
+      run.status = "active"
+      expireCheckpoints(run)
       if (run.session !== ctx.session) {
         fields.previous = run.session
         run.session = ctx.session
         for (const n of run.nodes) if (n.status === "running") reset(n)
       }
-      run.status = "active"
     } else if (action === "pause" || action === "cancel") {
       run.status = action === "pause" ? "paused" : "cancelled"
       if (args.reason) fields.reason = string(args.reason, "reason")
@@ -168,7 +179,8 @@ export function workflow(ctx, args, settings) {
           node.steering = fields.reason = string(args.reason, "new task instructions")
         } else {
           fields.reason = string(args.reason, "retry reason")
-          if (run.plan && node.status === "blocked" && expired(node)) {
+          enforceExpiry(ctx, run)
+          if (run.plan && expired(node)) {
             throw new Error("Checkpoint expired. Report the gap and start fresh work only when requested.")
           }
           retry(run, node)
@@ -176,7 +188,7 @@ export function workflow(ctx, args, settings) {
         }
       } else throw new Error("Unknown workflow action")
     }
-    expireRunning(run)
+    expireCheckpoints(run)
     settle(run)
     log(run, action, fields)
     commit(ctx, run)

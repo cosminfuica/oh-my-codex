@@ -1,4 +1,5 @@
 import { check, parts, slug, string } from "./storage.mjs"
+import { expired } from "./execution.mjs"
 import { profile } from "./roles.mjs"
 import { checkModel, grades } from "./routing.mjs"
 
@@ -108,8 +109,8 @@ export function validate(nodes) {
 }
 
 function overlaps(a, b) {
-  const left = a.toLowerCase(),
-    right = b.toLowerCase()
+  const left = a.normalize("NFC").toLowerCase(),
+    right = b.normalize("NFC").toLowerCase()
   return left === right || left.startsWith(right + "/") || right.startsWith(left + "/")
 }
 
@@ -123,7 +124,8 @@ export function ready(run, concurrency) {
   const selected = []
   for (const n of run.nodes) {
     if (selected.length + running.length >= concurrency) break
-    if (n.status !== "pending" || n.writes.some((p) => occupied.some((q) => overlaps(p, q)))) continue
+    if (n.status !== "pending" || (run.plan && expired(n))) continue
+    if (n.writes.some((p) => occupied.some((q) => overlaps(p, q)))) continue
     if (
       n.dependsOn.some((id) => {
         const state = byId.get(id).status

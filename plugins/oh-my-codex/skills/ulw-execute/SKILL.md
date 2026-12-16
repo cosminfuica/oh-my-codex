@@ -46,11 +46,11 @@ For each criterion use `evidence` with the task id, attempt, one-based criterion
 }
 ```
 
-Read back the changed checkbox and status after each successful checkpoint. A failed gate uses `fail` with the failing check and first error line, `failureClass` (`product` or `harness`) and a concrete observation. Change approach before `retry`. The same signature twice, three product failures, a second harness failure or the four-hour checkpoint limit blocks the row. Stop its workers. Use `block` for unavailable inputs. Blocked rows and their dependents become `[~]`. Deliver remaining independent units. Final verification checks landed work and reports outstanding gaps.
+Read back the changed checkbox and status after each successful checkpoint. A failed gate uses `fail` with the failing check and first error line, `failureClass` (`product` or `harness`) and a concrete observation. Change approach before `retry`. The same signature twice, three product failures, a second harness failure or the four-hour checkpoint limit blocks the row. That limit counts from the row's first claim, across retries and ownership transfers, and an expired row is never dispatched again. Stop its workers. Use `block` for unavailable inputs. Blocked rows and their dependents become `[~]`. Deliver remaining independent units. Final verification checks landed work and reports outstanding gaps.
 
 ## Light profile
 
-Keep the plan, single task-owned workspace, goals, tasks and delivery mode. Workers run their own tests. Close each implementation row with the observed results for all criteria. No per-step artifacts or separate review are required. The tool combines final checks into `final-verification`. Run the entire plan's commands and one real integration scenario there. Capture one artifact with invocation and cleanup. Repair failed final checks within the retry limits. Never silently downgrade a standard run.
+Keep the plan, single task-owned workspace, goals, tasks and delivery mode. Workers run their own tests. Close each implementation row with the observed results for all criteria. No per-step artifacts or separate review are required. The tool combines final checks into `final-verification`. A new light run starts it pending unless the plan's own final wave is already checked, so checked implementation rows alone never skip it. Run the entire plan's commands and one real integration scenario there. Capture one artifact with invocation and cleanup. Repair failed final checks within the retry limits. Never silently downgrade a standard run.
 
 ## Completion
 

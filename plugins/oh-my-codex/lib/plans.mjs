@@ -108,13 +108,14 @@ export function parsePlan(markdown) {
         current.category = value
     }
   }
-  const labeled = rows.filter(
-    (r) =>
-      r.label &&
-      (r.section === "todo" ? !/^[FH]/i.test(r.label) : r.section === "final" && /^[FH]/i.test(r.label)),
-  )
-  const selected = structured && labeled.length ? labeled : rows
+  const selected = structured ? rows.filter((r) => r.section) : rows
   check(selected.length, "Plan has no top-level tasks")
+  if (structured && selected.some((r) => r.label)) {
+    const unmatched = selected
+      .filter((r) => !r.label || /^[FH]/i.test(r.label) !== (r.section === "final"))
+      .map((r) => r.index + 1)
+    check(!unmatched.length, `Missing or misplaced task labels on lines ${unmatched.join(", ")}`)
+  }
   const nodes = []
   const normalized = [...lines]
   for (const r of selected) {

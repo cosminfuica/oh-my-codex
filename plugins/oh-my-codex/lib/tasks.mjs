@@ -2,9 +2,9 @@ import { check, locked, now, string } from "./storage.mjs"
 import { brief } from "./roles.mjs"
 import { graphCheck } from "./handoffs.mjs"
 import { ready, settle } from "./graph.mjs"
-import { evidence, verify } from "./evidence.mjs"
-import { checkReview, expireRunning, failed, requiresCapture, verifyReviewer } from "./execution.mjs"
-import { lock, commit, details, findNode, getRun, log } from "./run-store.mjs"
+import { evidence, verify, verifyArtifacts } from "./evidence.mjs"
+import { checkReview, failed, requiresCapture, verifyReviewer } from "./execution.mjs"
+import { lock, commit, details, enforceExpiry, findNode, getRun, log } from "./run-store.mjs"
 
 function claim(ctx, run, args, settings) {
   const count = args.limit ?? 1
@@ -95,6 +95,7 @@ function update(ctx, run, args) {
       }
       verify(ctx.root, node)
       if (run.mode === "ulw" && run.nodes.every((n) => n === node || n.status === "completed")) {
+        for (const earlier of run.nodes) if (earlier !== node) verifyArtifacts(ctx.root, earlier)
         record.review = string(args.review, "final review of criteria, diff and diagnostics")
         if (run.goal.independentReview) {
           record.reviewer = string(args.reviewer, "independent gate reviewer id", 128)
@@ -126,15 +127,7 @@ export function task(ctx, args, settings) {
       run && run.session === ctx.session && run.status === "active",
       "No active run with this key owned by this thread",
     )
-    const before = run.ledger.length
-    expireRunning(run)
-    if (before !== run.ledger.length) {
-      settle(run)
-      commit(ctx, run)
-      throw new Error(
-        "Four-hour checkpoint limit reached. Inspect gaps and stop the expired workers before continuing.",
-      )
-    }
+    enforceExpiry(ctx, run)
     const assignments = args.action === "claim" ? claim(ctx, run, args, settings) : undefined
     if (!assignments) update(ctx, run, args)
     settle(run)
