@@ -2,7 +2,7 @@
 // The durable record is separate from prose so a draft edit cannot approve a round.
 import { randomUUID } from "node:crypto"
 import { realpathSync } from "node:fs"
-import { check, digest, json, locked, now, read, slug, string, write } from "./storage.mjs"
+import { check, digest, json, locked, now, read, sessionFile, slug, string, write } from "./storage.mjs"
 import { roleGuard } from "./plan-observation.mjs"
 import { loadPlan } from "./plans.mjs"
 import { buildNodes } from "./graph.mjs"
@@ -43,6 +43,18 @@ export function review(ctx, args, settings) {
     const rounds = record.rounds
     const previous = rounds.at(-1)
     const revision = liveHash(root, target)
+    function mayContinue(number) {
+      if (number <= limit) return true
+      const state = ctx.data && json(ctx.data, sessionFile(session))
+      const boundary = rounds[Math.floor((number - 1) / limit) * limit - 1]
+      return (
+        ctx.turn &&
+        state?.cwd === root &&
+        state.turn === ctx.turn &&
+        state.reviewContinuation >= (boundary.ended ?? boundary.created) &&
+        !state.interrupted
+      )
+    }
     const summary = () => {
       const current = rounds.at(-1)
       const stale = current && current.revision !== revision
@@ -61,6 +73,7 @@ export function review(ctx, args, settings) {
         ctx.turn &&
         current?.status === "launching" &&
         current.lead === session &&
+        mayContinue(current.number) &&
         !stale &&
         !ctx.child &&
         !roleGuard(root, ctx, "plan-reviewer")
@@ -88,9 +101,11 @@ export function review(ctx, args, settings) {
         "This revision is already approved",
       )
       const number = previous?.number + 1 || 1
-      if (number > limit && (number - 1) % limit === 0) {
+      if (number > limit) {
         check(
-          ctx.turn && ctx.turn !== previous.turn && args.continueAfterApproval === true,
+          mayContinue(number) &&
+            ((number - 1) % limit !== 0 ||
+              (ctx.turn !== previous.turn && args.continueAfterApproval === true)),
           "Review round limit reached. Present the ledger and wait for an explicit user reply to continue.",
         )
       }
@@ -123,6 +138,7 @@ export function review(ctx, args, settings) {
       check(active.has(current.status), "Review already terminal")
       if (args.action === "launch") {
         check(current.status === "pending", "Review is not pending")
+        check(mayContinue(current.number), "Review round limit reached. Wait for explicit user approval.")
         current.launch = randomUUID()
         current.status = "launching"
       } else {

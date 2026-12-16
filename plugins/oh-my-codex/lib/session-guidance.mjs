@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { slug } from "./storage.mjs"
+import { now, slug } from "./storage.mjs"
 import { advice } from "./advisor.mjs"
 import { arming, binding, detect, wantsStop } from "./keywords.mjs"
 import { calibration, directive, presetCore, presetFor } from "./prompts.mjs"
@@ -116,6 +116,17 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
   const automatic = prompt.startsWith(continuation) && state.continued
   const command = !automatic && commandSkill(prompt)
   state.turn = event.turn_id
+  // Only the user's own short reply can approve more plan review. A refusal wins.
+  state.reviewContinuation =
+    !automatic &&
+    !event.agent_id &&
+    prompt.length <= 300 &&
+    /\b(?:continue|proceed|go ahead|keep going|another (?:round|review)|one more|yes|yep|sure|ok(?:ay)?|approved?)\b/i.test(
+      prompt,
+    ) &&
+    !/\b(?:no|not|never|stop|cancel|enough|halt|abort|skip|without)\b|n['’]t\b/i.test(prompt)
+      ? now()
+      : undefined
   state.permission = event.permission_mode
   if (!automatic) {
     if (state.interrupted || wantsStop(prompt)) clearPending(state)

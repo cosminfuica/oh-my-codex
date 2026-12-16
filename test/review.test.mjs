@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { parsePlan } from "../plugins/oh-my-codex/lib/plans.mjs"
-import { digest, read } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { digest, read, sessionContext } from "../plugins/oh-my-codex/lib/storage.mjs"
 
 import { prepare, plan, path } from "./plan-fixture.mjs"
 
@@ -152,14 +152,50 @@ test("stranded launches are terminal, concurrent edits void approvals, and late 
   assert.equal(review("inspect").current.status, "launching")
 })
 
+test("a shell read opens the plan review gate only when the command must have run it", (t) => {
+  for (const [command, read] of [
+    [`head README.md || head ${path}`, false],
+    [`head README.md && false && head ${path}; true`, false],
+    [`head README.md && head ${path}`, true],
+    [`head README.md; head ${path}`, true],
+    [`nl -ba ${path} | sed -n '1,5p'`, true],
+  ]) {
+    const { put, fire, call, ctx, data, root } = fixture(t)
+    put(path, plan)
+    put("README.md", "README only\n")
+    fire("UserPromptSubmit", { prompt: "ulw-plan this" })
+    const stdout = execFileSync("sh", ["-c", command], { cwd: root, encoding: "utf8" })
+    fire("PostToolUse", {
+      tool_name: "Bash",
+      tool_input: { command },
+      tool_response: { exit_code: 0, stdout },
+    })
+    const review = () => call("role", { role: "plan-reviewer" }, sessionContext(data, ctx.session))
+    if (read) assert.equal(review().role, "plan-reviewer", command)
+    else assert.throws(review, /no plan artifact/, command)
+  }
+})
+
 test("five review rounds require a new user decision before a sixth", (t) => {
   const { fire, begin, review } = prepare(t)
   for (let i = 0; i < 5; i++) review("interrupt", begin())
   const { revision, current } = review("inspect")
   const next = { revision, round: current.round, continueAfterApproval: true }
   assert.throws(() => review("init", next), /limit reached/)
-  fire("UserPromptSubmit", { prompt: "Continue the review", turn_id: "approval" })
-  assert.equal(review("init", next).current.number, 6)
+  for (const prompt of [
+    "What is the status? Do not run any more reviews.",
+    "What is the status?",
+    "No, stop reviewing.",
+    "No, don't continue the review.",
+  ]) {
+    fire("UserPromptSubmit", { prompt, turn_id: prompt })
+    assert.throws(() => review("init", next), /limit reached/, prompt)
+  }
+  fire("UserPromptSubmit", { prompt: "Yes, go ahead.", turn_id: "approval" })
+  const sixth = review("init", next).current
+  assert.equal(sixth.number, 6)
+  fire("UserPromptSubmit", { prompt: "Do not run any more reviews.", turn_id: "refusal" })
+  assert.throws(() => review("launch", { revision, round: sixth.round }), /limit reached/)
 })
 
 test("one-shot review drops the caller's framing, isolates context and rejects additional messages", (t) => {

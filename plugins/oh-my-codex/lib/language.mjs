@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "node:child_process"
 import { basename, delimiter, extname, isAbsolute, join, relative, sep } from "node:path"
 import { existsSync, statSync } from "node:fs"
 import { pathToFileURL } from "node:url"
-import { once } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
 import { check, read, safePath } from "./storage.mjs"
 import { parseConfig, profileRoot, settingsText } from "./config.mjs"
@@ -102,6 +101,8 @@ function connect(root, [command, ...args], signal, env) {
   }
   child.on("error", finish)
   child.stdin.on("error", finish)
+  child.stdout.on("error", finish)
+  child.stderr.on("error", finish)
   child.stderr.on("data", (data) => {
     stderr = (stderr + data.toString()).slice(-800)
   })
@@ -151,7 +152,6 @@ function connect(root, [command, ...args], signal, env) {
       }
     } catch (error) {
       finish(error)
-      child.kill()
     }
   })
   function request(method, params, timeout = 15_000) {
@@ -177,13 +177,19 @@ function connect(root, [command, ...args], signal, env) {
     throw new Error("No diagnostic report received. Run the project's compiler to verify this file.")
   }
   async function stop() {
-    if (closed) return
-    const exited = once(child, "exit").catch(() => undefined)
-    try {
-      await request("shutdown", null, 1000)
-      send({ method: "exit" })
-    } catch {
-      child.kill()
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+    // Transport errors (including AbortError) do not mean the child exited.
+    const exited = new Promise((resolve) => {
+      child.once("exit", resolve)
+    })
+    if (closed) child.kill()
+    else {
+      try {
+        await request("shutdown", null, 1000)
+        send({ method: "exit" })
+      } catch {
+        child.kill()
+      }
     }
     child.stdin.end()
     const kill = setTimeout(() => child.kill("SIGKILL"), 1500)

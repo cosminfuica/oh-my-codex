@@ -1,11 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, symlinkSync } from "node:fs"
+import { chmodSync, readFileSync, symlinkSync, watch } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { execFileSync, spawnSync } from "node:child_process"
 import { fixture, plugin } from "./fixture.mjs"
-import { json, sessionContext, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { language } from "../plugins/oh-my-codex/lib/mcp/lsp.mjs"
 
 const position = { filePath: "src/a.ts", line: 1, character: 6 }
@@ -104,6 +104,16 @@ test("rename validates every workspace edit before applying, including scope, po
     assert.equal(get("src/a.ts"), "const oldName = 1\r\n")
     assert.equal(get("src/b.ts"), "void oldName\n")
   }
+  await assert.rejects(
+    ask("rename", { ...position, newName: "better", apply: true }, async () => {
+      put("src/b.ts", "void newItem\n")
+      return { result: { changes: edits } }
+    }),
+    /changed/,
+  )
+  assert.equal(get("src/a.ts"), "const oldName = 1\r\n")
+  assert.equal(get("src/b.ts"), "void newItem\n")
+  put("src/b.ts", "void oldName\n")
   const saved = await rename({ changes: edits })
   assert.deepEqual(saved.applied, ["src/a.ts", "src/b.ts"])
   assert.equal(get("src/a.ts"), "const better = 1\r\n")
@@ -117,6 +127,49 @@ test("rename validates every workspace edit before applying, including scope, po
   assert.equal(guard.hookSpecificOutput.permissionDecision, "deny")
   await assert.rejects(rename({ changes: edits }), /planning/)
 })
+
+for (const failure of ["cancellation", "transport error"]) {
+  test(`language server exit is awaited after ${failure}`, { timeout: 8000 }, async (t) => {
+    const { ctx, root, home, put } = setup(t)
+    put("main.go", "package main\n")
+    const cancel = failure === "cancellation"
+    write(
+      home,
+      "gopls",
+      `#!${process.execPath}
+process.on("SIGTERM", () => {})
+setTimeout(() => process.exit(1), 12000)
+process.stdin.once("data", () => {
+  const fs = require("node:fs")
+  fs.writeFileSync("starting", String(process.pid))
+  fs.renameSync("starting", "pid")
+  if (!${cancel}) process.stdout.write("Content-Length: invalid\\r\\n\\r\\n")
+})
+`,
+    )
+    chmodSync(join(home, "gopls"), 0o700)
+    const controller = new AbortController()
+    const watcher = watch(root, (_, path) => {
+      if (cancel && path === "pid") controller.abort()
+    })
+    const original = process.env.PATH
+    process.env.PATH = home
+    try {
+      await assert.rejects(
+        language(ctx, "lsp_symbols", { filePath: "main.go", scope: "document" }, controller.signal),
+        cancel ? { name: "AbortError" } : /Invalid LSP response size/,
+      )
+      const pid = Number(readFileSync(join(root, "pid"), "utf8"))
+      assert.ok(Number.isSafeInteger(pid) && pid > 1)
+      // Kill a leaked fixture on red; on green the child must already be gone.
+      assert.throws(() => process.kill(pid, "SIGKILL"), { code: "ESRCH" }, failure)
+    } finally {
+      process.env.PATH = original
+      watcher.close()
+    }
+  })
+}
+
 const version = spawnSync("tsc", ["--version"], { encoding: "utf8", timeout: 2500 })
 const ts7 = /^Version (?:[7-9]|\d\d+)\./.test(version.stdout ?? "")
 test("all six language tools via stdio on an installed TypeScript 7 compiler", {

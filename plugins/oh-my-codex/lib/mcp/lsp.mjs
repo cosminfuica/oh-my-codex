@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { languageRequest, supports } from "../language.mjs"
-import { check, json, locked, sessionFile, stat, string, write } from "../storage.mjs"
+import { check, digest, json, locked, sessionFile, stat, string, write } from "../storage.mjs"
 import { observe } from "../receipts.mjs"
 import { applyPaths, canEdit, inside } from "./workspace.mjs"
 
@@ -66,16 +66,16 @@ export const languageTools = [
 ]
 
 const rel = (root, file) => relative(root, file).split(sep).join("/")
-function sources(root, start) {
-  if (stat(start).isFile()) return [rel(root, start)]
-  /** @type {string[]} */
-  const files = [],
-    queue = [start]
+function* workspaceSources(start, partial = false) {
+  const queue = [start]
   let visited = 0
   while (queue.length) {
     const dir = queue.shift()
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      check(++visited <= 5000 && files.length <= 32, "Too many sources. Choose a narrower directory.")
+      if (++visited > 5000) {
+        if (partial) return
+        throw new Error("Too many sources. Choose a narrower directory.")
+      }
       if (
         entry.name.startsWith(".") ||
         ["node_modules", "vendor", "target", "dist", "build"].includes(entry.name)
@@ -84,10 +84,20 @@ function sources(root, start) {
       }
       const path = join(dir, entry.name)
       if (entry.isDirectory()) queue.push(path)
-      else if (entry.isFile() && supports(path)) files.push(rel(root, path))
+      else if (entry.isFile() && supports(path)) yield path
     }
   }
-  check(files.length && files.length <= 32, "Choose a directory with 1–32 supported files.")
+}
+
+function sources(root, start) {
+  if (stat(start).isFile()) return [rel(root, start)]
+  /** @type {string[]} */
+  const files = []
+  for (const path of workspaceSources(start)) {
+    files.push(rel(root, path))
+    check(files.length <= 32, "Too many sources. Choose a narrower directory.")
+  }
+  check(files.length, "Choose a directory with 1–32 supported files.")
   return files.sort()
 }
 
@@ -175,7 +185,23 @@ function patchText(text, edits) {
   return text
 }
 
-function applyRename(ctx, edit) {
+function renameBaseline(root, file) {
+  const hashes = new Map()
+  let remaining = 64 * 1024 * 1024
+  function capture(path) {
+    const size = stat(inside(root, root, path, "file")).size
+    if (size > 4 * 1024 * 1024 || size > remaining) return
+    hashes.set(rel(root, path), digest(readFileSync(path)))
+    remaining -= size
+  }
+  capture(file)
+  for (const path of workspaceSources(root, true)) {
+    if (path !== file) capture(path)
+  }
+  return hashes
+}
+
+function applyRename(ctx, edit, baseline) {
   check(
     edit && !edit.changeAnnotations && !(edit.changes && edit.documentChanges),
     "Expected one text-only workspace edit",
@@ -210,6 +236,9 @@ function applyRename(ctx, edit) {
     ctx.root,
     files.map((path) => ({ path })),
   )
+  for (const [path, { before }] of updates) {
+    check(baseline.get(path) === digest(before), "Rename target changed or was not captured. Retry.")
+  }
   const written = []
   try {
     for (const [path, { before, after }] of updates) {
@@ -245,9 +274,13 @@ export async function language(ctx, name, args, signal, request = languageReques
     action === "diagnostics" ? undefined : "file",
   )
   if (action === "diagnostics") return diagnose(ctx, file, args.severity ?? "all", stop, request)
+  let baseline
   if (action === "rename") {
     string(args.newName, "newName", 1024)
-    if (args.apply) canEdit(ctx)
+    if (args.apply) {
+      canEdit(ctx)
+      baseline = renameBaseline(ctx.root, file)
+    }
   }
   const response = await request(
     ctx.root,
@@ -256,7 +289,7 @@ export async function language(ctx, name, args, signal, request = languageReques
   )
   stop.throwIfAborted()
   if (action === "rename") {
-    return { ...response, applied: args.apply ? applyRename(ctx, response.result) : [] }
+    return { ...response, applied: args.apply ? applyRename(ctx, response.result, baseline) : [] }
   }
   const limit = Math.min(200, args.limit ?? 200)
   if (Array.isArray(response.result)) {

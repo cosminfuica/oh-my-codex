@@ -31,11 +31,39 @@ const readers = new Set([
   "bat",
   "nl",
 ])
+// A successful exit proves every pipeline ran only when all of them are joined
+// by && or all by ;. Otherwise only the first is certain: `a || b` can skip b.
+function surelyRun(cmd, complete) {
+  const ops = []
+  let quote = null,
+    first = cmd.length
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i],
+      at = i
+    let op
+    if (quote) {
+      if (c === quote) quote = null
+      else if (c === "\\" && quote === '"') i++
+    } else if (c === "'" || c === '"') quote = c
+    else if (c === "\\") i++
+    else if ((c === "&" || c === "|") && cmd[i + 1] === c) op = c + cmd[++i]
+    else if (c === "|" && cmd[i + 1] === "&") i++
+    else if (c === ";" || c === "\n") op = ";"
+    else if (c === "&" && !/[<>]/.test(cmd[i - 1] ?? "") && cmd[i + 1] !== ">") op = "&"
+    if (!op) continue
+    if (!ops.length) first = at
+    ops.push(op)
+  }
+  const all = complete && (ops.every((op) => op === "&&") || ops.every((op) => op === ";"))
+  return all ? cmd : cmd.slice(0, first)
+}
+
 function planAccess(ctx, state, cmd, response, add) {
   if (!/(?:\.oh-my-codex\/plans\/|scaffold-plan\.mjs|ulw-execute\/SKILL\.md)/.test(cmd)) return
   // Match executable and argument tokens, never paths mentioned in echo,
   // comments, a heredoc or an inline script. Use only successful observations.
-  for (const [command, ...args] of shellSegments(cmd.slice(0, 32_768))) {
+  const ran = surelyRun(cmd.slice(0, 32_768), cmd.length <= 32_768)
+  for (const [command, ...args] of shellSegments(ran)) {
     const exe = basename(command)
     if (
       exe === "node" &&
