@@ -94,7 +94,8 @@ export function detect(input) {
       /\b(?:do not|don['’]?t|never|avoid|skip|without|no need to)\b[^.!?\n]*/gi,
       "\0",
     )
-    if (isOwnWordsPlanRequest(request)) found.add("ulw-plan")
+    const compact = request.replaceAll(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "))
+    if (isOwnWordsPlanRequest(compact)) found.add("ulw-plan")
   }
   if (found.size > 1) found.delete("ultrawork")
   return [...found]

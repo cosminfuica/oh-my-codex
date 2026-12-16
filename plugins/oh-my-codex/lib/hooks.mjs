@@ -1,6 +1,18 @@
 import { join } from "node:path"
-import { mkdirSync } from "node:fs"
-import { bindChild, context, json, locked, sessionFile, slug, write } from "./storage.mjs"
+import { mkdirSync, unlinkSync } from "node:fs"
+import {
+  bindChild,
+  context,
+  interrupted,
+  interruptFile,
+  json,
+  locked,
+  safePath,
+  sessionFile,
+  slug,
+  stat,
+  write,
+} from "./storage.mjs"
 import { config } from "./config.mjs"
 import { calibration, presetCore } from "./prompts.mjs"
 import { correlateLaunch, preTool, trackLaunch, workerStop } from "./guards.mjs"
@@ -39,7 +51,7 @@ export function bindRun(ctx, result, settings, args) {
   locked(ctx.data, threadLock(ctx.session), () => {
     const file = sessionFile(ctx.session)
     const state = json(ctx.data, file)
-    if (state?.cwd !== ctx.root || state.turn !== ctx.turn || state.interrupted) return
+    if (state?.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
     if (ctx.turn) {
       const keys = new Set(state.active ?? [])
       if (result.status === "active") keys.add(result.key)
@@ -51,6 +63,15 @@ export function bindRun(ctx, result, settings, args) {
     observeCompletion({ ctx, state, settings }, result, args)
     write(ctx.data, file, state)
   })
+}
+
+function finalQuestion(text) {
+  for (const raw of text.split("\n").reverse()) {
+    const line = raw.trim()
+    if (/[?？][*_]{0,3}$/.test(line)) return true
+    if (line && !/^(?:[-*+]|\d+[.)])\s+\S/.test(line)) return false
+  }
+  return false
 }
 
 function stop(ctx, state, event, settings) {
@@ -68,7 +89,8 @@ function stop(ctx, state, event, settings) {
   const text = event.last_assistant_message ?? ""
   if (
     !text ||
-    /[?？]\s*$|\b(?:blocked|waiting for|need your|permission|approval|cannot proceed|unable to|I (?:can['’]t|cannot|won['’]t) (?:assist|help|comply|continue))\b/i.test(
+    finalQuestion(text) ||
+    /\b(?:blocked|waiting for|need your|permission|approval|cannot proceed|unable to|I (?:can['’]t|cannot|won['’]t) (?:assist|help|comply|continue))\b/i.test(
       text,
     )
   ) {
@@ -197,24 +219,43 @@ export function hook(event, { data, plugin, home }) {
   const ctx = { ...context(event.cwd, event.session_id, data), home }
   mkdirSync(data, { recursive: true, mode: 0o700 })
   const file = sessionFile(ctx.session)
+  // The host can kill Interrupt before a contended thread lock times out.
+  // Publish cancellation first; the next lock holder can finish revocation.
+  if (type === "Interrupt") {
+    const bound = json(data, file)
+    if (bound?.cwd !== ctx.root || (event.turn_id && event.turn_id !== bound.turn)) return noAction
+    write(data, interruptFile(bound), "")
+    if (stat(safePath(data, threadLock(ctx.session)))) return noAction
+  }
   return locked(data, threadLock(ctx.session), () => {
     const old = json(data, file)
+    if (
+      old &&
+      old.cwd !== ctx.root &&
+      (event.agent_id || !["SessionStart", "UserPromptSubmit"].includes(type))
+    ) {
+      return noAction
+    }
     const before = JSON.stringify(old)
     const state = old?.cwd === ctx.root ? old : { cwd: ctx.root, session: ctx.session }
+    const marker = safePath(data, interruptFile(state))
+    const pending = stat(marker)
+    if (pending) {
+      clearPending(state)
+      state.children = []
+      state.interrupted = true
+      state.armed = false
+      state.active = []
+    }
     const previousPreset = presetCore(state.model)
     if (event.model && ["SessionStart", "UserPromptSubmit"].includes(type)) state.model = event.model
     const settings = config(ctx.root, home, event.tool_input?.model ?? event.model ?? state.model)
     let output = noAction
     if (type === "SessionStart" || type === "UserPromptSubmit") {
       output = extra(type, sessionGuidance({ ctx, state, settings, plugin, previousPreset }, event))
-    } else if (type === "Interrupt") {
-      clearPending(state)
-      state.children = []
-      state.interrupted = true
-      state.armed = false
-      state.active = []
     } else if (type === "Stop") {
       output = stop(ctx, state, event, settings)
+      if (output.decision && stat(marker)) return noAction
       if (output.decision) state.continued = true
     } else if (type === "PreToolUse") {
       output = preTool(ctx, state, event, settings)
@@ -248,8 +289,9 @@ export function hook(event, { data, plugin, home }) {
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",
         ])
       }
-    } else return noAction
+    } else if (type !== "Interrupt") return noAction
     if (before !== JSON.stringify(state)) write(data, file, state)
+    if (pending) unlinkSync(marker)
     return output
   })
 }

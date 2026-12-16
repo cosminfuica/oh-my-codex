@@ -1,10 +1,13 @@
 import { dirname, relative, resolve, sep } from "node:path"
 import { list, read } from "./storage.mjs"
 
-function matches(pattern, file) {
+function matches(pattern, file, budget) {
   // Bounded glob matching. A project-supplied run of wildcards cannot cause
   // regex backtracking. The row at i describes matches ending before file[i].
   if (!pattern || pattern.length > 200 || file.length > 1024) return false
+  const cost = pattern.length * file.length
+  if (cost > budget.remaining) return false
+  budget.remaining -= cost
   const tokens = pattern.match(/\*\*\/|\*\*|\*|\?|./g)
   let prev = new Uint8Array(file.length + 1),
     next = prev.slice()
@@ -26,7 +29,7 @@ function matches(pattern, file) {
   return Boolean(prev[file.length])
 }
 
-function scopedRule(text, files) {
+function scopedRule(text, files, budget) {
   if (!/^---\r?\n/.test(text)) return files ? "" : text
   const header = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
   if (!header) return ""
@@ -40,16 +43,18 @@ function scopedRule(text, files) {
   const include =
     always || !patterns?.length
       ? !files
-      : files?.some((f) => patterns.slice(0, 32).some((p) => matches(p, f)))
+      : files?.some((f) => patterns.slice(0, 32).some((p) => matches(p, f, budget)))
   return include ? text.slice(header[0].length) : ""
 }
 
 export function projectRules(root, files) {
   const entries = []
+  // Share the dynamic-programming cell limit across both rule extensions.
+  const budget = { remaining: 8_000_000 }
   function add(file, scoped = false) {
     try {
       const text = read(root, file, 32_768)
-      const content = scoped && text ? scopedRule(text, files) : text
+      const content = scoped && text ? scopedRule(text, files, budget) : text
       if (content?.trim()) entries.push({ file, text: content.trim().slice(0, 2500) })
     } catch {
       /* Ignore oversized or linked files. */
@@ -68,7 +73,14 @@ export function projectRules(root, files) {
     for (const dir of dirs) add(dir + "/CONTEXT.md")
   }
   for (const ext of [".md", ".mdc"]) {
-    for (const name of list(root, ".oh-my-codex/rules", ext).slice(0, 25)) {
+    let names
+    try {
+      names = list(root, ".oh-my-codex/rules", ext)
+    } catch {
+      // Optional rules may be inaccessible or linked. Keep context and edit receipts.
+      break
+    }
+    for (const name of names.slice(0, 25)) {
       add(`.oh-my-codex/rules/${name}${ext}`, true)
     }
   }

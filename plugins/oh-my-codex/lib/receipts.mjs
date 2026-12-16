@@ -38,6 +38,7 @@ function diagnostics(response, result) {
 // expects. The on-disk window contains check kinds and outcomes, never shell
 // commands, transcripts, or terminal output.
 export function observe(ctx, state, event, files) {
+  if (event.tool_name === "Bash" && event.turn_id !== state.turn) return
   const timeline = (state.timeline ??= { clock: 0, checks: [], edits: [] })
   const at = ++timeline.clock
   const entryId = String(at)

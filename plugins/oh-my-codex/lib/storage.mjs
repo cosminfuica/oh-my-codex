@@ -130,10 +130,31 @@ export function write(root, name, content) {
   }
 }
 
-// A crashed writer leaves an empty directory only. Never steal the lock from
-// another process on a slow filesystem, or replay a partial ledger.
+function recoverLock(path, info) {
+  const entries = readdirSync(path)
+  if (!entries.length) {
+    if (Date.now() - info.mtimeMs < 30_000) return false
+  } else {
+    const owner = entries.length === 1 && /^owner-(\d+)-[a-f0-9-]{36}$/.exec(entries[0])
+    if (!owner || Number(owner[1]) <= 0) return false
+    try {
+      process.kill(Number(owner[1]), 0)
+      return false
+    } catch (error) {
+      if (error.code !== "ESRCH") return false
+    }
+    // A racing reaper can remove only this generation's unique owner.
+    rmdirSync(join(path, entries[0]))
+  }
+  rmdirSync(path)
+  return true
+}
+
+// mkdir stays the exclusive step, so older plugin processes still exclude us.
+// The owner entry lets the next writer recover a lock its owner left behind.
 export function locked(root, name, work) {
   const path = safePath(root, name, true)
+  const owner = join(path, `owner-${process.pid}-${randomUUID()}`)
   const until = Date.now() + 2000
   while (true) {
     try {
@@ -141,16 +162,25 @@ export function locked(root, name, work) {
       break
     } catch (error) {
       if (error.code !== "EEXIST") throw error
-      check(
-        Date.now() < until,
-        `Busy: ${path}. Retry, or remove the empty lock directory after verifying no writer is active.`,
-      )
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
     }
+    try {
+      const info = stat(path)
+      if (info?.isDirectory() && recoverLock(path, info)) continue
+    } catch (error) {
+      // Another writer recovered or released it first.
+      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error
+    }
+    check(
+      Date.now() < until,
+      `Busy: ${path}. Retry after the active writer finishes. If none is running, remove that lock directory.`,
+    )
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
   }
   try {
+    mkdirSync(owner, { mode: 0o700 })
     return work()
   } finally {
+    if (stat(owner)) rmdirSync(owner)
     rmdirSync(path)
   }
 }
@@ -164,6 +194,14 @@ export function context(cwd, session, data) {
 
 export function sessionFile(id) {
   return `threads/${slug(id, "thread id")}.json`
+}
+
+export function interruptFile(state) {
+  return sessionFile(state.session) + ".interrupt-" + digest(JSON.stringify([state.cwd, state.turn]))
+}
+
+export function interrupted(data, state) {
+  return state.interrupted || Boolean(stat(safePath(data, interruptFile(state))))
 }
 
 const childFile = (id) => `children/${slug(id, "agent id")}.json`
@@ -193,7 +231,7 @@ function childContext(data, id) {
     link.worker === id &&
       owner?.session === link.parent &&
       owner.cwd === link.cwd &&
-      !owner.interrupted &&
+      !interrupted(data, owner) &&
       owner.children?.includes(id),
     "Worker has no active OMO workspace binding",
   )
@@ -226,7 +264,7 @@ export function sessionContext(data, id) {
     permission: bound.permission,
     turn: bound.turn,
     model: bound.model,
-    interrupted: bound.interrupted,
+    interrupted: interrupted(data, bound),
     memoryDisabled: bound.memoryTurn?.disabled,
     planning: bound.planning,
     executing: bound.executing,

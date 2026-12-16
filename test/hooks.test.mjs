@@ -1,15 +1,31 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, utimesSync } from "node:fs"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { detect } from "../plugins/oh-my-codex/lib/keywords.mjs"
-import { sessionContext, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { locked, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { config, parseConfig } from "../plugins/oh-my-codex/lib/config.mjs"
 
 const details = (r) => r.hookSpecificOutput?.additionalContext ?? ""
 const stop = { last_assistant_message: "This phase is done." }
+function spawnHook({ input, data, home }, fields, timeout) {
+  return spawnSync(process.execPath, [join(plugin, "bin/hook.mjs")], {
+    env: { ...process.env, HOME: home, PLUGIN_ROOT: plugin, PLUGIN_DATA: data },
+    input: JSON.stringify({ ...input, ...fields }),
+    encoding: "utf8",
+    timeout,
+  })
+}
+
+function runHook(f, fields) {
+  const result = spawnHook(f, fields, 5000)
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout)
+}
+
 function active(t, prompt = "mass ulw fix this") {
   const f = fixture(t)
   f.fire("SessionStart", { source: "startup" })
@@ -112,6 +128,11 @@ test("ignore examples, quoted and negated invocations, identifiers and relays", 
   }
 })
 
+test("long whitespace in an ordinary request stays within the prompt hook timeout", (t) => {
+  const prompt = "write" + " ".repeat(5000) + "x"
+  assert.deepEqual(runHook(fixture(t), { hook_event_name: "UserPromptSubmit", prompt }), {})
+})
+
 test("editing a named workflow does not start it or lock project files for planning", (t) => {
   const { fire } = fixture(t)
   for (const prompt of [
@@ -181,6 +202,34 @@ test("compact re-arms context, resume restores only the thread's own run", (t) =
   assert.deepEqual(fire("Stop", stop), {})
 })
 
+test("only lead starts and prompts can move a thread's planning guard to another workspace", (t) => {
+  const { fire, home, root, data, ctx } = fixture(t)
+  const edit = () => fire("PreToolUse", { tool_name: "Edit", tool_input: { file_path: "src/a.ts" } })
+  fire("UserPromptSubmit", { prompt: "ulw-plan this" })
+  assert.equal(edit().hookSpecificOutput?.permissionDecision, "deny")
+  fire("Stop", { cwd: home, turn_id: "old", ...stop })
+  assert.equal(edit().hookSpecificOutput?.permissionDecision, "deny")
+  for (const type of ["SessionStart", "UserPromptSubmit"]) {
+    fire(type, { cwd: home, agent_id: "worker", prompt: "hello" })
+    assert.equal(sessionContext(data, ctx.session).root, root)
+    fire(type, { cwd: home, prompt: "hello" })
+    assert.equal(sessionContext(data, ctx.session).root, home)
+    fire("UserPromptSubmit", { prompt: "ulw-plan this" })
+  }
+})
+
+for (const [format, question] of [
+  ["emphasis", "**Which target?**"],
+  ["choices", "Which target?\n\n- Linux\n- macOS"],
+]) {
+  test(`a final question with ${format} leaves the continuation available`, (t) => {
+    const { fire } = active(t)
+    assert.deepEqual(fire("Stop", { last_assistant_message: question }), {})
+    assert.equal(fire("Stop", stop).decision, "block")
+    assert.deepEqual(fire("Stop", stop), {})
+  })
+}
+
 test("only one continuation per active turn, never for a different thread or a new turn", (t) => {
   const { fire } = active(t)
   for (const fields of [
@@ -200,6 +249,23 @@ test("only one continuation per active turn, never for a different thread or a n
   assert.deepEqual(fire("Stop", { ...stop, turn_id: "next" }), {})
 })
 
+test("a contended interrupt stops continuation until the next genuine user turn", (t) => {
+  const f = active(t)
+  const result = locked(f.data, sessionFile(f.ctx.session) + ".lock", () =>
+    spawnHook(f, { hook_event_name: "Interrupt" }, 2000),
+  )
+  f.task("claim", {}, f.bound)
+  assert.deepEqual(f.fire("Stop", stop), {})
+  assert.ifError(result.error)
+  assert.deepEqual(JSON.parse(result.stdout), {})
+  f.fire("UserPromptSubmit", { turn_id: "next", prompt: "Continue the task" })
+  const next = sessionContext(f.data, f.ctx.session)
+  f.workflow("pause", {}, next)
+  f.workflow("resume", {}, next)
+  f.fire("Interrupt", { turn_id: "turn-1" })
+  assert.equal(f.fire("Stop", { ...stop, turn_id: "next" }).decision, "block")
+})
+
 test("interrupt, pause, cancellation, completion, disabled hooks and plan mode stand down", (t) => {
   for (const action of ["interrupt", "pause", "cancel", "complete", "disable", "stop"]) {
     const { fire, workflow, bound, task, put } = active(t)
@@ -217,6 +283,56 @@ test("interrupt, pause, cancellation, completion, disabled hooks and plan mode s
   assert.match(details(fire("UserPromptSubmit", { prompt: "ulw-plan this" })), /Planning only/)
   assert.throws(() => workflow("start", { nodes: [] }, { permission: "plan" }), /Plan mode/)
   assert.ok(!existsSync(join(root, ".oh-my-codex")))
+})
+
+test("a dead lock owner does not strand the next hook", (t) => {
+  const { data, ctx, fire } = fixture(t)
+  const script = `import { locked } from "./plugins/oh-my-codex/lib/storage.mjs"
+    locked(process.argv[1], process.argv[2], () => process.exit(17))`
+  const child = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    script,
+    data,
+    sessionFile(ctx.session) + ".lock",
+  ])
+  assert.equal(child.status, 17)
+  fire("UserPromptSubmit", { prompt: "hello" })
+  assert.equal(sessionContext(data, ctx.session).turn, "turn-1")
+})
+
+test("a live lock owner remains protected even on an old directory", (t) => {
+  const { root } = fixture(t)
+  locked(root, "busy", () => {
+    utimesSync(join(root, "busy"), 1, 1)
+    assert.throws(() => locked(root, "busy", () => {}), /Busy/)
+  })
+})
+
+test("only stale ownerless lock directories are recoverable", (t) => {
+  const { root } = fixture(t)
+  const path = join(root, "empty")
+  mkdirSync(path)
+  assert.throws(() => locked(root, "empty", () => {}), /Busy/)
+  utimesSync(path, 1, 1)
+  assert.equal(
+    locked(root, "empty", () => "acquired"),
+    "acquired",
+  )
+})
+
+test("the glob budget covers all files and rules without losing early matches", (t) => {
+  const f = fixture(t)
+  f.put(".oh-my-codex/rules/0.md", "---\nglobs: [**/*.ts]\n---\nEarly")
+  const globs = Array(32)
+    .fill("?".repeat(199) + "z")
+    .join(",")
+  for (let i = 1; i < 25; i++) {
+    f.put(`.oh-my-codex/rules/${i}.md`, `---\nglobs: [${globs}]\n---\nOther`)
+  }
+  const paths = Array.from({ length: 32 }, (_, i) => ("a".repeat(170) + "/").repeat(5) + i + ".ts")
+  const edit = { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { paths } }
+  assert.match(details(runHook(f, edit)), /Early/)
 })
 
 test("rules match relevant patches once per session, reappear on compaction and warn on questionable edits", (t) => {
@@ -245,18 +361,51 @@ test("rules match relevant patches once per session, reappear on compaction and 
   assert.match(details(fire("PostToolUse", edit)), /strict types/)
 })
 
+test("unreadable rules cannot hide an edit from verification receipts", (t) => {
+  const f = fixture(t)
+  write(f.home, ".codex/oh-my-codex/settings.json", { oh_my_codex: { claim_receipt_nudge: true } })
+  f.fire("UserPromptSubmit", { prompt: "ulw verify" })
+  f.fire("PostToolUse", {
+    tool_name: "Bash",
+    tool_input: { command: "npm test" },
+    tool_response: { exit_code: 0 },
+  })
+  f.put(".oh-my-codex/rules", "not a directory")
+  const edit = runHook(f, {
+    hook_event_name: "PostToolUse",
+    tool_name: "Edit",
+    tool_input: { file_path: "src/a.ts" },
+  })
+  assert.equal(
+    f.fire("Stop", { last_assistant_message: "Tests passed." }).decision,
+    "block",
+    edit.systemMessage,
+  )
+})
+
 test("successful checks count after an edit, unrelated Bash outcomes do not", (t) => {
-  for (const [command, code, blocked] of [
+  for (const [command, code, blocked, turn_id = "turn-1"] of [
     ["npm test", 0, false],
+    ["npm test", 0, true, "previous"],
     ["npm test", 1, true],
     ["pwd", 0, true],
   ]) {
     const { fire, home } = fixture(t)
     write(home, ".codex/oh-my-codex/settings.json", { oh_my_codex: { claim_receipt_nudge: true } })
+    fire("UserPromptSubmit", { prompt: "run tests", turn_id: "previous" })
     fire("UserPromptSubmit", { prompt: "ulw verify" })
     fire("PostToolUse", { tool_name: "apply_patch", tool_input: { command: "*** Add File: a.ts\n+42" } })
-    fire("PostToolUse", { tool_name: "Bash", tool_input: { command }, tool_response: { exit_code: code } })
-    assert.equal(fire("Stop", { last_assistant_message: "Tests passed." }).decision === "block", blocked)
+    fire("PostToolUse", {
+      tool_name: "Bash",
+      turn_id,
+      tool_input: { command },
+      tool_response: { exit_code: code },
+    })
+    assert.equal(
+      fire("Stop", { last_assistant_message: "Tests passed." }).decision === "block",
+      blocked,
+      turn_id,
+    )
   }
 })
 

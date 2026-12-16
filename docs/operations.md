@@ -119,7 +119,7 @@ For an explicitly requested history lookup, the [session handoff skill](../plugi
 
 Notes use the real project path by default. The [memory guide](memory.md) covers verified Git worktrees, ranked retrieval, automatic learning, approvals and recovery. Default recall returns up to three excerpts. Forgetting a note removes it from the active index and retains Git history. No plugin note is staged in the project or pushed to a remote. The repository's [ignore list](../.gitignore) is an example for transient output. The plugin does not edit your projects' ignore files on install.
 
-The [rules reader](../plugins/oh-my-codex/lib/rules.mjs) recognizes `CONTEXT.md` and `.oh-my-codex/rules/*.md` or `*.mdc`. Use frontmatter with `alwaysApply: true` or a simple `paths` or `globs` list such as `["src/**/*.ts"]`. Matching rules are supplied after the first observed change to a relevant path. Use the project's own `AGENTS.md` for instructions that must be known before any edit.
+The [rules reader](../plugins/oh-my-codex/lib/rules.mjs) recognizes `CONTEXT.md` and `.oh-my-codex/rules/*.md` or `*.mdc`. Use frontmatter with `alwaysApply: true` or a simple `paths` or `globs` list such as `["src/**/*.ts"]`. Matching rules are supplied after the first observed change to a relevant path. Discovery is best effort: an unreadable rules directory is skipped, and matching stops at a fixed work budget, so a very large rule set may not match in full. Use the project's own `AGENTS.md` for instructions that must be known before any edit.
 
 ## Inspection and recovery
 
@@ -153,6 +153,6 @@ The CLI accepts a JSON argument or `-` for JSON on stdin. Standalone calls use `
 - **Plan drift or interrupted projection** — Read the live plan and run state together. Use action `sync` to repair an interrupted projection. Conflicting manual edits require reconciliation before a checkpoint can proceed. Keep one lead per plan.
 - **Interrupted review** — Inspect `omo_plan` for the plan slug. Close a stranded launch without a receipt as inconclusive. A changed plan requires a fresh revision and reviewer. A real user decision is required to continue after five rounds.
 - **Stale proof** — Rerun the affected check, capture the new observation and replace the old criterion proof. Output snapshots record each path's type and executable bit as well as its content. The final Ultrawork check also rechecks the captures of every earlier task. If a required independent pass was unavailable, report the gap. Do not supply a made-up handle.
-- **Busy state** — Let the active writer finish. If a crash left an empty lock directory, verify no writer is active before removing only that directory. Preserve the plan, captures and ledgers.
+- **Busy state** — Let the active writer finish. A lock whose writer process has exited, or an empty lock directory older than 30 seconds, is recovered automatically. If a lock stays busy with no writer running, remove only that lock directory. Preserve the plan, captures and ledgers.
 
 To uninstall, use `codex plugin remove oh-my-codex@oh-my-codex`. Check `codex plugin marketplace list` before optionally removing the local marketplace. Project artifacts remain in their workspaces. Back up any local notes you want to keep before removing plugin data.
