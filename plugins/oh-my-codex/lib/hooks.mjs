@@ -17,7 +17,7 @@ import { calibration, presetCore } from "./prompts.mjs"
 import { correlateLaunch, preTool, trackLaunch, workerStop } from "./guards.mjs"
 import { agentType } from "./agent-spawn.mjs"
 import { observePlanning } from "./plan-observation.mjs"
-import { completedResult, observe } from "./receipts.mjs"
+import { completedResult, observe, observeVerifier } from "./receipts.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
 import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
@@ -197,6 +197,7 @@ export function hook(event, { data, plugin, home }) {
         if (state.children) state.children = state.children.filter((id) => id !== event.agent_id)
         const job = state.dispatches?.findLast((j) => j.worker === event.agent_id)
         observeVerdict(state, job, event)
+        observeVerifier(state, job, event)
         if (job) job.stopped = true
       }
     } else if (type === "SubagentStart") {

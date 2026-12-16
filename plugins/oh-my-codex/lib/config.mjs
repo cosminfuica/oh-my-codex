@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, normalize } from "node:path"
 import { digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
-import { grades, modelCatalog, readRoute } from "./routing.mjs"
+import { grades, modelCatalog, preference, readRoute } from "./routing.mjs"
 import { defaultMemory, memorySettings } from "./memory/settings.mjs"
 
 const keepStrings = (token) => (token[0] === '"' ? token : " ")
@@ -27,13 +27,7 @@ function effort(entry, selected) {
   const id = typeof selected === "string" && selected.split("/").at(-1).toLowerCase()
   const gpt =
     candidates.find((item) => id && item.model.split("/").at(-1).toLowerCase() === id) ?? candidates[0]
-  const value =
-    gpt?.reasoning ??
-    gpt?.reasoning_effort ??
-    entry?.reasoning ??
-    entry?.reasoning_effort ??
-    entry?.reasoningEffort ??
-    entry?.model_reasoning_effort
+  const value = preference(gpt) ?? preference(entry)
   if (grades.includes(value)) return value
 }
 

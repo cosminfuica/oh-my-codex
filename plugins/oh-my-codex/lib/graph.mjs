@@ -1,6 +1,6 @@
 import { check, parts, slug, string } from "./storage.mjs"
 import { expired } from "./execution.mjs"
-import { profile } from "./roles.mjs"
+import { profile, verifierRoles } from "./roles.mjs"
 import { checkModel, grades } from "./routing.mjs"
 
 // Use a conservative fallback on unclassified graph rows. This never changes
@@ -60,8 +60,7 @@ export function buildNodes(input, mode, previous = [], personas) {
     check(
       !writes.length ||
         template === "executor" ||
-        (["qa", "qa-executor", "gate-reviewer", "code-reviewer"].includes(role) &&
-          writes.every((path) => path.startsWith(".oh-my-codex/evidence/"))),
+        (verifierRoles.has(role) && writes.every((path) => path.startsWith(".oh-my-codex/evidence/"))),
       `${role} is a read-only role outside its assigned evidence directory`,
     )
     check(
@@ -108,9 +107,13 @@ export function validate(nodes) {
   for (const node of nodes) visit(node.id)
 }
 
-function overlaps(a, b) {
-  const left = a.normalize("NFC").toLowerCase(),
-    right = b.normalize("NFC").toLowerCase()
+// Conservatively serialize case aliases such as ς and Σ, and ß and SS.
+// The evidence check resolves actual filenames before transferring ownership.
+const fold = (path) => path.normalize("NFC").toLowerCase().toUpperCase().normalize("NFC")
+
+export function overlaps(a, b) {
+  const left = fold(a)
+  const right = fold(b)
   return left === right || left.startsWith(right + "/") || right.startsWith(left + "/")
 }
 

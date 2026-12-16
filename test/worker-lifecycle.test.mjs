@@ -122,7 +122,7 @@ test("a resumed desktop session without a prompt event still requires observed r
   assert.equal(call.hookSpecificOutput.permissionDecision, "allow")
 })
 
-test("a confirmed gate launch alone cannot complete an independent review while the worker is running", (t) => {
+test("an independent gate needs the actual reviewer's approval after it stops", (t) => {
   const f = desktop(t)
   f.workflow(
     "start",
@@ -141,7 +141,7 @@ test("a confirmed gate launch alone cannot complete an independent review while 
   const launch = f.pre(reviewer)
   f.post(launch)
   f.start(reviewer, "reviewer")
-  const complete = () =>
+  const complete = (worker = "/root/" + reviewer) =>
     f.task(
       "complete",
       {
@@ -154,12 +154,54 @@ test("a confirmed gate launch alone cannot complete an independent review while 
         evidence: "sample content",
         artifacts: ["fixture.txt"],
         cleanup: "No fixture processes",
-        reviewer: "/root/" + reviewer,
+        reviewer: worker,
       },
       f.bound(),
     )
   assert.throws(complete, /wait|running/i)
-  f.fire("SubagentStop", { agent_id: "reviewer", last_assistant_message: "CONFIRMED. I saw the sample." })
+  for (const [id, reply] of [
+    ["negative", "REJECT\nThe observed output disagrees with the fixture."],
+    ["ambiguous", "APPROVE\nREJECT"],
+    ["conflict", "APPROVE\n<verdict>REJECT</verdict>"],
+    ["structured", '{"verdict":"confirmed","recommendation":"REQUEST_CHANGES"}'],
+    ["mixed", 'APPROVE\n{"verdict":"needs-fix"}'],
+    ["quoted", "APPROVE\nVerdict: `REJECT`"],
+    ["multiline", 'APPROVE\n{"AdversarialVerify":{"verdict":\n"needs-fix"}}'],
+    ["reason", "APPROVE\nVerdict: REJECTED — missing artifact"],
+    ["jsonfield", 'APPROVE\n{"verdict":"REJECTED"}'],
+    ["xmlfield", "APPROVE\n<verdict>REJECTED</verdict>"],
+    ["emphasis", "APPROVE\nVerdict: __REJECT__"],
+    ["changes", "APPROVE\n__Recommendation__: __REQUEST_CHANGES__"],
+    ["unclear", "APPROVE\nFinal verdict: INCONCLUSIVE"],
+    ["duplicate", '{"verdict":"REJECT","verdict":"APPROVE"}'],
+    ["second", "APPROVE\nREJECTED because the artifact is missing."],
+    ["sentence", "APPROVE\nRejected because the artifact is missing."],
+    ["list", "APPROVE\n+ **REJECTED** — missing artifact."],
+    ["table", "APPROVE\n| Verdict | REJECTED |"],
+    ["attribute", 'APPROVE\n<verdict reason="missing output">REJECTED</verdict>'],
+    ["status", '{"verdict":"APPROVE","status":"REJECTED"}'],
+    ["invalid", '{"verdict":"confirmed"'],
+    ["missing", ""],
+  ]) {
+    const name = reviewer + "_" + id
+    const call = f.pre(name)
+    f.start(name, id)
+    f.post(call)
+    f.fire("SubagentStop", { agent_id: id, last_assistant_message: reply })
+    assert.throws(() => complete("/root/" + name), /approval/i)
+    f.fire("SubagentStop", { agent_id: id, last_assistant_message: "APPROVE" })
+    assert.throws(() => complete("/root/" + name), /approval/i)
+  }
+  const marker = f.pre("legacy", { message: "[omo:gate-reviewer] Verify" })
+  f.post(marker)
+  f.start("legacy", "legacy-id")
+  f.fire("SubagentStop", { agent_id: "legacy-id", last_assistant_message: "REJECT" })
+  assert.throws(() => complete("/root/legacy"), /approval/i)
+  f.fire("SubagentStop", {
+    agent_id: "reviewer",
+    last_assistant_message:
+      "CONFIRMED. I saw the sample.\nRejected an invalid login in the failure scenario.\nOptional recommendation: add a fixture.\nRecommendation: keep this test.",
+  })
   assert.equal(complete().status, "completed")
 })
 

@@ -217,6 +217,8 @@ for (const change of ["missing", "changed"]) {
     else put("a.log", "replacement")
     assert.throws(() => complete("b"), /artifact.*a\.log/i)
     put("a.log", "first")
+    assert.throws(() => complete("b"), /Stale output for a: out/)
+    unlinkSync(join(root, "out"))
     assert.equal(complete("b").status, "completed")
   })
 }

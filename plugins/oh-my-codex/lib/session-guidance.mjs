@@ -88,14 +88,19 @@ function memoryReference(ctx, state, settings, event) {
 export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }, event) {
   const enabled = (name) => !settings.disabledSkills.includes(name)
   const type = event.hook_event_name
+  const guide =
+    !event.agent_id &&
+    !state.taskGuidance &&
+    settings.presets &&
+    state.model &&
+    (presetFor(state.model) || settings.catalog().has(state.model))
+  if (guide) state.taskGuidance = true
   if (type === "SessionStart") {
     state.permission = event.permission_mode
     state.rules = []
     state.postEdit = []
     const run = currentRun(ctx, state)
     const continuing = event.source === "compact" && !state.interrupted
-    const guide = !event.agent_id && !state.taskGuidance && settings.presets && presetFor(state.model)
-    if (guide) state.taskGuidance = true
     if (event.source === "compact") state.sized = false
     if (event.source === "compact") {
       state.armed = Boolean(continuing && state.armed && state.modes?.length && settings.keywords)
@@ -193,11 +198,8 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       !state.modes?.includes(command) &&
       `The user selected ${command}. Read ${join(plugin, "skills", command, "SKILL.md")} in full if not already loaded. Follow it subject to host permissions.`,
     directions(state.modes, plugin, full, state.bound),
+    guide && taskUsage,
   ]
-  if (!event.agent_id && !state.taskGuidance && settings.presets && presetFor(state.model)) {
-    state.taskGuidance = true
-    fragments.push(taskUsage)
-  }
   if (!automatic) {
     fragments.push(beginMemory(state, event, settings), memoryReference(ctx, state, settings, event))
   }

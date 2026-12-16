@@ -5,6 +5,53 @@ import { isRelevantPath, judgeStructured } from "./native/claim-receipt/signatur
 import { isFlagged, matchClaims } from "./native/claim-receipt/match.mjs"
 import { gateFlagsBlock, nudgeText } from "./native/claim-receipt/verdict.mjs"
 import { read } from "./storage.mjs"
+import { verifierRoles } from "./roles.mjs"
+
+// Read each decision before JSON.parse can discard a duplicate key. Convert
+// XML, Markdown and JSON labels to the same form before checking for vetoes.
+function approved(reply) {
+  const text = reply
+    .replaceAll(/<(verdict|recommendation|status)\b[^>]*>/gi, "$1:")
+    .replaceAll(/["'*`_]/g, " ")
+    .replaceAll(/\b(verdict|recommendation|status)\s*[:=|—–-]\s*/gi, "\n$1:")
+  const veto =
+    /^(?:reject(?:ed)?|not approved|request[ -]changes|changes requested|needs[ -](?:fix|human[ -]review)|false[ -]positive|inconclusive)\b/i
+  // A test that rejected an input can be evidence for approval.
+  const observation = /^(?:Rejected|rejected)\s+(?:an?\s+\p{L}|[\p{L} -]+ as expected\b)/u
+  for (const part of text.split(/[\r\n.!?;|,{}]+/)) {
+    const line = part.replace(/^\P{L}+/u, "")
+    const field = /^(verdict|recommendation|status):/i.exec(line)
+    const value = field ? line.slice(field[0].length).replace(/^\P{L}+/u, "") : line
+    if (field?.[1].toLowerCase() === "verdict" && !/^(?:APPROVED?|CONFIRMED)\b/i.test(value)) return false
+    if (veto.test(value) && (field || !observation.test(value))) return false
+  }
+  if (!reply.startsWith("{")) {
+    return /^(?:APPROVE|CONFIRMED|<verdict>APPROVE<\/verdict>)(?:$|\r?\n|\.(?:\s|$))/.test(reply)
+  }
+  try {
+    const { verdict, recommendation, AdversarialVerify } = JSON.parse(reply)
+    const votes = [
+      verdict,
+      recommendation,
+      AdversarialVerify?.verdict,
+      AdversarialVerify?.recommendation,
+    ].filter((v) => v !== undefined)
+    return votes.length > 0 && votes.every((v) => v === "confirmed" || v === "APPROVE")
+  } catch (error) {
+    if (error instanceof SyntaxError) return false
+    throw error
+  }
+}
+
+// Named launches use a handle, while the stop event identifies the child by UUID.
+// Retain the decision only. A second stop cannot turn a rejection into approval.
+export function observeVerifier(state, job, event) {
+  const matches = (r) => r.worker === event.agent_id || r.child === event.agent_id
+  const verifier = job ?? state.verifierSpawns?.findLast(matches) ?? state.verifierStarts?.findLast(matches)
+  if (!verifierRoles.has(verifier?.role)) return
+  const reply = event.last_assistant_message?.trim() ?? ""
+  verifier.approved = verifier.approved !== false && !state.interrupted && approved(reply)
+}
 
 // Current Codex reports plain combined output on Bash PostToolUse. Some
 // hosts send a structured result. Never infer exit 0 from silence alone.

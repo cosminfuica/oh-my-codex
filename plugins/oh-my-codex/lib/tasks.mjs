@@ -2,7 +2,7 @@ import { check, locked, now, string } from "./storage.mjs"
 import { brief } from "./roles.mjs"
 import { graphCheck } from "./handoffs.mjs"
 import { ready, settle } from "./graph.mjs"
-import { evidence, verify, verifyArtifacts } from "./evidence.mjs"
+import { evidence, verify, verifyArtifacts, verifyOutputs } from "./evidence.mjs"
 import { checkReview, failed, requiresCapture, verifyReviewer } from "./execution.mjs"
 import { lock, commit, details, enforceExpiry, findNode, getRun, log } from "./run-store.mjs"
 
@@ -17,6 +17,11 @@ function claim(ctx, run, args, settings) {
     "No requested node is ready. Check running workers, dependencies, write scopes and capacity.",
   )
   return candidates.map((node) => {
+    if (run.mode === "ulw" && node.writes.length) {
+      for (const prior of run.nodes) {
+        if (prior.status === "completed") verifyOutputs(ctx.root, prior, node.writes)
+      }
+    }
     node.status = "running"
     node.attempt++
     node.claimedAt = now()

@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync, realpathSync } from "node:fs"
+import { dirname, posix, relative, sep } from "node:path"
+import { overlaps } from "./graph.mjs"
 import { check, digest, now, safePath, stat, string } from "./storage.mjs"
 
 function tree(root) {
@@ -20,9 +22,16 @@ function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
   if (!required && info?.isDirectory()) {
     const entries = readdirSync(file).sort()
     check(entries.length <= 4096, "Declare narrower write scopes to fingerprint a large directory")
-    const contents = digest(
-      JSON.stringify(entries.map((child) => [child, fingerprint(root, name + "/" + child, false, budget)])),
-    )
+    const children = []
+    for (const child of entries) {
+      const path = name + "/" + child
+      if (budget.exclude?.has(path)) continue
+      const output = fingerprint(root, path, false, budget)
+      if (output) children.push([child, output])
+    }
+    // A later writer may need new directories, but only its declared files are exempt.
+    if (!children.length && budget.parents?.has(name)) return null
+    const contents = digest(JSON.stringify(children))
     return ["directory", info.mode & 0o111, contents]
   }
   check(info?.isFile(), `Missing or non-file artifact: ${name}`)
@@ -71,12 +80,60 @@ export function evidence(root, task, args, rigorous = false) {
   return proof
 }
 
+// Let the filesystem resolve case and Unicode aliases. Preserve the spelling
+// of a missing suffix and keep distinct files distinct on case-sensitive disks.
+function spelling(root, name) {
+  const file = safePath(root, name)
+  let base = file
+  while (base !== root && !stat(base)) base = dirname(base)
+  const resolved = realpathSync.native(base) + file.slice(base.length)
+  return relative(realpathSync.native(root), resolved).split(sep).join("/")
+}
+
+// A later writer takes over only its declared paths. For a nested write, seal
+// the rest of the verified directory before the new worker can change it.
+export function verifyOutputs(root, task, writes) {
+  for (const [i, original] of task.writes.entries()) {
+    const prior = task.handoffs?.[i]
+    if (prior === null) continue
+    const candidates = writes?.filter((path) => overlaps(original, path))
+    if (writes && !candidates.length) continue
+    const name = candidates || prior ? spelling(root, original) : original
+    const targets = candidates?.map((path) => spelling(root, path))
+    // A previously missing file may only resolve to an alias after the later write.
+    const exclude = new Set(prior?.exclude.map((path) => spelling(root, path)))
+    const owns = (path) => path === name || name.startsWith(path + "/")
+    if (targets?.some(owns) || [...exclude].some(owns)) {
+      if (writes) (task.handoffs ??= {})[i] = null
+      continue
+    }
+    const parents = new Set(prior?.parents.map((path) => spelling(root, path)))
+    const expected = prior ? prior.output : task.proofs[0].outputs[i]
+    const current = () => fingerprint(root, name, false, { files: 0, bytes: 0, exclude, parents })
+    check(JSON.stringify(current()) === JSON.stringify(expected), `Stale output for ${task.id}: ${name}`)
+    if (targets) {
+      for (const target of targets) {
+        for (const path of exclude) if (path.startsWith(target + "/")) exclude.delete(path)
+        for (const path of parents) if (path.startsWith(target + "/")) parents.delete(path)
+        exclude.add(target)
+        let parent = posix.dirname(target)
+        while (parent !== "." && !stat(safePath(root, parent))) {
+          parents.add(parent)
+          parent = posix.dirname(parent)
+        }
+      }
+      ;(task.handoffs ??= {})[i] = { exclude: [...exclude], parents: [...parents], output: current() }
+    }
+  }
+}
+
 export function verifyArtifacts(root, task) {
   for (const proof of task.proofs) {
     for (const { name, sha256 } of proof.artifacts) {
       check(fingerprint(root, name, true) === sha256, `Changed artifact for ${task.id}: ${name}`)
     }
   }
+  verifyOutputs(root, task)
 }
 
 export function verify(root, task) {

@@ -22,13 +22,16 @@ const declined = new RegExp(
 )
 // A request to change a skill must not activate its planning write guard.
 const maintenance = new RegExp(
-  String.raw`\b(?:fix|improve|debug|refactor|rename|modify|edit|update|rewrite|patch|repair|remove)\s+(?:the\s+)?` +
+  String.raw`\b(?:fix|improve|debug|refactor|rename|modify|edit|update|rewrite|patch|repair|remove|(?:write|add|create|update)\s+(?:the\s+)?(?:docs|documentation)\s+(?:for|about|on))\s+(?:the\s+)?` +
     invocation.source +
     String.raw`(?:\s*(?:,|\band\b|\bor\b)\s*(?:the\s+)?` +
     invocation.source +
     ")*",
   "gi",
 )
+
+const discussion =
+  /^\s*(?:(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:what (?:is|does|are)|how (?:does|do|can)|explain|describe|compare|document|define|tell me about)\b|(?:does|did|is|was|when|where|why|which|should I|can I)\b[^.!?\n]*[?？]|(?:I|we|you|they) (?:used|ran|discussed|called|tried|mentioned|started|stopped|finished)\b)/i
 
 function visiblePrompt(input) {
   const text = stripQuotedSpans(input.slice(0, 100_000))
@@ -38,7 +41,11 @@ function visiblePrompt(input) {
     .replaceAll(/\bulw_plan\b/gi, "ulw-plan")
     .replaceAll(declined, "\0")
     .replaceAll(maintenance, "\0")
+  // An opening question can be followed by a separate request to run a workflow.
   return maskNegatedInvocations(text)
+    .split(/(?<=[.!?？])\s+/)
+    .filter((sentence) => !discussion.test(sentence))
+    .join("\n")
 }
 
 export function arming(prompt, state) {
@@ -61,13 +68,6 @@ export function binding(input) {
 
 export function detect(input) {
   const text = visiblePrompt(input)
-  if (
-    /^\s*(?:(?:please\s+)?(?:what (?:is|does|are)|how (?:does|do|can)|explain|describe|compare|document|define|tell me about)|(?:does|did|is|was|when|where|why|which|should I|can I)\b[^.!?\n]*[?？]|(?:I|we|you|they) (?:used|ran|discussed|called|tried|mentioned|started|stopped|finished)\b)/i.test(
-      text,
-    )
-  ) {
-    return []
-  }
   const found = new Set(binding(input))
   // The legacy alias is also a common word. Recognize it only as an OMO
   // composite or an explicit command, never as an ordinary topic.

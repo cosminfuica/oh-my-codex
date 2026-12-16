@@ -18,7 +18,9 @@ Claim the node with `omo_task` before starting it. Record observations per crite
 {"action":"complete","key":"export","id":"csv","attempt":1,"surface":"cli","invocation":"node cli.js export test/quoted.json","evidence":"Independent CSV parser returned the original three fields","artifacts":[".oh-my-codex/evidence/export.txt"],"cleanup":"Process exited, no service or temporary files left","review":"Re-read the escaping branch and test. Type check passed and parsed records match."}
 ```
 
-For an independent Ultrawork gate, claim the final unit before requesting a fresh `gate-reviewer` through [agent dispatch](agents.md). Wait for its verdict and verify the report. Pass the exact returned handle, such as `/root/omo_gate_reviewer__deep__final_gate`, as `reviewer`. Bound Codex calls check this against an observed spawn. A standalone CLI can record an externally reported id but cannot attest it.
+For an independent Ultrawork gate, claim the final unit before requesting a fresh `gate-reviewer` through [agent dispatch](agents.md). Ask for `APPROVE` or `REJECT` on the first line followed by the evidence. Wait for the worker to stop and verify its report. Pass the exact returned handle, such as `/root/omo_gate_reviewer__deep__final_gate`, as `reviewer`. Bound Codex calls require an observed launch and an affirmative reply. If review is missing, ambiguous or negative, report the gap and obtain a fresh review after resolving any blockers. A standalone CLI can record an externally reported id but cannot attest it.
+
+Final review checks earlier artifacts and produced outputs. Declare and claim the paths a later task will revise before making those changes. Other outputs must still match their verified state.
 
 An evidence record is a claim tied to files. Capture actual output and inspect it. Never fabricate files or claim a missing review. Use `block` and report any unverified result. Use `omo_loop` for the separate `ulw-loop` protocol.
 

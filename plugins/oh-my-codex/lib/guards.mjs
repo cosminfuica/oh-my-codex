@@ -1,6 +1,6 @@
 import { interactionPolicyForAgent } from "./native/agents/interaction-policy.mjs"
 import { matchGate } from "./native/question-gates/gate-rule.mjs"
-import { profile, roles } from "./roles.mjs"
+import { profile, roles, verifierRoles } from "./roles.mjs"
 import { liveClaim } from "./worker-claim.mjs"
 import { safePath } from "./storage.mjs"
 import { dispatchKey, spawn } from "./dispatch-name.mjs"
@@ -22,7 +22,7 @@ const directEdit = (name, input) =>
 const access = (role) => {
   if (!role || !Object.hasOwn(roles, role)) return
   if (profile(role).readOnly) return "read"
-  if (["qa", "qa-executor", "gate-reviewer", "code-reviewer"].includes(role)) return "report"
+  if (verifierRoles.has(role)) return "report"
 }
 
 // Named Codex spawns return /root/name, but subsequent hook calls identify

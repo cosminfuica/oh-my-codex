@@ -1,7 +1,24 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sessionFile, read } from "../plugins/oh-my-codex/lib/storage.mjs"
-import { desktop, model, reader, executor, reviewer, opaque } from "./worker-fixture.mjs"
+import { desktop, model, reader, executor, reviewer, opaque, setup, sol } from "./worker-fixture.mjs"
+
+test("Native variant sets the actual launch effort unless reasoning overrides it", (t) => {
+  const f = setup(t, {
+    agents: {
+      explore: { models: [{ model: "openai/" + sol, variant: "xhigh" }] },
+      "omo-native-gate-reviewer": { model, variant: "xhigh", reasoning: "medium" },
+    },
+    categories: { deep: { model, variant: "xhigh" } },
+  })
+  for (const [task_name, expected] of [
+    [reader, "xhigh"],
+    [executor, "xhigh"],
+    [reviewer, "medium"],
+  ]) {
+    assert.equal(f.pre({ task_name }).updatedInput.reasoning_effort, expected)
+  }
+})
 
 test("desktop routes a protected assignment without rewriting it and certifies only a bound launch", (t) => {
   const f = desktop(t)

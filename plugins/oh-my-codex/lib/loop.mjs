@@ -1,7 +1,6 @@
 // OMO Native uses this same toolkit and the same reviewer surface. Adapt
 // Codex's thread binding and JSON transport, not the native gate decisions.
 import { readdirSync } from "node:fs"
-import { createAgentToolkit } from "./native/ulw-loop/sdk/factory.mjs"
 import { ULW_LOOP_MANIFEST } from "./native/ulw-loop/sdk/manifest.mjs"
 import { normalizeUlwLoopSessionId } from "./native/ulw-loop/paths.mjs"
 import { check, json, locked, safePath, sessionFile, stat, string, write } from "./storage.mjs"
@@ -118,6 +117,8 @@ function bind(ctx) {
 
 export async function loop(ctx, { operation, ...args }) {
   const mutation = validateArgs(ctx, operation, args)
+  // The Stop hook only needs the saved goal status, not the loop execution engine.
+  const { createAgentToolkit } = await import("./native/ulw-loop/sdk/factory.mjs")
   const toolkit = createAgentToolkit({ cwd: ctx.root, sessionId: ctx.session, surface: "omo-senpi" })
   if (operation !== "help") {
     inspectState(ctx)

@@ -59,6 +59,7 @@ export function verifyReviewer(ctx, run, node, record) {
       "Wait for the running reviewer and verify its response before completing this checkpoint.",
     )
   }
+  check((job ?? receipt).approved, "Missing independent approval. Check the reviewer's final verdict.")
   check(
     !run.ledger.some((e) => e.reviewer === record.reviewer && e.session === ctx.session),
     "Use a fresh independent reviewer for this checkpoint",

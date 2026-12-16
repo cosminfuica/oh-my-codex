@@ -49,8 +49,12 @@ function grade(raw, label, warnings) {
   if (grades.includes(raw)) return raw
   warnings.push(label + " has an unsupported reasoning effort. Use " + grades.join(", ") + ".")
 }
-const preference = (entry) =>
-  entry?.reasoning ?? entry?.reasoning_effort ?? entry?.reasoningEffort ?? entry?.model_reasoning_effort
+export const preference = (entry) =>
+  entry?.reasoning ??
+  entry?.reasoning_effort ??
+  entry?.reasoningEffort ??
+  entry?.model_reasoning_effort ??
+  entry?.variant
 
 export function readRoute(entry, label, warnings) {
   if (!entry || typeof entry !== "object") return

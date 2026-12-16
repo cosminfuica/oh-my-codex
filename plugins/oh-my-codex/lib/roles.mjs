@@ -90,6 +90,7 @@ export const roles = {
 
 const debate = new Set(["architect", "skeptic", "validator", "researcher", "creative"])
 const readOnly = new Set([...debate, "plan-consultant", "plan-reviewer", "explore", "librarian"])
+export const verifierRoles = new Set(["gate-reviewer", "code-reviewer", "qa-executor", "qa"])
 // Keep the first OpenAI grade when available, the Native max grade for
 // the consultant and the final reviewer's explicit high override.
 const nativeEffort = new Map([
@@ -135,6 +136,8 @@ export function profile(role = "executor", category, efforts, model, personas) {
     categorized && (category === "git" ? guidance : categoryPrompt(category, model)),
     categorized && lane?.prompt_append,
     readOnly.has(template) && "Advisory only. Work read-only. Report findings to the lead.",
+    verifierRoles.has(template) &&
+      "Start your final reply with APPROVE or REJECT on its own line. Approve only after independently verifying all required checks. Give evidence and any blockers below.",
     "Do the assigned unit yourself. Respect the assigned scope, Codex permissions and current user constraints. Leave further delegation and shared workflow state to the lead.",
   ]
     .filter(Boolean)

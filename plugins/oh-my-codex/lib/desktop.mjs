@@ -1,4 +1,4 @@
-import { categories, profile } from "./roles.mjs"
+import { categories, profile, verifierRoles } from "./roles.mjs"
 import { calibration } from "./prompts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { check, digest, now } from "./storage.mjs"
@@ -106,7 +106,7 @@ function confirm(state, job) {
       { ...job.review, worker: job.handle, delivery: job.delivery },
     ].slice(-64)
   }
-  if (["gate-reviewer", "code-reviewer", "qa-executor", "qa"].includes(job.role)) {
+  if (verifierRoles.has(job.role)) {
     const entry = { name: job.name, toolId: job.tool, role: job.role, worker: job.handle, at: job.at }
     state.verifierSpawns = [...(state.verifierSpawns ?? []), entry].slice(-256)
   }
@@ -189,6 +189,12 @@ export function startWorker(state, event, options) {
           : undefined
     if (legacy?.role) {
       bindRole(state, event.agent_id, legacy.role)
+      if (verifierRoles.has(legacy.role)) {
+        const verifier =
+          state.verifierStarts?.findLast((r) => r.toolId === legacy.tool) ??
+          state.verifierSpawns?.findLast((r) => r.toolId === legacy.tool)
+        if (verifier) verifier.child = event.agent_id
+      }
       if (legacy.role === "plan-reviewer") {
         const review =
           state.reviewStarts?.findLast((r) => r.toolId === legacy.tool) ??

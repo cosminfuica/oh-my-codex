@@ -1,5 +1,5 @@
 import { resolvePlanReviewTarget, buildPlanReviewPrompt } from "./native/tools/task/plan-review-contract.mjs"
-import { roles, workerMessage, workerProfile } from "./roles.mjs"
+import { roles, verifierRoles, workerMessage, workerProfile } from "./roles.mjs"
 import { unsupported } from "./receipts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { desktopRoute, desktopSpawn } from "./desktop.mjs"
@@ -185,12 +185,7 @@ export function prepareSpawn(ctx, state, event, settings) {
       },
     ].slice(-64)
   }
-  if (
-    !event.agent_id &&
-    key &&
-    fresh &&
-    ["gate-reviewer", "code-reviewer", "qa-executor", "qa"].includes(role)
-  ) {
+  if (!event.agent_id && key && fresh && verifierRoles.has(role)) {
     state.verifierStarts = [
       ...(state.verifierStarts ?? []),
       {

@@ -89,17 +89,25 @@ test("a bound execution checkpoint needs its own fresh independent dispatch", (t
     }
     assert.equal(f.fire("PreToolUse", fields).hookSpecificOutput.permissionDecision, "allow")
     f.fire("PostToolUse", { ...fields, tool_response: { task_name: "/root/" + name } })
+    f.fire("SubagentStart", { agent_id: name, agent_type: "default" })
   }
+  const approve = (name, reply = "APPROVE") =>
+    f.fire("SubagentStop", { agent_id: name, last_assistant_message: reply })
   assert.throws(() => complete("T1", "unknown"), /spawn receipt/)
   launch("unrelated", "explore")
+  approve("unrelated")
   assert.throws(() => complete("T1", "unrelated"), /spawn receipt/)
   launch("shared", "qa-executor", "all")
+  approve("shared")
   assert.throws(() => complete("T1", "shared"), /spawn receipt/)
   launch("independent", "qa-executor")
+  assert.throws(() => complete("T1", "independent"), /approval/)
+  approve("independent", JSON.stringify({ AdversarialVerify: { verdict: "confirmed" } }))
   assert.deepEqual(complete("T1", "independent").ready, ["T2"])
   f.task("claim", {}, ctx())
   assert.throws(() => complete("T2", "independent"), /fresh/)
   launch("second", "gate-reviewer")
+  approve("second", "<verdict>APPROVE</verdict>\nVerified the REJECT case in the fixture.")
   assert.deepEqual(complete("T2", "second").ready, ["F1"])
 })
 
