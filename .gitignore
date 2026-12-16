@@ -1,12 +1,4 @@
 .DS_Store
 node_modules/
 coverage/
-.oh-my-codex/runs/
-.oh-my-codex/reviews/
-.oh-my-codex/research/
-.oh-my-codex/write.lock/
-.oh-my-codex/boulder.json
-.oh-my-codex/evidence/
-.oh-my-codex/ulw-loop/
-.oh-my-codex/ulw-execute/
-.oh-my-codex/ulw-research/
+.oh-my-codex/
