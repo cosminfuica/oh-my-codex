@@ -39,6 +39,7 @@ async function call(params, id) {
       const payload = await local.ast(ctx, params.name, args, controller.signal)
       return { isError: payload.ok !== true, content: [{ type: "text", text: JSON.stringify(payload) }] }
     }
+    await local.writerIdle(ctx, params.name, args, controller.signal)
     const result = await local.invoke(ctx, params.name, args, controller.signal)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
   } catch (error) {

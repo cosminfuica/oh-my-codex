@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 import { config } from "./config.mjs"
 import { bindRun } from "./hooks.mjs"
 import { roleGuard } from "./plan-observation.mjs"
@@ -13,7 +16,7 @@ import { launchArgs } from "./dispatch-name.mjs"
 import { taskCategory } from "./graph.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { check } from "./storage.mjs"
-import { status } from "./run-store.mjs"
+import { lock, status } from "./run-store.mjs"
 import { task } from "./tasks.mjs"
 import { workflow } from "./workflow.mjs"
 import { tools } from "./tool-catalog.mjs"
@@ -36,6 +39,19 @@ function validate(value, schema, field = "arguments") {
   } else {
     check(typeof value === schema.type && (!schema.enum || schema.enum.includes(value)), `Invalid ${field}`)
   }
+}
+
+// Wait for another workspace writer without blocking the stdio loop, so ping
+// and cancellation still work. The synchronous lock still guards the write.
+export async function writerIdle(ctx, name, args, signal) {
+  const writes =
+    name === "omo_workflow" || name === "omo_task" || (name === "omo_research" && args?.action !== "audit")
+  if (writes && ctx?.root) {
+    const path = join(ctx.root, lock)
+    const until = Date.now() + 2000
+    while (existsSync(path) && Date.now() < until) await delay(20, undefined, { signal })
+  }
+  signal?.throwIfAborted()
 }
 
 export function invoke(ctx, name, args, signal) {

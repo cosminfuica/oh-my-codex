@@ -1,8 +1,9 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { chmodSync, existsSync, linkSync, readFileSync, symlinkSync } from "node:fs"
+import { execFileSync, spawn } from "node:child_process"
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, rmdirSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
+import { createInterface } from "node:readline"
 import { ast, binary } from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
 import { remoteCall, remotes } from "../plugins/oh-my-codex/lib/mcp/remote.mjs"
 import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
@@ -84,6 +85,47 @@ test("all three Native catalogs, invalid calls and disabled integrations work wi
     assert.deepEqual(empty.result.tools, [])
     assert.match(disabled.result.content[0].text, /Disabled/)
   }
+})
+
+test("a local write waiting for another writer still answers ping and honors cancellation", {
+  timeout: 10_000,
+}, async (t) => {
+  const f = project(t, "mass ulw fix this")
+  f.workflow("start", { nodes: [{ id: "a", prompt: "Check" }] }, f.ctx)
+  const lock = join(f.root, ".oh-my-codex/write.lock")
+  mkdirSync(lock)
+  const child = spawn(process.execPath, [join(plugin, "bin/server.mjs")], {
+    cwd: f.root,
+    env: { HOME: f.home, CODEX_HOME: join(f.home, ".codex"), PLUGIN_DATA: f.data, PATH: "" },
+    stdio: ["pipe", "pipe", "ignore"],
+  })
+  t.after(() => child.kill())
+  const order = [],
+    waiting = new Map()
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const reply = JSON.parse(line)
+    order.push(reply.id)
+    waiting.get(reply.id)?.(reply)
+  })
+  const answer = (id) =>
+    new Promise((resolve) => {
+      waiting.set(id, resolve)
+    })
+  const send = (msg) => child.stdin.write(JSON.stringify(msg) + "\n")
+  const [init, claim, ping] = [answer(0), answer(1), answer(2)]
+  send(message(0, "initialize", { protocolVersion: "2025-06-18" }))
+  await init
+  const args = { key: "work", action: "claim" }
+  send(message(1, "tools/call", { name: "omo_task", arguments: args, _meta: { threadId: f.ctx.session } }))
+  send(message(2, "ping"))
+  await ping
+  assert.deepEqual(order, [0, 2], "ping is answered while the claim waits for the writer")
+  send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } })
+  const cancelled = await claim
+  assert.equal(cancelled.result.isError, true)
+  assert.match(cancelled.result.content[0].text, /abort/i)
+  rmdirSync(lock)
+  assert.equal(f.status().counts.running, undefined, "a cancelled claim must not start the node")
 })
 
 test("remote validation never sends unknown or extra data", async () => {
