@@ -9,7 +9,6 @@ import {
   locked,
   safePath,
   sessionFile,
-  slug,
   stat,
   write,
 } from "./storage.mjs"
@@ -18,23 +17,21 @@ import { calibration, presetCore } from "./prompts.mjs"
 import { correlateLaunch, preTool, trackLaunch, workerStop } from "./guards.mjs"
 import { agentType } from "./agent-spawn.mjs"
 import { observePlanning } from "./plan-observation.mjs"
-import { completedResult, observe, recordClaims } from "./receipts.mjs"
-import { remainingLoop } from "./loop.mjs"
+import { completedResult, observe } from "./receipts.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
-import { renderDirective } from "./native/ulw-execute-continuation/directive.mjs"
 import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
 import { patchInfo, projectRules } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
 import { commentFeedback } from "./comments.mjs"
 import { graphCheck } from "./handoffs.mjs"
-import { ready } from "./graph.mjs"
 import { clearPending, desktopResult, startWorker } from "./desktop.mjs"
 import { syncClaims } from "./worker-claim.mjs"
 import { observeVerdict } from "./plan-dispatch.mjs"
-import { memoryReminder, observeCheck, observeCompletion } from "./memory/learning.mjs"
+import { observeCheck, observeCompletion } from "./memory/learning.mjs"
 import { matchWorker, workerRecall } from "./memory/recall.mjs"
-import { continuation, reference, currentRun, progress, sessionGuidance } from "./session-guidance.mjs"
+import { reference, currentRun, sessionGuidance } from "./session-guidance.mjs"
+import { stop } from "./stop.mjs"
 
 const threadLock = (id) => sessionFile(id) + ".lock"
 const noAction = {}
@@ -63,77 +60,6 @@ export function bindRun(ctx, result, settings, args) {
     observeCompletion({ ctx, state, settings }, result, args)
     write(ctx.data, file, state)
   })
-}
-
-function finalQuestion(text) {
-  for (const raw of text.split("\n").reverse()) {
-    const line = raw.trim()
-    if (/[?？][*_]{0,3}$/.test(line)) return true
-    if (line && !/^(?:[-*+]|\d+[.)])\s+\S/.test(line)) return false
-  }
-  return false
-}
-
-function stop(ctx, state, event, settings) {
-  if (
-    !settings.continuation ||
-    state.interrupted ||
-    state.continued ||
-    event.stop_hook_active ||
-    !state.turn ||
-    state.turn !== event.turn_id ||
-    state.permission === "plan"
-  ) {
-    return noAction
-  }
-  const text = event.last_assistant_message ?? ""
-  if (
-    !text ||
-    finalQuestion(text) ||
-    /\b(?:blocked|waiting for|need your|permission|approval|cannot proceed|unable to|I (?:can['’]t|cannot|won['’]t) (?:assist|help|comply|continue))\b/i.test(
-      text,
-    )
-  ) {
-    return noAction
-  }
-  if (state.modes?.some((name) => ["ulw-plan", "hyperplan", "ulw-research"].includes(name))) return noAction
-  if (state.loop && remainingLoop(ctx)) {
-    return {
-      decision: "block",
-      reason: `${continuation} OMO loop has unfinished goals. Read omo_loop status, continue the requested goal or record a specific blocker. Use its native checkpoint before claiming completion.`,
-    }
-  }
-  const run = currentRun(ctx, state)
-  if (
-    run?.status === "active" &&
-    state.active?.includes(run.key) &&
-    (ready(run, settings.concurrency).length || run.nodes.some((n) => n.status === "running"))
-  ) {
-    if (run.mode === "execute" && run.plan) {
-      const planName = slug(run.plan, "plan")
-      const instruction = renderDirective({
-        planName,
-        planPath: `.oh-my-codex/plans/${planName}.md`,
-        checklist: progress(run),
-        boulderPath: ".oh-my-codex/boulder.json",
-        ledgerPath: ".oh-my-codex/ulw-execute/ledger.jsonl",
-        sessionId: "codex:" + ctx.session,
-        worktreePath: null,
-      })
-      return { decision: "block", reason: `${continuation} Active run ${run.key}.\n${instruction}` }
-    }
-    return {
-      decision: "block",
-      reason: `${continuation} This turn still has unfinished work in ${run.key}. Check omo_status for that key. Continue only the requested work, or report a concrete blocker and pause the run.`,
-    }
-  }
-  if (settings.checks) {
-    const nudge = recordClaims(state, text, settings.claimReceiptNudge)
-    if (nudge) return { decision: "block", reason: `${continuation} ${nudge}` }
-  }
-  const reflection = memoryReminder(ctx, state, settings)
-  if (reflection) return { decision: "block", reason: continuation + " " + reflection }
-  return noAction
 }
 
 function editFeedback(ctx, state, event, settings, plugin) {
