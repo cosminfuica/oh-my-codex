@@ -1,4 +1,8 @@
-import { hook } from "../lib/hooks.mjs"
+import { enableCompileCache } from "node:module"
+
+// Codex starts a new process for every hook event. Reuse compiled modules.
+enableCompileCache()
+const { hook } = await import("../lib/hooks.mjs")
 
 try {
   let input = ""

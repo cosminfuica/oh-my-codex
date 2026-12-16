@@ -1,7 +1,11 @@
 import { createInterface } from "node:readline"
-import { check, sessionContext } from "../lib/storage.mjs"
-import { enabled } from "../lib/mcp/policy.mjs"
 import { readFileSync } from "node:fs"
+import { enableCompileCache } from "node:module"
+
+// Each Codex session starts these servers. Reuse compiled modules.
+enableCompileCache()
+const { check, sessionContext } = await import("../lib/storage.mjs")
+const { enabled } = await import("../lib/mcp/policy.mjs")
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"))
 const server = process.argv[2] ?? "oh_my_codex"
