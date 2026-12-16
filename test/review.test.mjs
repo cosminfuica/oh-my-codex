@@ -187,6 +187,10 @@ test("five review rounds require a new user decision before a sixth", (t) => {
     "What is the status?",
     "No, stop reviewing.",
     "No, don't continue the review.",
+    "Why not stop here?",
+    "No problem, but don't continue.",
+    "Please explain the plan first.",
+    "Nope.",
   ]) {
     fire("UserPromptSubmit", { prompt, turn_id: prompt })
     assert.throws(() => review("init", next), /limit reached/, prompt)
@@ -196,6 +200,25 @@ test("five review rounds require a new user decision before a sixth", (t) => {
   assert.equal(sixth.number, 6)
   fire("UserPromptSubmit", { prompt: "Do not run any more reviews.", turn_id: "refusal" })
   assert.throws(() => review("launch", { revision, round: sixth.round }), /limit reached/)
+})
+
+test("common short replies approve a sixth review round", (t) => {
+  for (const prompt of [
+    "carry on",
+    "Go on.",
+    "Sure, why not",
+    "No problem, keep reviewing.",
+    "lgtm, one more round",
+    "y",
+    "👍",
+  ]) {
+    const { fire, begin, review } = prepare(t)
+    for (let i = 0; i < 5; i++) review("interrupt", begin())
+    const { revision, current } = review("inspect")
+    fire("UserPromptSubmit", { prompt, turn_id: "approval" })
+    const next = { revision, round: current.round, continueAfterApproval: true }
+    assert.equal(review("init", next).current.number, 6, prompt)
+  }
 })
 
 test("one-shot review drops the caller's framing, isolates context and rejects additional messages", (t) => {
