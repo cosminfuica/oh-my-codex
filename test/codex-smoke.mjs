@@ -145,6 +145,9 @@ const server = createServer(async (req, res) => {
       probe =
         'text((await tools.mcp___ast_grep__search({pattern:"newName($X)",language:"javascript",paths:["example.js"]})).content)'
     }
+    if (calls.length === (sg ? 3 : 2) && matrixTask.includes("_librarian_")) {
+      probe = 'text((await tools.mcp__oh_my_codex__omo_read({path:"fresh.txt"})).content)'
+    }
     calls.push(body)
     roleProbes.set(matrixTask, calls)
   }
@@ -323,6 +326,7 @@ async function exercise() {
       "omo_loop",
       "omo_memory",
       "omo_plan",
+      "omo_read",
       "omo_research",
       "omo_role",
       "omo_status",
@@ -499,7 +503,7 @@ async function exercise() {
     assert.ok(request, "Expected a child request for " + name)
     if (["librarian", "code-reviewer", "qa-executor"].includes(name) && !category) {
       const calls = roleProbes.get(key)
-      assert.equal(calls?.length, name === "librarian" ? (sg ? 4 : 3) : 2, "child issued all real tool calls")
+      assert.equal(calls?.length, name === "librarian" ? (sg ? 5 : 4) : 2, "child issued all real tool calls")
       assert.equal(existsSync(join(cwd, task_name + ".txt")), false, name + " must not change the product")
       assert.ok(
         request.includes(
@@ -510,6 +514,8 @@ async function exercise() {
         name + " expected a scope guard",
       )
       if (name === "librarian") {
+        assert.ok(calls[0].includes("Prefer omo_read"))
+        assert.ok(JSON.stringify(JSON.parse(calls.at(-1)).input.at(-1)).includes("ReadCobalt71"))
         assert.ok(
           JSON.stringify(JSON.parse(calls[2]).input.at(-1)).includes(cwd),
           JSON.stringify(JSON.parse(calls[2]).input.at(-1)).slice(-510),
@@ -596,6 +602,11 @@ async function exercise() {
   const infoStatus = await call("omo_status")
   assert.equal(infoStatus.workspace, cwd)
   assert.equal(infoStatus.thread, threadId)
+  appendFileSync(join(cwd, "fresh.txt"), "ReadCobalt71\n")
+  assert.equal((await call("omo_read", { path: "fresh.txt" })).text, "ReadCobalt71\n")
+  appendFileSync(join(cwd, "fresh.txt"), "ReadSlate82\n")
+  assert.equal((await call("omo_read", { path: "fresh.txt", offset: 2 })).text, "ReadSlate82\n")
+  assert.equal((await mcp(serverName, "omo_read", { path: "../outside.txt" })).isError, true)
   const filePath = "library.ts"
   appendFileSync(join(cwd, filePath), "const original = 1\nexport const value = original\n")
   const point = { filePath, line: 1, character: 6 }
@@ -854,6 +865,15 @@ async function exercise() {
       assert.equal((await completed).status, "completed")
     },
   }
+  const [lead, observed] = await desktop.newThread("Read the fixture", [
+    'text((await tools.mcp__oh_my_codex__omo_read({path:"fresh.txt", limit:1})).content)',
+  ])
+  assert.ok(lead.includes("Prefer omo_read"))
+  const readResult = JSON.stringify(JSON.parse(observed).input.at(-1))
+  assert.match(readResult, /ReadCobalt71/)
+  assert.match(readResult, /nextOffset/)
+  assert.doesNotMatch(readResult, /ReadSlate82/)
+  console.log("Verified fresh workspace reads, paging and worker access on Codex host")
   const verified = await desktopChecks(desktop)
   await memoryChecks(desktop)
   verified.push(...(await fullRoster(desktop)))

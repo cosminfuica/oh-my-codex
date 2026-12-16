@@ -8,6 +8,7 @@ import { loop } from "./loop.mjs"
 import { memoryReads } from "./memory/schema.mjs"
 import { memory } from "./memory.mjs"
 import { language } from "./mcp/lsp.mjs"
+import { readSource } from "./mcp/read.mjs"
 import { research } from "./research.mjs"
 import { review } from "./review.mjs"
 import { callerGuidance } from "./prompts.mjs"
@@ -60,6 +61,7 @@ export function invoke(ctx, name, args, signal) {
   validate(args, spec.inputSchema)
   if (name.startsWith("lsp_")) return language(ctx, name, args, signal)
   const settings = config(ctx?.root, ctx?.home, ctx?.model)
+  if (name === "omo_read") return readSource(ctx, args, settings)
   if (ctx?.child) {
     const read =
       name === "omo_status" ||

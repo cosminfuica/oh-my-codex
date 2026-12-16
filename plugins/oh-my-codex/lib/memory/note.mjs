@@ -9,7 +9,7 @@ const encodedSecret =
   /\b(?:npm_[a-z\d]{28,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|authorization:\s*basic\s+[\w+/=]{8,})/i
 const transcript =
   /<(?:user_message|assistant_message|tool_response|tool_call|environment_context|system-reminder)\b|^\s*(?:user|assistant|system|tool(?: output)?)\s*:\s|(?:^|\n)\s*\{"(?:type":"(?:response_item|event_msg)|role":"(?:assistant|user|tool))"/im
-const privatePart =
+export const privatePart =
   /^(?:\.env(?:\..*)?|\.git|\.ssh|\.aws|\.codex|\.oh-my-codex|\.npmrc|\.netrc|id_rsa|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:key|pem|pfx|p12|log|jsonl))$/i
 
 function clean(value) {

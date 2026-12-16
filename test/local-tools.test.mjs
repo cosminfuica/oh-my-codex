@@ -171,6 +171,7 @@ test("stdio server negotiates MCP, returns tool errors, and never accepts a call
     "omo_loop",
     "omo_memory",
     "omo_plan",
+    "omo_read",
     "omo_research",
     "omo_role",
     "omo_status",

@@ -32,6 +32,17 @@ const node = object(
 
 export const tools = [
   tool(
+    "read",
+    "Read fresh UTF-8 workspace text without a shell. Returns text, offset and lines, plus nextOffset when more remains. At most 2000 lines or 50 KiB per page. Excludes private files, links and files over 8 MiB.",
+    {
+      path: str("File path relative to the current workspace"),
+      offset: number("First line, starting at 1"),
+      limit: number("Maximum number of lines to return"),
+    },
+    ["path"],
+    true,
+  ),
+  tool(
     "plan",
     "Persist an explicitly requested ulw-plan review. Inspect first. For init supply live revision and previous round if present. For launch, receipt, interrupt and complete supply revision and round. Bind launch and fresh Codex worker id to receipt and complete. Interrupt only a launch with no receipt.",
     {

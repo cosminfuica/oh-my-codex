@@ -4,6 +4,7 @@ import { buildSubagentPrompt } from "./native/runners/in-process/subagent-prompt
 import { resolveSkills } from "./skills.mjs"
 import { resolveRouting } from "./routing.mjs"
 import { launchArgs, taskSuffix } from "./dispatch-name.mjs"
+import { readGuidance } from "./handoffs.mjs"
 
 // OMO Native 5.1.118 retired the low/high split. Accept old plans and
 // configuration, but dispatch the single current category in both cases.
@@ -138,6 +139,7 @@ export function profile(role = "executor", category, efforts, model, personas) {
     readOnly.has(template) && "Advisory only. Work read-only. Report findings to the lead.",
     verifierRoles.has(template) &&
       "Start your final reply with APPROVE or REJECT on its own line. Approve only after independently verifying all required checks. Give evidence and any blockers below.",
+    template !== "plan-reviewer" && readGuidance,
     "Do the assigned unit yourself. Respect the assigned scope, Codex permissions and current user constraints. Leave further delegation and shared workflow state to the lead.",
   ]
     .filter(Boolean)

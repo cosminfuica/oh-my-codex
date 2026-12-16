@@ -58,7 +58,7 @@ For example, the following personal settings raise the effort of the search work
 
 The [plugin MCP manifest](../plugins/oh-my-codex/mcp.json) uses the [Agent Plugins schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json). Codex can start and list the four local stdio processes at discovery. No remote connection, binary installation or project language server is needed to list tools.
 
-- `oh_my_codex` supplies the eight `omo_*` tools and six `lsp_*` tools. The plugin binds local operations to the workspace from a trusted hook using the host's thread id. `omo_role` can also describe an ungated role without a live binding.
+- `oh_my_codex` supplies nine `omo_*` tools and six `lsp_*` tools. The plugin binds local operations to the workspace from a trusted hook using the host's thread id. `omo_role` can also describe an ungated role without a live binding.
 - `_ast_grep` exposes `search`, `rewrite` and `scan`. The [adapter](../plugins/oh-my-codex/lib/mcp/ast.mjs) verifies `ast-grep --version` or `sg --version` on demand. Set `OH_MY_CODEX_AST_GREP_SG_PATH` to an absolute executable outside the project or install ast-grep on the host's PATH. The adapter uses bundled parser configuration, rejects symlink traversal, and limits mutation to files from a complete preview. Use `apply: true` only after reviewing the preview. Check the resulting diff and tests.
 - [Context7](https://context7.com/docs/clients/codex) provides `resolve-library-id` and `query-docs` at `https://mcp.context7.com/mcp`. It works anonymously subject to service limits. If the host passes `CONTEXT7_API_KEY` to the server, only Context7 receives that key as a bearer token. No key is required for discovery. Do not put one in a project.
 - [grep.app](https://vercel.com/blog/grep-a-million-github-repositories-via-mcp) provides `searchGitHub` at `https://mcp.grep.app`. It searches public code and receives no authentication header from the plugin.
@@ -78,6 +78,14 @@ Disable any of the three integrations in the personal settings file. This exampl
   }
 }
 ```
+
+### Workspace text
+
+Use `omo_read` for ordinary UTF-8 files in the current project. For example, `{"path":"src/main.js","offset":21,"limit":40}` reads up to 40 lines starting at line 21. The result includes `offset`, `lines` and the unmodified `text`. If `nextOffset` appears, pass it as the next `offset` to continue. Pages contain at most 2,000 complete lines or 50 KiB. Each call opens the file again, so start over if the file changed during paging.
+
+The local server uses workspace-relative paths and rejects symlinks, hard links, non-text data and [private source names](../plugins/oh-my-codex/lib/memory/note.mjs). Filename checks cannot detect all secrets in source text. Only request content you can share with the current model. Use authorized host tools for images, files over 8 MiB, individual lines over 50 KiB and workflow documents under `.oh-my-codex`. In particular, keep the normal plan inspection and review steps.
+
+The MCP reader reuses the running process. Running the CLI or a shell command still starts a process. With checks enabled, each successful lead read records a lookup without storing the file path or contents in the receipt. Worker reads do not count as lead verification. A lookup never proves that tests passed.
 
 ### Language tools
 
@@ -99,7 +107,7 @@ From a trusted workspace use `node "<plugin>/bin/format.mjs" inspect src/example
 
 ## Permissions and privacy
 
-Review [hook commands](../plugins/oh-my-codex/hooks/hooks.json) before trusting them. Hooks bind the active Codex thread to its real workspace. The [MCP server](../plugins/oh-my-codex/bin/server.mjs) uses the host-provided thread identifier. Tool arguments cannot select another working directory. `omo_status` and `omo_role` are advertised as reads. Tools capable of mutation may require an approval even when inspecting state. An unattended client with approvals disabled can reject them. Use interactive review for initial setup. Do not change global approval policy to fix one denied call.
+Review [hook commands](../plugins/oh-my-codex/hooks/hooks.json) before trusting them. Hooks bind the active Codex thread to its real workspace. The [MCP server](../plugins/oh-my-codex/bin/server.mjs) uses the host-provided thread identifier. Tool arguments cannot select another working directory. `omo_read`, `omo_status` and `omo_role` are advertised as reads. Tools capable of mutation may require an approval even when inspecting state. An unattended client with approvals disabled can reject them. Use interactive review for initial setup. Do not change global approval policy to fix one denied call.
 
 The project folder is the root of the current thread. Start at the intended repository root. Read only trusted project content, and keep confidential information out of plans, prompts for workers, evidence and notes. Project rules and notes are sent to the active model as context. The plugin never automatically imports conversations or OMO memory, reads provider credentials or calls an inference API. Skill-driven research and project commands use the host's available tools and permissions.
 
@@ -115,7 +123,7 @@ For an explicitly requested history lookup, the [session handoff skill](../plugi
 | `PLUGIN_DATA/threads`, `PLUGIN_DATA/children`, `PLUGIN_DATA/advisor` | Codex workspace and child bindings, mode, check metadata, agent handles and last suggestion |
 | `PLUGIN_DATA/memory`                                                 | Private, per-workspace Git history of plugin notes                                          |
 
-`PLUGIN_DATA` is supplied by the plugin host. A child identified by its own thread id can inspect the bound project using status, AST search and language tools. The child binding is read-only. Workflow changes and direct memory access remain with the lead. Named workers can receive explicitly scoped, relevant excerpts when enabled. Observed final worker stops and lead interrupts revoke these bindings. Tool visibility and approval are separate host decisions.
+`PLUGIN_DATA` is supplied by the plugin host. A child identified by its own thread id can inspect the bound project using status, workspace text reads, AST search and language tools. The child binding is read-only. Workflow changes and direct memory access remain with the lead. Named workers can receive explicitly scoped, relevant excerpts when enabled. Observed final worker stops and lead interrupts revoke these bindings. Tool visibility and approval are separate host decisions.
 
 Notes use the real project path by default. The [memory guide](memory.md) covers verified Git worktrees, ranked retrieval, automatic learning, approvals and recovery. Default recall returns up to three excerpts. Forgetting a note removes it from the active index and retains Git history. No plugin note is staged in the project or pushed to a remote. The repository's [ignore list](../.gitignore) is an example for transient output. The plugin does not edit your projects' ignore files on install.
 

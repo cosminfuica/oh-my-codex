@@ -33,14 +33,16 @@ Ask “What does Oh My Codex remember about how we run tests? Verify it against 
 
 ## Included tools
 
-The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 20 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
+The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 21 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
 
-| Server        | Use                                                                      | Requirements                                                                              |
-| ------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `oh_my_codex` | Eight workflow, research and memory tools plus six Native language tools | Trusted hooks for the project binding. Language operations also need an installed server. |
-| `_ast_grep`   | Structural search, rewrite and rule scans                                | A local `ast-grep` executable. Preview before applying edits.                             |
-| `context7`    | Resolve a library ID and look up its documentation                       | An explicit tool call sends the query to Context7.                                        |
-| `grep_app`    | Find code examples on public GitHub repositories                         | An explicit tool call sends the query to grep.app.                                        |
+| Server        | Use                                                                   | Requirements                                                                              |
+| ------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `oh_my_codex` | Workspace text reads, eight OMO workflow tools and six language tools | Trusted hooks for the project binding. Language operations also need an installed server. |
+| `_ast_grep`   | Structural search, rewrite and rule scans                             | A local `ast-grep` executable. Preview before applying edits.                             |
+| `context7`    | Resolve a library ID and look up its documentation                    | An explicit tool call sends the query to Context7.                                        |
+| `grep_app`    | Find code examples on public GitHub repositories                      | An explicit tool call sends the query to grep.app.                                        |
+
+For repeated reads, [`omo_read`](docs/operations.md#workspace-text) opens workspace text in the running local server. It reads the current file each time and returns a line offset for the next page. Shell commands still run their normal hooks.
 
 Keep private code, personal data and credentials out of remote queries. See [settings and opt-outs](docs/operations.md#mcp-servers) for endpoints, local requirements and limits.
 

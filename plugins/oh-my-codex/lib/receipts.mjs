@@ -104,6 +104,11 @@ export function observe(ctx, state, event, files) {
     timeline.edits = timeline.edits.slice(-32)
     return
   }
+  if (event.tool_name === "omo_read") {
+    timeline.checks.push({ at, entryId, kind: "lookup", outcome: "passed" })
+    timeline.checks = timeline.checks.slice(-128)
+    return
+  }
   if (event.tool_name === "lsp_diagnostics") {
     const report = { action: "diagnostics", result: event.tool_response.map((severity) => ({ severity })) }
     timeline.checks.push({
