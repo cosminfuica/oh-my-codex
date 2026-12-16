@@ -20,16 +20,16 @@ import {
 const [checkout, senpi, license] = process.argv.slice(2)
 assert(
   license,
-  "Usage: node scripts/native-prompts.mjs <oh-my-openagent@v5.1.118> <senpi-package> <senpi-LICENSE>",
+  "Usage: node scripts/native-prompts.mjs <oh-my-openagent@v5.1.132> <senpi-package> <senpi-LICENSE>",
 )
 const root = resolve(import.meta.dirname, "../plugins/oh-my-codex")
 const read = (file) => readFileSync(file, "utf8")
 const source = (path) => read(join(checkout, "packages", path))
 const upstream = JSON.parse(source("omo-senpi/package.json"))
 const pkg = JSON.parse(read(join(senpi, "package.json")))
-assert.equal(upstream.version, "5.1.118")
+assert.equal(upstream.version, "5.1.132")
 assert.equal(pkg.name, "@code-yeongyu/senpi")
-assert.equal(pkg.version, "2026.12.14-2")
+assert.equal(pkg.version, "2026.12.15-5")
 
 function emit(file, text) {
   const path = join(root, file)
@@ -51,9 +51,10 @@ for (const [file, name] of [
 // Render with the Native goal, todo and task capabilities backed by the adapter.
 const renderer = pathToFileURL(resolve(senpi, "dist/bundle/prompt-presets.js"))
 const { resolvePreset, PROMPT_PRESET_MODEL_CASES } = await import(renderer)
-// This additional block is installed by the pinned Senpi host after its
-// workstation section for GPT-5.x and GPT-6 Astra.
-const management = taskManagementOf(read(resolve(senpi, "dist/bundle/chunks/chunk-2YRGWRSW.js")))
+// The pinned Senpi host appends this block after its workstation section
+// unless the preset core owns its todo rules (presetOwnsTodoRules).
+const ownsTodoRules = new Set(["gpt-6.3", "gpt-6.2"])
+const management = taskManagementOf(read(resolve(senpi, "dist/bundle/chunks/chunk-WKWVA5HK.js")))
 assert(management.includes("## Todo Management") && management.length < 1000)
 const fingerprints = {
   omo: upstream.version,
@@ -66,8 +67,16 @@ const fingerprints = {
   codexCategories: {},
   directive: fingerprint(source("omo-senpi/skills/ultrawork/references/gpt.md")),
 }
+// Senpi renders the GPT-6.2 core for a base GPT-6 Astra id (presetCoreName)
+// and keeps the gpt-6-astra core for other ids that resolve to that preset.
+// Pin one id of each kind. A shared core reuses its owner's files.
+const cases = [
+  ...PROMPT_PRESET_MODEL_CASES,
+  { providerID: "openai", modelID: "gpt-6-luna", preset: "gpt-6-astra" },
+]
+const owners = new Map()
 let count = 0
-for (const { providerID, modelID, preset } of PROMPT_PRESET_MODEL_CASES) {
+for (const { providerID, modelID, preset } of cases) {
   if (providerID !== "openai" || !preset.startsWith("gpt-")) continue
   const render = (tools) =>
     resolvePreset(
@@ -87,17 +96,21 @@ for (const { providerID, modelID, preset } of PROMPT_PRESET_MODEL_CASES) {
   const result = render(selectedTools)
   assert.equal(result.name, preset)
   const raw = coreOf(result.prompt)
-  const extra = preset.startsWith("gpt-5.") || preset === "gpt-6-astra" ? management : ""
+  const owner = owners.get(raw)
+  if (!owner) owners.set(raw, { file: preset, modelID })
+  const file = owner?.file ?? preset
+  const extra = ownsTodoRules.has(file) ? "" : management
   const core = codexCore(raw, extra)
   fingerprints.models[modelID] = {
     preset,
+    ...(file === preset ? null : { core: file }),
     nativeCore: fingerprint(raw),
     nativeTaskManagement: fingerprint(extra),
     codexCore: fingerprint(core),
   }
   assert(!/<workstation>|\/project\b|\/Users\/|\/home\//.test(core))
   assert(core.includes("## Intent Gate"))
-  emit("prompts/presets/" + preset + ".md", core)
+  if (!owner) emit("prompts/presets/" + preset + ".md", core)
   fingerprints.workers[modelID] = {}
   for (const [kind, tools] of Object.entries(workerTools)) {
     const raw = coreOf(render(tools).prompt)
@@ -113,11 +126,13 @@ for (const { providerID, modelID, preset } of PROMPT_PRESET_MODEL_CASES) {
       nativeCore: fingerprint(raw),
       codexCore: fingerprint(text),
     }
-    if (variant === kind) emit("prompts/presets/" + kind + "/" + preset + ".md", text)
+    if (variant === kind && !owner) emit("prompts/presets/" + kind + "/" + preset + ".md", text)
   }
+  if (owner) assert.deepEqual(fingerprints.workers[modelID], fingerprints.workers[owner.modelID])
   count++
 }
-assert.equal(count, 8)
+assert.equal(count, 9)
+assert.equal(fingerprints.models["gpt-6-astra"].core, "gpt-6.2")
 
 // Import literal templates as text. Never evaluate arbitrary TypeScript.
 function literal(file, marker) {
@@ -193,7 +208,7 @@ const selectors = lanes
 assert.equal((selectors.match(/export function resolve\w+CategoryPromptAppend/g) ?? []).length, 3)
 emit(
   "lib/native/category/selectors.mjs",
-  "// OMO v5.1.118, senpi-task/src/category/openai-categories.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, senpi-task/src/category/openai-categories.ts. Adapted for Codex, see NOTICE.md.\n" +
     stripTypeScriptTypes(selectors, { mode: "transform" }),
 )
 const guidance = ["quick", "unspecified-low", "unspecified-high", "deep"].map((name) => {
@@ -230,7 +245,7 @@ assert(
 )
 emit(
   "lib/native/tools/task/skills.mjs",
-  "// OMO v5.1.118, senpi-task/src/tools/task/skills.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, senpi-task/src/tools/task/skills.ts. Adapted for Codex, see NOTICE.md.\n" +
     'import { dirname } from "node:path"\n' +
     stripTypeScriptTypes(skillHelpers, { mode: "transform" }),
 )
@@ -266,7 +281,7 @@ assert(
 )
 emit(
   "lib/native/ulw-execute-continuation/directive.mjs",
-  "// OMO v5.1.118, ulw-execute-continuation/index.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, ulw-execute-continuation/index.ts. Adapted for Codex, see NOTICE.md.\n" +
     stripTypeScriptTypes(rendererBody, { mode: "transform" }),
 )
 const tracker = source("omo-senpi/src/components/task/skill-invocation-tracker.ts")
@@ -279,7 +294,7 @@ assert(
 )
 emit(
   "lib/native/task/plan-requests.mjs",
-  "// OMO v5.1.118, task/skill-invocation-tracker.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, task/skill-invocation-tracker.ts. Adapted for Codex, see NOTICE.md.\n" +
     stripTypeScriptTypes(planRequests, { mode: "transform" }),
 )
 const formatter = source("omo-senpi/src/components/formatter/formatter.ts")
@@ -290,7 +305,7 @@ const formatterFunctions = formatter.slice(
 assert(formatterFunctions.includes("export function detectFormatter"))
 emit(
   "lib/native/formatter/detect.mjs",
-  "// OMO v5.1.118, formatter/formatter.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, formatter/formatter.ts. Adapted for Codex, see NOTICE.md.\n" +
     'import { basename, extname } from "node:path"\n' +
     stripTypeScriptTypes(formatterFunctions, { mode: "transform" }),
 )
@@ -302,7 +317,7 @@ const bindings = [...pointers.matchAll(/bindingPattern: (bindingForms\([\s\S]*?\
 assert.equal(bindings.length, 2)
 emit(
   "lib/native/skill-pointers/binding.mjs",
-  "// OMO v5.1.118, skill-pointers/index.ts. Adapted for Codex, see NOTICE.md.\n" +
+  "// OMO v5.1.132, skill-pointers/index.ts. Adapted for Codex, see NOTICE.md.\n" +
     stripTypeScriptTypes(
       patterns + "\nexport const mass = " + bindings[0][1] + "\nexport const research = " + bindings[1][1],
       { mode: "transform" },
@@ -318,7 +333,7 @@ function advisorDecision(file, fn) {
 emit(
   "lib/native/init-deep-advisor/decisions.mjs",
   [
-    "// OMO v5.1.118, init-deep-advisor/{coverage,drift}.ts. Adapted for Codex, see NOTICE.md.",
+    "// OMO v5.1.132, init-deep-advisor/{coverage,drift}.ts. Adapted for Codex, see NOTICE.md.",
     'import { MISSING_COVERAGE_RATIO_THRESHOLD, CHURN_LOC_RATIO_THRESHOLD, COMMIT_DISTANCE_THRESHOLD, DAYS_SINCE_THRESHOLD, TOUCHED_RATIO_THRESHOLD } from "./constants.mjs"',
     advisorDecision("coverage", "shouldProposeInit"),
     advisorDecision("drift", "shouldProposeRefresh"),
@@ -376,7 +391,7 @@ for (const name of [
     )
   emit(
     "lib/native/" + name + ".mjs",
-    "// Modified for Codex from oh-my-openagent v5.1.118, " + file + " (see NOTICE.md).\n" + body,
+    "// Modified for Codex from oh-my-openagent v5.1.132, " + file + " (see NOTICE.md).\n" + body,
   )
 }
 
@@ -389,7 +404,7 @@ const patchParser = source("comment-checker-core/src/apply-patch-edits.ts")
 assert(!patchParser.includes("record-type-guard"))
 emit(
   "lib/native/comment-checker/apply-patch-edits.mjs",
-  "// Adapted for Codex from OMO v5.1.118, comment-checker-core/src/apply-patch-edits.ts. See NOTICE.md.\n" +
+  "// Adapted for Codex from OMO v5.1.132, comment-checker-core/src/apply-patch-edits.ts. See NOTICE.md.\n" +
     stripTypeScriptTypes(patchParser, { mode: "transform" }),
 )
 
@@ -474,7 +489,7 @@ function emitLoop(name) {
   assert(!/\b(?:OMO_|PI_SESSION_ID|omo-agent-toolkit)/.test(js), name + " references another runtime")
   emit(
     "lib/native/ulw-loop/" + name + ".mjs",
-    "// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.\n" + js,
+    "// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.\n" + js,
   )
 }
 emitLoop("sdk/factory")

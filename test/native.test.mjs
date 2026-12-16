@@ -204,7 +204,7 @@ test("named spawns join both callback orders without guessing identities in mixe
 test("the entire installed prompt set matches the pinned adaptations without access to upstream", () => {
   const read = (path) => readFileSync(join(plugin, path), "utf8").trim()
   const expected = JSON.parse(read("prompts/source-fingerprints.json"))
-  assert.equal(Object.keys(expected.models).length, 8)
+  assert.equal(Object.keys(expected.models).length, 9)
   const files = new Map([
     ["skills/ultrawork/references/gpt.md", expected.codexDirective],
     ["prompts/caller.md", expected.codexCaller],
@@ -218,13 +218,13 @@ test("the entire installed prompt set matches the pinned adaptations without acc
       files.set("prompts/" + group + "/" + name + ".md", hash)
     }
   }
-  for (const [id, { preset, codexCore }] of Object.entries(expected.models)) {
+  for (const [id, { preset, core = preset, codexCore }] of Object.entries(expected.models)) {
     assert.equal(presetFor(id), preset)
     for (const [kind, { variant, codexCore: hash }] of Object.entries({
       lead: { variant: "lead", codexCore },
       ...expected.workers[id],
     })) {
-      const path = "prompts/presets/" + (variant === "lead" ? "" : variant + "/") + preset + ".md"
+      const path = "prompts/presets/" + (variant === "lead" ? "" : variant + "/") + core + ".md"
       if (files.has(path)) assert.equal(files.get(path), hash, id + " " + kind)
       files.set(path, hash)
       assert.ok(calibration(id, kind).includes(read(path)), id + " " + kind)
@@ -237,13 +237,15 @@ test("the entire installed prompt set matches the pinned adaptations without acc
 })
 
 test("route the Native OpenAI model families, including minor versions and fast variants", () => {
-  for (const [slug, name] of [
+  for (const [slug, name, file = name] of [
     [model, "gpt-6.3"],
     ["openai/gpt-6.3-astra-fast", "gpt-6.3"],
     ["gpt-6.2-sol", "gpt-6.2"],
     ["gpt-6.2-luna", "gpt-6-astra"],
     ["gpt-6.1-sol", "gpt-6-astra"],
-    ["gpt-6-astra", "gpt-6-astra"],
+    ["gpt-6-luna", "gpt-6-astra"],
+    ["gpt-6-astra", "gpt-6-astra", "gpt-6.2"],
+    ["openai/gpt-6-astra-fast", "gpt-6-astra", "gpt-6.2"],
     ["gpt-5.6-sol", "gpt-5.6"],
     ["gpt-5.5", "gpt-5.5"],
     ["gpt-5.4-mini", "gpt-5.4"],
@@ -251,7 +253,7 @@ test("route the Native OpenAI model families, including minor versions and fast 
     ["gpt-5.2-codex", "gpt-5.2"],
   ]) {
     assert.equal(presetFor(slug), name)
-    const core = readFileSync(join(plugin, "prompts/presets/" + name + ".md"), "utf8").trim()
+    const core = readFileSync(join(plugin, "prompts/presets/" + file + ".md"), "utf8").trim()
     assert.ok(calibration(slug).includes(core))
     assert.doesNotMatch(core, /<workstation>|\/Users\/|\/home\//)
   }
@@ -271,6 +273,10 @@ test("model switches, rementions, and compaction deliver one copy of each policy
   assert.match(compact, /<ultrawork-mode>/)
   const changed = details(fire("UserPromptSubmit", { prompt: "continue", model: "gpt-5.6" }))
   assert.ok(changed.includes(calibration("gpt-5.6")))
+  const luna = details(fire("UserPromptSubmit", { prompt: "continue", model: "gpt-6-luna" }))
+  assert.ok(luna.includes(calibration("gpt-6-luna")))
+  const astra = details(fire("UserPromptSubmit", { prompt: "continue", model: "gpt-6-astra" }))
+  assert.ok(astra.includes(calibration("gpt-6-astra")), "same preset name, different core")
   assert.doesNotMatch(submit("[someone via lead -> teammate] ulw do work"), /<ultrawork-mode>/)
   put(".oh-my-codex/settings.json", { "[codex]": { oh_my_codex: { presets: false } } })
   assert.equal(details(fire("SessionStart", { model })), "")

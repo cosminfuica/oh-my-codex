@@ -1,4 +1,4 @@
-// OMO v5.1.118, senpi-task/src/category/openai-categories.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, senpi-task/src/category/openai-categories.ts. Adapted for Codex, see NOTICE.md.
 function modelNameOf(model) {
   const modelName = model.includes("/") ? (model.split("/").pop() ?? model) : model
   return modelName.toLowerCase()

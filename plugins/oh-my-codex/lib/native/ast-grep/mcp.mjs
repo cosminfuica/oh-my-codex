@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/mcp.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/mcp.ts. See NOTICE.md.
 import { SEARCH_TOOL_NAME, SEARCH_TOOL_DESCRIPTION } from "./tools/search.mjs"
 import { REWRITE_TOOL_NAME, REWRITE_TOOL_DESCRIPTION } from "./tools/rewrite.mjs"
 import { SCAN_TOOL_NAME, SCAN_TOOL_DESCRIPTION } from "./tools/scan.mjs"

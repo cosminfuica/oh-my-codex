@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/signatures.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/signatures.ts (see NOTICE.md).
 const FAIL_SIGNATURES = [
   /^\s*(?:ℹ|#)\s+fail\s+[1-9]\d*\s*$/m,
   /(?<![0-9])[1-9]\d*\s+fail(?:ed|ures?)?\b(?![=:])/i,

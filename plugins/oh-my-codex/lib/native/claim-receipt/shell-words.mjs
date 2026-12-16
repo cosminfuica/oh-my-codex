@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/shell-words.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/shell-words.ts (see NOTICE.md).
 const HEREDOC = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/
 const QUOTED = /(?<!<<-?\s*)(?:'[^']*'|"(?:\\.|[^"\\])*")/g
 const SEPARATORS = new Set(["\n", ";", "|", "&", "(", ")", "`"])

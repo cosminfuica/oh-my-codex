@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/tools/rewrite.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/tools/rewrite.ts. See NOTICE.md.
 import { normalizeRecords } from "../normalize.mjs"
 import { validateRewriteHints } from "../pattern-hints.mjs"
 import {

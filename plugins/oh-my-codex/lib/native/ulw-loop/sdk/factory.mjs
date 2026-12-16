@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { checkpointUlwLoop } from "../checkpoint.mjs"
 import { checkpointTemplate } from "../checkpoint-template.mjs"
 import { recordEvidence } from "../evidence.mjs"

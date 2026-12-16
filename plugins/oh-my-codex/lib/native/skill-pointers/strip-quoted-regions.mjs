@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/skill-pointers/strip-quoted-regions.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/skill-pointers/strip-quoted-regions.ts (see NOTICE.md).
 const INJECTED_BLOCK =
   /<(omo-[a-z0-9-]+-(?:pointer|mode)|ultrawork-mode|omo-ultrawork-reminder)>[\s\S]*?<\/\1>/gi
 const INLINE_CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g
@@ -12,7 +12,7 @@ const NEGATED_INVOCATION =
   /\b(?:do\s+not|don['\u2019]t|dont|never)\s+(?:load|use|run|invoke|start|trigger|arm|enable)\b[^.;:!?\n]*?(?=[.;:!?\n]|\s(?:but|then|instead|however)\b|\s[\u2014\u2013-]\s|$)/gi
 const PROHIBITED_ITEM = String.raw`(?:mass[-\s]?)?(?:ultrawork|ulw)(?:[-_](?:loop|plan|research|execute|mass))?\b`
 const PROHIBITED_KEYWORD = new RegExp(
-  String.raw`\b(?:avoid(?:ing)?|skip(?:ping)?|without|no|never|do\s+not|don['\u2019]t|dont)\s+(?:(?:using|use\s+of|the)\s+)?` +
+  String.raw`\b(?:avoid(?:ing)?|skip(?:ping)?|without|instead\s+of|no|not|never|do\s+not|don['\u2019]t|dont)\s+(?:(?:using|use\s+of|the|an?)\s+)?` +
     String.raw`${PROHIBITED_ITEM}(?:(?:\s*,\s*${PROHIBITED_ITEM})*\s*,?\s*(?:or|and|nor|\/)\s*${PROHIBITED_ITEM})?`,
   "gi",
 )

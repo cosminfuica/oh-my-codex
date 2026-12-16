@@ -5,10 +5,10 @@ import { stripTypeScriptTypes } from "node:module"
 import { dirname, join, resolve } from "node:path"
 
 const checkout = process.argv[2]
-assert(checkout, "Usage: node scripts/native-ast.mjs <oh-my-openagent@v5.1.118>")
+assert(checkout, "Usage: node scripts/native-ast.mjs <oh-my-openagent@v5.1.132>")
 const read = (file) => readFileSync(join(checkout, "packages", file), "utf8")
 const src = (name) => read("ast-grep-mcp/src/" + name + ".ts")
-assert.equal(JSON.parse(read("omo-senpi/package.json")).version, "5.1.118")
+assert.equal(JSON.parse(read("omo-senpi/package.json")).version, "5.1.132")
 assert.equal(JSON.parse(read("ast-grep-mcp/package.json")).version, "0.1.0")
 const target = resolve(import.meta.dirname, "../plugins/oh-my-codex/lib/native/ast-grep")
 function emit(name, source) {
@@ -19,7 +19,7 @@ function emit(name, source) {
   )
   assert(!/\bOMO_|@oh-my-opencode|\.omo\b/.test(js), name)
   const origin =
-    "// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/" + name + ".ts. See NOTICE.md.\n"
+    "// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/" + name + ".ts. See NOTICE.md.\n"
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, origin + js.trim() + "\n")
 }

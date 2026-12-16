@@ -1,4 +1,4 @@
-// OMO v5.1.118, senpi-task/src/tools/task/skills.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, senpi-task/src/tools/task/skills.ts. Adapted for Codex, see NOTICE.md.
 import { dirname } from "node:path"
 export function buildSkillPrepend(skills, prompt) {
   if (skills.length === 0) return prompt

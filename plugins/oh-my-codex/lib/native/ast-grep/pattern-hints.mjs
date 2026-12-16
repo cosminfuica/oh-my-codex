@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/pattern-hints.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/pattern-hints.ts. See NOTICE.md.
 const LANGUAGES = new Set([
   "bash",
   "c",

@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, senpi-task/src/agents/invocation-guard.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, senpi-task/src/agents/invocation-guard.ts (see NOTICE.md).
 export const AGENT_INVOCATION_CONDITIONS = {
   "plan-consultant": {
     requiresSkills: ["ulw-plan"],

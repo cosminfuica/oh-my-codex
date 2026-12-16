@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { seedDefaultSuccessCriteria } from "./plan-crud.mjs"
 import { ULW_LOOP_SUCCESS_CRITERION_USER_MODELS } from "./types.mjs"
 import { updateBatchesAfterSupersede } from "./validation-batch.mjs"

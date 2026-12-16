@@ -1,6 +1,6 @@
 {
-  "omo": "5.1.118",
-  "senpi": "2026.12.14-2",
+  "omo": "5.1.132",
+  "senpi": "2026.12.15-5",
   "models": {
     "gpt-6.3-astra": {
       "preset": "gpt-6.3",
@@ -16,9 +16,10 @@
     },
     "gpt-6-astra": {
       "preset": "gpt-6-astra",
-      "nativeCore": "27c5c244e11317a3aac9fca15cdd4cf93fcb06e9c63dd96e3b8d7199fcd0a163",
-      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
-      "codexCore": "579389027f35c824732044f1d6563f62143300a4df5fb3fa002cf10f392f2e7f"
+      "core": "gpt-6.2",
+      "nativeCore": "3104b5d9d3eae6f26fcf935023d09a967c6ec10e0691c3b58fd8186621bdea89",
+      "nativeTaskManagement": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "codexCore": "715c1f67d4e1b43dd3bec1cf0b1a2a64fce9a8541e94a502b0bbef0eba880e53"
     },
     "gpt-5.6": {
       "preset": "gpt-5.6",
@@ -49,6 +50,12 @@
       "nativeCore": "ebb7b9dae4340deff472590cfa8f81f35e83585c3296d7129e9983beff89c9b5",
       "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
       "codexCore": "2c29be699175ad8e3acdaf71462a50a15f58b1cf06bb3edd1c5160cf063708db"
+    },
+    "gpt-6-luna": {
+      "preset": "gpt-6-astra",
+      "nativeCore": "27c5c244e11317a3aac9fca15cdd4cf93fcb06e9c63dd96e3b8d7199fcd0a163",
+      "nativeTaskManagement": "b45a6d58a84c4b25c9559437ca9e86c64d49d2d947bc96420540d294cde7b884",
+      "codexCore": "579389027f35c824732044f1d6563f62143300a4df5fb3fa002cf10f392f2e7f"
     }
   },
   "workers": {
@@ -79,13 +86,13 @@
     "gpt-6-astra": {
       "advisory": {
         "variant": "advisory",
-        "nativeCore": "84f7d770608ef76a2356b9bd9e54426f10384f690da04b7e45a385018be34a40",
-        "codexCore": "96cddf1eb935ffdb5a3885aaf065d657e00bb3c0e9cf6cb1ce2588c7b1e9b208"
+        "nativeCore": "fafa0f956d6bff740054dc36fd5577c76167ec399cfb6eba8919beec7cf523ea",
+        "codexCore": "655f0cbab9a904ab97e2c7e25f468a9f390147df8174ec31992caee3772e10d5"
       },
       "reviewer": {
         "variant": "reviewer",
-        "nativeCore": "9c1ad8abbdd6502498ceee2f55d0226df3a1c898b738063152e178d5674d6212",
-        "codexCore": "d493c7dceb21ba7ee1ce132de2d5b2068812bfc9f300ae54192677e38580d2e6"
+        "nativeCore": "b58c7492661e9c3b621182ffe5eec574141c1398c015e4b817fab227f9f46f08",
+        "codexCore": "a4983f906394c920966c9462d696a0c6c941aac9db41917186a4fc561dfa6429"
       }
     },
     "gpt-5.6": {
@@ -146,6 +153,18 @@
         "variant": "lead",
         "nativeCore": "ebb7b9dae4340deff472590cfa8f81f35e83585c3296d7129e9983beff89c9b5",
         "codexCore": "2c29be699175ad8e3acdaf71462a50a15f58b1cf06bb3edd1c5160cf063708db"
+      }
+    },
+    "gpt-6-luna": {
+      "advisory": {
+        "variant": "advisory",
+        "nativeCore": "84f7d770608ef76a2356b9bd9e54426f10384f690da04b7e45a385018be34a40",
+        "codexCore": "96cddf1eb935ffdb5a3885aaf065d657e00bb3c0e9cf6cb1ce2588c7b1e9b208"
+      },
+      "reviewer": {
+        "variant": "reviewer",
+        "nativeCore": "9c1ad8abbdd6502498ceee2f55d0226df3a1c898b738063152e178d5674d6212",
+        "codexCore": "d493c7dceb21ba7ee1ce132de2d5b2068812bfc9f300ae54192677e38580d2e6"
       }
     }
   },

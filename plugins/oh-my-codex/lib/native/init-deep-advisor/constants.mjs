@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/init-deep-advisor/constants.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/init-deep-advisor/constants.ts (see NOTICE.md).
 export const MISSING_COVERAGE_RATIO_THRESHOLD = 0.5
 export const CANDIDATE_MIN_FILES = 8
 export const CANDIDATE_MIN_LOC = 500

@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/normalize.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/normalize.ts. See NOTICE.md.
 import { posix, win32 } from "node:path"
 function object(value, label) {
   if (typeof value !== "object" || value === null || Array.isArray(value))

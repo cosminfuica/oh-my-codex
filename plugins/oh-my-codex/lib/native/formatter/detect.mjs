@@ -1,4 +1,4 @@
-// OMO v5.1.118, formatter/formatter.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, formatter/formatter.ts. Adapted for Codex, see NOTICE.md.
 import { basename, extname } from "node:path"
 export const formatOnMutationDefaults = {
   mode: "best-effort",

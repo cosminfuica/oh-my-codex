@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, senpi-task/src/runners/in-process/subagent-prompt.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, senpi-task/src/runners/in-process/subagent-prompt.ts (see NOTICE.md).
 export function buildSubagentPrompt(input) {
   const lines = [
     `You are running as an OMO worker in Codex${input.agentType ? ` "${input.agentType}"` : ""}.`,

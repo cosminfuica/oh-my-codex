@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/question-gates/gate-rule.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/question-gates/gate-rule.ts (see NOTICE.md).
 export const PINNED_GATE_HEADERS = ["Approval", "Authorize", "승인", "권한"]
 const GATE_HEADERS = new Set([...PINNED_GATE_HEADERS.map((header) => header.toLowerCase()), "authorise"])
 const GATE_LABEL = /^(?:approve|authori[sz]e)(?![a-z])/i

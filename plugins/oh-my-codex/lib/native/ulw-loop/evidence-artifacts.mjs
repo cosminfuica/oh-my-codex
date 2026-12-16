@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { existsSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 import { UlwLoopError } from "./types.mjs"

@@ -1,6 +1,6 @@
 # OMO Native coverage audit
 
-**The two hosts are not identical.** This report distinguishes tested instruction delivery from host behavior and output quality. Its baseline is [the Native component list at 5.1.118](https://github.com/code-yeongyu/oh-my-openagent/blob/2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4/packages/omo-senpi/src/extension/component-list.ts) and Senpi `2026.12.14-2`. It covers the Native extension under default registration flags. Other providers, the OpenCode extension, account enrollment, launchers, installers and updaters are outside this baseline.
+**The two hosts are not identical.** This report distinguishes tested instruction delivery from host behavior and output quality. Its baseline is [the Native component list at 5.1.132](https://github.com/code-yeongyu/oh-my-openagent/blob/8917105d166d7290ae9d0faa288b307af469d183/packages/omo-senpi/src/extension/component-list.ts) and Senpi `2026.12.15-5`. It covers the Native extension under default registration flags. Other providers, the OpenCode extension, account enrollment, launchers, installers and updaters are outside this baseline.
 
 The [machine-readable inventory](../test/fixtures/native-registry.json) combines the ordered factories from source with the registrations made by the packaged extension against an isolated test host. It records **38 components, 40 direct tools, 22 commands and 3 MCP servers**, as well as events, flags, RPC names, renderers, skills and input file hashes. Registration proves what the extension declares. It does not exercise every event, user configuration, server or session lifecycle. For example, a registered tool can be unavailable until the user signs in or a platform feature becomes active.
 
@@ -64,7 +64,7 @@ The plugin has 27 skills. It includes adapted editions of 26 regular Native skil
 
 From the checkout run `npm run audit:native` for the snapshot checks. This compares the report to every registered component, tool and command, compares the skill sets, matches the three server names and two URLs, checks LSP inputs and exercises selected default settings. `npm run check` includes this check and the [Codex integration test](../test/codex-smoke.mjs). No upstream checkout, credentials or model calls are required.
 
-For an **independent upstream check**, use a trusted checkout at `2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4` and its matching unpacked binary release. Use Node 24.24.0 and set `OMO_CHECKOUT` and `OMO_RELEASE` explicitly. The following maintainer commands stage only packaged assets in a fresh temporary directory. The npm step contacts the registry for the probe dependencies. None ship in the plugin.
+For an **independent upstream check**, use a trusted checkout at `8917105d166d7290ae9d0faa288b307af469d183` and its matching unpacked binary release. Use Node 24.24.0 and set `OMO_CHECKOUT` and `OMO_RELEASE` explicitly. The following maintainer commands stage only packaged assets in a fresh temporary directory. The npm step contacts the registry for the probe dependencies. None ship in the plugin.
 
 ```sh
 STAGE=$(mktemp -d)
@@ -76,9 +76,9 @@ do
 done
 printf '{"private":true,"type":"module"}\n' > "$BASE/package.json"
 npm install --prefix "$BASE" --ignore-scripts --no-audit --no-fund --omit=optional --no-save \
-  'typebox@1.3.34' '@code-yeongyu/senpi@2026.12.14-2' \
-  '@earendil-works/pi-tui@npm:@code-yeongyu/senpi-tui@2026.12.14-2' \
-  '@earendil-works/pi-ai@npm:@code-yeongyu/senpi-ai@2026.12.14-2'
+  'typebox@1.3.34' '@code-yeongyu/senpi@2026.12.15-5' \
+  '@earendil-works/pi-tui@npm:@code-yeongyu/senpi-tui@2026.12.15-5' \
+  '@earendil-works/pi-ai@npm:@code-yeongyu/senpi-ai@2026.12.15-5'
 node scripts/capture-native.mjs "$OMO_CHECKOUT" "$BASE/plugin"
 node scripts/compare-ast.mjs "$BASE/plugin"
 node scripts/compare-upstream.mjs "$OMO_RELEASE"

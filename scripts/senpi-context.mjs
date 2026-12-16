@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-// Actual model-visible tools observed in OMO Native 5.1.118, --no-session,
+// Actual model-visible tools observed in OMO Native 5.1.132, --no-session,
 // JSON print mode. Senpi renders different instructions when these change.
 export const selectedTools = [
   "apply_patch",

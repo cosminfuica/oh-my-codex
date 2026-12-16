@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/todo-fanout-reminder/reminder.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/todo-fanout-reminder/reminder.ts (see NOTICE.md).
 export const TODO_FANOUT_REMINDER = [
   "<system-reminder>",
   "ultrawork mode is active and this session just started its todo list. Before working any todo:",

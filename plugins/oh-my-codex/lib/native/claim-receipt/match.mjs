@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/match.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/match.ts (see NOTICE.md).
 const ANY_CHECK = new Set(["test", "typecheck", "lint", "build", "run", "lsp"])
 const SUPPORTED_BY = {
   test: new Set(["test"]),

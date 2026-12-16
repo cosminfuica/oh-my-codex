@@ -385,7 +385,7 @@ async function exercise() {
     readFileSync(join(install.installedPath, "prompts/source-fingerprints.json"), "utf8"),
   )
   function checkPrompt(model, request) {
-    const { preset, codexCore } = expected.models[model]
+    const { preset, core = preset, codexCore } = expected.models[model]
     const input = JSON.parse(request)
     assert.equal(input.model, model)
     assert.equal(input.reasoning.effort, "high")
@@ -395,7 +395,7 @@ async function exercise() {
       "one lead task usage message",
     )
     for (const [file, hash] of [
-      ["prompts/presets/" + preset + ".md", codexCore],
+      ["prompts/presets/" + core + ".md", codexCore],
       ["skills/ultrawork/references/gpt.md", expected.codexDirective],
     ]) {
       const body = readFileSync(join(install.installedPath, file), "utf8").trim()
@@ -539,7 +539,11 @@ async function exercise() {
         name + " context should follow its assignment",
       )
       const core = readFileSync(
-        join(install.installedPath, "prompts/presets", expected.models[expectedModel].preset + ".md"),
+        join(
+          install.installedPath,
+          "prompts/presets",
+          (expected.models[expectedModel].core ?? expected.models[expectedModel].preset) + ".md",
+        ),
         "utf8",
       ).trim()
       assert.equal(fingerprint(core), expected.models[expectedModel].codexCore)

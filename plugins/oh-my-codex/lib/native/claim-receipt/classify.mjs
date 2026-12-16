@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/classify.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/classify.ts (see NOTICE.md).
 import { stripQuotedSpans } from "../skill-pointers/strip-quoted-regions.mjs"
 const CLAIM_RULES = [
   {

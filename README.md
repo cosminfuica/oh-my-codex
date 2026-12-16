@@ -1,6 +1,6 @@
 # Oh My Codex
 
-A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.1.118](https://github.com/code-yeongyu/oh-my-openagent/tree/2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4/packages/omo-senpi) to OpenAI models. It packages the Senpi GPT instructions, agent prompts, planning and execution skills, native goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
+A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.1.132](https://github.com/code-yeongyu/oh-my-openagent/tree/8917105d166d7290ae9d0faa288b307af469d183/packages/omo-senpi) to OpenAI models. It packages the Senpi GPT instructions, agent prompts, planning and execution skills, native goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
 
 **Standalone since 0.2.0.** The [plugin directory](plugins/oh-my-codex) includes the complete runtime. It never launches OMO, reads its settings or checks for upstream updates. Installing, updating or removing OMO leaves Oh My Codex unchanged. Fresh installations work with built-in defaults. Optional personal settings live in `~/.codex/oh-my-codex/settings.jsonc` and project files live under `.oh-my-codex/`.
 
@@ -75,7 +75,7 @@ npm run benchmark:replay
 
 The first command runs local tests, including the [Native registration audit](test/coverage.test.mjs). The second installs the plugin in a disposable Codex home, drives a real app server against local synthetic responses and verifies hook, MCP and child-agent behavior. The last replays the recorded solutions against independent graders. None uses model quota. `npm run check` runs the first two. Tests report whether ast-grep and TypeScript 7 could run locally. `npm run test:mcp:live` is separate and sends fixed public examples to both external services.
 
-The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks eight model presets, 20 marker cases and 24 named worker launches. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
+The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks nine model inputs across eight presets, 20 marker cases and 24 named worker launches. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
 
 ## Development checks
 

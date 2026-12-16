@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/invocations.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/invocations.ts (see NOTICE.md).
 import { shellSegments } from "./shell-words.mjs"
 const NO_CHECK_SCRIPT = {
   hasCheckScript: false,

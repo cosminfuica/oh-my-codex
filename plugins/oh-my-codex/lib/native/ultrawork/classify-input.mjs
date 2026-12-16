@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/ultrawork/classify-input.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/ultrawork/classify-input.ts (see NOTICE.md).
 import {
   maskNegatedInvocations,
   NOT_AFTER_IDENTIFIER,

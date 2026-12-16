@@ -267,7 +267,8 @@ async function check(model, env) {
     extra = taskManagementOf(system)
   assert.equal(fingerprint(core), expectedModel.nativeCore)
   assert.equal(fingerprint(extra), expectedModel.nativeTaskManagement)
-  assert.equal(codexCore(core, extra), read("prompts/presets/" + expectedModel.preset + ".md").trim())
+  const file = expectedModel.core ?? expectedModel.preset
+  assert.equal(codexCore(core, extra), read("prompts/presets/" + file + ".md").trim())
   console.log("PASS ", model, " high, native core, task policy, transformed Codex core and directive")
 }
 

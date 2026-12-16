@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/claim-receipt/verdict.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/claim-receipt/verdict.ts (see NOTICE.md).
 export const VERDICT_ENTRY_TYPE = "omo-claim-receipt:verdict"
 export const NUDGE_MESSAGE_TYPE = "omo-claim-receipt:nudge"
 export const GATE_FLAGS_TAG = "claim-receipt-flags"

@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { hasCode } from "./plan-log.mjs"

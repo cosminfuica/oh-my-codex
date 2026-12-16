@@ -16,9 +16,9 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-const revision = "2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4"
-const version = "5.1.118"
-const senpi = "2026.12.14-2"
+const revision = "8917105d166d7290ae9d0faa288b307af469d183"
+const version = "5.1.132"
+const senpi = "2026.12.15-5"
 const target = resolve(import.meta.dirname, "../test/fixtures/native-registry.json")
 
 const noop = () => {}

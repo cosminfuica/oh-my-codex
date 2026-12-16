@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, omo-senpi/src/components/github-cli-reminder/detect.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, omo-senpi/src/components/github-cli-reminder/detect.ts (see NOTICE.md).
 import { cellCommandLines } from "../claim-receipt/cell-commands.mjs"
 import { shellSegments } from "../claim-receipt/shell-words.mjs"
 const SHELL_TOOLS = new Set(["bash", "powershell"])

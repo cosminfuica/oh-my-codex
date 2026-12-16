@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { UlwLoopError } from "./runtime.mjs"
 export function createGoalsAction(surface) {
   return 'omo_loop({ operation: "create-goals", brief: "<brief>" })'

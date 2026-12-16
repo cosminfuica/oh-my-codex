@@ -1,10 +1,10 @@
 {
-  "version": "5.1.118",
-  "revision": "2b26fb86d1b15480bd6113f721b51bdf2bf2d9a4",
-  "senpi": "2026.12.14-2",
+  "version": "5.1.132",
+  "revision": "8917105d166d7290ae9d0faa288b307af469d183",
+  "senpi": "2026.12.15-5",
   "source": "packages/omo-senpi/src/extension/component-list.ts",
   "sourceDigest": "36f2f6ddf98d6804d5ca5d97ac8328a5c353e85d897862ba06047c727e7d9657",
-  "extensionDigest": "e101128190298b32c1867cc710135b89f94dc69014d934952142bd98d791d36b",
+  "extensionDigest": "0b16a823e47615b650ac1af1c03c5200fc2704522fa051b025cdcc237c96cc0f",
   "astDigest": "2ae25a1e69988bd8d3c686ddb46c5adfb2c6cb7d970d946a9a2747bccbed9a99",
   "skills": [
     "ast-grep",
@@ -123,6 +123,7 @@
       "omo-senpi-config-watch-disabled": false
     },
     "events": [
+      "context",
       "session_shutdown",
       "session_start",
       "session_start",

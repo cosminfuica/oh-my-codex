@@ -1,4 +1,4 @@
-// OMO v5.1.118, skill-pointers/index.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, skill-pointers/index.ts. Adapted for Codex, see NOTICE.md.
 const BIND_LEAD = String.raw`^\s*(?:\[(?:Image|Pasted text)\b[^\]\n]*\]\s*)*`
 const BIND_VERB = String.raw`(?:run|start|use|do|execute)`
 const NO_QUESTION = String.raw`(?![\s\S]*[?\uFF1F])`

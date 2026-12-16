@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, senpi-task/src/tools/task/plan-review-contract.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, senpi-task/src/tools/task/plan-review-contract.ts (see NOTICE.md).
 import { realpathSync, statSync } from "node:fs"
 import { dirname, isAbsolute, resolve } from "node:path"
 import { EMPTY_SKILL_INVOCATIONS } from "../../agents/invocation-guard.mjs"

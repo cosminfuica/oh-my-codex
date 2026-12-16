@@ -5,9 +5,9 @@ import { join, resolve } from "node:path"
 import { fingerprint } from "./senpi-context.mjs"
 
 const checkout = process.argv[2]
-assert(checkout, "Usage: node scripts/native-handoffs.mjs <oh-my-openagent@v5.1.118>")
+assert(checkout, "Usage: node scripts/native-handoffs.mjs <oh-my-openagent@v5.1.132>")
 const read = (file) => readFileSync(join(checkout, "packages", file), "utf8")
-assert.equal(JSON.parse(read("omo-senpi/package.json")).version, "5.1.118")
+assert.equal(JSON.parse(read("omo-senpi/package.json")).version, "5.1.132")
 const file = "senpi-task/src/completion/dag-verification-directive.ts"
 const source = read(file)
 const fields = [...source.matchAll(/export const (\w+) = `([^`]+)`/g)]
@@ -34,7 +34,7 @@ const adapted = fields.map(([, key, value]) => {
   return "export const " + key + " = `" + result + "`"
 })
 const output = [
-  "// Modified for Codex from OMO v5.1.118, " + file + ". See NOTICE.md.",
+  "// Modified for Codex from OMO v5.1.132, " + file + ". See NOTICE.md.",
   "// Usage digest from omo-senpi/src/components/task/usage-guidance.ts.",
   'export const NATIVE_USAGE_DIGEST = "' + fingerprint(usage) + '"',
   ...adapted,

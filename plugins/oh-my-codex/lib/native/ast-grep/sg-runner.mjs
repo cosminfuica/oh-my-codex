@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, packages/ast-grep-mcp/src/sg-runner.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, packages/ast-grep-mcp/src/sg-runner.ts. See NOTICE.md.
 import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 export const MAX_JSON_RECORD_BYTES = 1024 * 1024

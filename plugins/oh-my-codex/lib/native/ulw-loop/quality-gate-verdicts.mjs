@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { invalid, literal, textField } from "./quality-gate-fields.mjs"
 export function passedVerdict(value, field) {
   if (value === "not_applicable") {

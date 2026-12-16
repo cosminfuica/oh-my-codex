@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { AsyncLocalStorage } from "node:async_hooks"
 import { readdirSync } from "node:fs"
 import { aggregateCodexObjectiveForScope } from "./goal-status.mjs"

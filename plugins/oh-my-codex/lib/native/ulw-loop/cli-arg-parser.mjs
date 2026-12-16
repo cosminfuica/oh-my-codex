@@ -1,4 +1,4 @@
-// Shared OMO loop SDK v5.1.118. Adapted for Node ESM. See licenses/ulw-loop.txt.
+// Shared OMO loop SDK v5.1.132. Adapted for Node ESM. See licenses/ulw-loop.txt.
 import { readFile } from "node:fs/promises"
 import { UlwLoopError } from "./types.mjs"
 const VALUE_FLAGS = new Set(

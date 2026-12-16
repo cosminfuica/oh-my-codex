@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { bindChild, context, json, locked, sessionFile, slug, write } from "./storage.mjs"
 import { config } from "./config.mjs"
-import { calibration, presetFor } from "./prompts.mjs"
+import { calibration, presetCore } from "./prompts.mjs"
 import { correlateLaunch, preTool, trackLaunch, workerStop } from "./guards.mjs"
 import { agentType } from "./agent-spawn.mjs"
 import { observePlanning } from "./plan-observation.mjs"
@@ -201,7 +201,7 @@ export function hook(event, { data, plugin, home }) {
     const old = json(data, file)
     const before = JSON.stringify(old)
     const state = old?.cwd === ctx.root ? old : { cwd: ctx.root, session: ctx.session }
-    const previousPreset = presetFor(state.model)
+    const previousPreset = presetCore(state.model)
     if (event.model && ["SessionStart", "UserPromptSubmit"].includes(type)) state.model = event.model
     const settings = config(ctx.root, home, event.tool_input?.model ?? event.model ?? state.model)
     let output = noAction

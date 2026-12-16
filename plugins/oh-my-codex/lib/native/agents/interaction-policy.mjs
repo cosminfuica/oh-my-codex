@@ -1,4 +1,4 @@
-// Modified for Codex from oh-my-openagent v5.1.118, senpi-task/src/agents/interaction-policy.ts (see NOTICE.md).
+// Modified for Codex from oh-my-openagent v5.1.132, senpi-task/src/agents/interaction-policy.ts (see NOTICE.md).
 export const AGENT_INTERACTION_POLICIES = {
   "plan-reviewer": {
     oneShot: true,

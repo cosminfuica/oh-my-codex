@@ -1,4 +1,4 @@
-// Modified for Codex from OMO v5.1.118, senpi-task/src/completion/dag-verification-directive.ts. See NOTICE.md.
+// Modified for Codex from OMO v5.1.132, senpi-task/src/completion/dag-verification-directive.ts. See NOTICE.md.
 
 // Usage digest from omo-senpi/src/components/task/usage-guidance.ts.
 

@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { slug } from "./storage.mjs"
 import { advice } from "./advisor.mjs"
 import { arming, binding, detect, wantsStop } from "./keywords.mjs"
-import { calibration, directive, presetFor } from "./prompts.mjs"
+import { calibration, directive, presetCore, presetFor } from "./prompts.mjs"
 import { recall } from "./memory/recall.mjs"
 import { beginMemory } from "./memory/learning.mjs"
 import { projectRules } from "./rules.mjs"
@@ -170,7 +170,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     state.armed = true
   }
   const fragments = [
-    settings.presets && previousPreset !== presetFor(state.model) && calibration(state.model),
+    settings.presets && previousPreset !== presetCore(state.model) && calibration(state.model),
     command && !enabled(command) && `The requested ${command} skill is disabled in Oh My Codex settings.`,
     command &&
       enabled(command) &&

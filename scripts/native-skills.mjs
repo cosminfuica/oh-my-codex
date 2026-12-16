@@ -6,11 +6,11 @@ import { dirname, join, relative, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
 const [checkout, release] = process.argv.slice(2)
-assert(release, "node scripts/native-skills.mjs <v5.1.118 checkout> <materialized v5.1.118 plugin/skills>")
+assert(release, "node scripts/native-skills.mjs <v5.1.132 checkout> <materialized v5.1.132 plugin/skills>")
 const dest = resolve(import.meta.dirname, "../plugins/oh-my-codex/skills")
 assert.equal(
   JSON.parse(readFileSync(join(checkout, "packages/omo-senpi/package.json"), "utf8")).version,
-  "5.1.118",
+  "5.1.132",
 )
 const digests = []
 function source(file) {

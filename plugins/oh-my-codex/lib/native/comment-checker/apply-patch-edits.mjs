@@ -1,4 +1,4 @@
-// Adapted for Codex from OMO v5.1.118, comment-checker-core/src/apply-patch-edits.ts. See NOTICE.md.
+// Adapted for Codex from OMO v5.1.132, comment-checker-core/src/apply-patch-edits.ts. See NOTICE.md.
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
 export function extractApplyPatchEdits(details, args) {
   const metadataEdits = getApplyPatchMetadataFiles(details)

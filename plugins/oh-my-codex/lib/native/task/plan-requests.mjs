@@ -1,4 +1,4 @@
-// OMO v5.1.118, task/skill-invocation-tracker.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, task/skill-invocation-tracker.ts. Adapted for Codex, see NOTICE.md.
 const OWN_WORDS_PLAN_REQUEST_PATTERNS = [
   /\b(?:make|write|create|draw|draft|build)\s+(?:me\s+)?(?:a|an|the)?\s*(?:work|implementation|action)?\s*plan\b/i,
   /\bplan\b[^.!?\n]{0,40}\bbefore\s+(?:you\s+)?(?:cod(?:e|ing)|implement|start|work)/i,

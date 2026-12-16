@@ -1,4 +1,4 @@
-// OMO v5.1.118, ulw-execute-continuation/index.ts. Adapted for Codex, see NOTICE.md.
+// OMO v5.1.132, ulw-execute-continuation/index.ts. Adapted for Codex, see NOTICE.md.
 export function renderDirective(state) {
   const worktreeBlock =
     state.worktreePath === null
