@@ -85,3 +85,17 @@ npm run test:codex
   material. Reproduction requires the pinned inputs and overwrites files. Normal development needs neither.
 - Keep personal settings, plugin data and workflow evidence out of commits. The live MCP probe sends
   public examples to external services and is separate from the local suites.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues and specs in GitHub Issues for `cosminfuica/oh-my-codex`. See [issue tracker](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Use the five default [triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Oh My Codex uses a single context with one root glossary and shared decision records. See [domain docs](docs/agents/domain.md).
