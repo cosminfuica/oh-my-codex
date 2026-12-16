@@ -77,6 +77,22 @@ test("per-spawn choices beat the selected agent and use the explicitly selected 
   assert.equal(b.model, sol)
 })
 
+test("full-context UUID forks use the inherited model's category template", (t) => {
+  const f = setup(t, { categories: { deep: { model: "gpt-5.4" } } })
+  const launch = (fork_context) =>
+    f.fire("PreToolUse", {
+      tool_name: "spawn_agent",
+      tool_input: { fork_context, message: "[omo:executor:deep] Trace the failure" },
+    }).hookSpecificOutput.updatedInput
+  const classic = f.role("executor", { category: "deep" }).instructions
+  const inherited = f.role("executor", { category: "deep", model: parent }).instructions
+  assert(launch(false).message.includes(classic))
+  const fork = launch(true)
+  assert.equal(fork.model, undefined)
+  assert(fork.message.includes(inherited))
+  assert(!fork.message.includes(classic))
+})
+
 test("unsupported grades produce diagnostics and never silently erase a configured tier", (t) => {
   const f = setup(t, {
     agents: { explore: { model: luna, reasoning: "ultra" }, librarian: { reasoning: "unsupported" } },
@@ -137,6 +153,33 @@ test("graph claims classify bounded work, respect explicit choices, and preserve
   assert.equal(claims[3].spawn.message.includes(nodes[3].prompt), true)
 })
 
+test("UUID graph dispatch applies the claimed model and effort and rejects conflicting launches", (t) => {
+  const f = setup(t, {})
+  const node = { id: "pin", prompt: "Check data", model: sol, reasoning_effort: "xhigh" }
+  f.workflow("start", { nodes: [node] }, f.ctx())
+  const [claim] = f.task("claim", {}, f.ctx()).assignments
+  const launch = (tool_use_id, fields) => ({
+    tool_name: "spawn_agent",
+    tool_use_id,
+    tool_input: { fork_context: false, message: claim.dispatch, ...fields },
+  })
+  const event = launch("pin")
+  const { updatedInput } = f.fire("PreToolUse", event).hookSpecificOutput
+  assert.deepEqual([updatedInput.model, updatedInput.reasoning_effort], [sol, "xhigh"])
+  for (const fields of [{ model: parent }, { reasoning_effort: "low" }, { fork_context: true }]) {
+    assert.equal(
+      f.fire("PreToolUse", launch("conflict", fields)).hookSpecificOutput.permissionDecision,
+      "deny",
+    )
+  }
+  f.fire("PostToolUse", {
+    ...event,
+    tool_input: { ...updatedInput, reasoning_effort: "low" },
+    tool_response: { agent_id: "wrong" },
+  })
+  assert.throws(() => f.task("assign", { id: node.id, attempt: 1, worker: "wrong" }, f.ctx()), /observed/)
+})
+
 test("model choices remain Codex-only and a missing catalog cannot imply an unverified switch", (t) => {
   const f = fixture(t)
   write(f.home, ".codex/oh-my-codex/settings.jsonc", {
@@ -149,6 +192,19 @@ test("model choices remain Codex-only and a missing catalog cannot imply an unve
     () => f.call("role", { role: "explore", model: "https://other.invalid/model" }, { model: parent }),
     /model/i,
   )
+})
+
+test("bundled prompts still enforce personal agent and category disables", (t) => {
+  const f = setup(t, {})
+  const bundled = f.role("executor", { category: "quick" }).instructions
+  f.save({
+    agents: { explore: { disable: true }, executor: { prompt: "CUSTOM" } },
+    categories: { deep: { disable: true }, quick: { prompt_append: "EXTRA" } },
+    "[codex]": { oh_my_codex: { custom_prompts: false } },
+  })
+  assert.equal(f.role("executor", { category: "quick" }).instructions, bundled)
+  assert.equal(f.pre({ task_name: "omo_explore__quick__paths" }).permissionDecision, "deny")
+  assert.throws(() => f.role("executor", { category: "deep" }), /disabled/)
 })
 
 test("a personal specialist inherits a built-in scope without allowing a project to define a role or grant a review", (t) => {
@@ -192,7 +248,22 @@ test("a personal specialist inherits a built-in scope without allowing a project
     /read-only/,
   )
   f.workflow("start", { nodes: [{ id: "x", role: "schema-reader", prompt: "Read the data" }] }, f.ctx())
-  assert.equal(f.task("claim", {}, f.ctx()).assignments[0].model, sol)
+  const [claim] = f.task("claim", {}, f.ctx()).assignments
+  assert.equal(claim.model, sol)
+  const event = {
+    tool_name: "spawn_agent",
+    tool_use_id: "schema",
+    tool_input: { fork_context: false, message: claim.dispatch },
+  }
+  const result = f.fire("PreToolUse", event).hookSpecificOutput
+  assert.equal(result.permissionDecision, "allow", result.permissionDecisionReason)
+  assert(result.updatedInput.message.includes(p.instructions))
+  const agent_id = "schema-worker"
+  f.fire("PostToolUse", { ...event, tool_input: result.updatedInput, tool_response: { agent_id } })
+  const assigned = f.task("assign", { id: "x", attempt: claim.attempt, worker: agent_id }, f.ctx())
+  assert.equal(assigned.running[0].worker, agent_id)
+  const write = f.fire("PreToolUse", { agent_id, tool_name: "Write", tool_input: { path: "example.ts" } })
+  assert.equal(write.hookSpecificOutput?.permissionDecision, "deny")
 })
 
 test("later direct effort settings apply to an inherited model list and missing catalog fallbacks are bounded", (t) => {

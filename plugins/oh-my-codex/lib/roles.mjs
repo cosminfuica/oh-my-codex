@@ -221,6 +221,7 @@ export function brief(node, run, settings, model) {
   ]
     .filter(Boolean)
     .join("\n")
+  const spawn = launchArgs(p, taskSuffix(run, node), assignment)
   return {
     ...p,
     id: node.id,
@@ -228,8 +229,8 @@ export function brief(node, run, settings, model) {
     writes: node.writes,
     skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })),
     missingSkills: missing,
-    spawn: launchArgs(p, taskSuffix(run, node), assignment),
-    dispatch: p.marker + " " + tag + assignment,
+    spawn,
+    dispatch: `${p.marker} ${tag}${assignment}\n[claim:${spawn.task_name}]`,
     message: workerMessage(p, [fallback, assignment].filter(Boolean).join("\n\n")),
   }
 }

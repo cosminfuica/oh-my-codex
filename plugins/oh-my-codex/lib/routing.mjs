@@ -88,7 +88,7 @@ function supported(model, levels) {
 }
 
 function chooseModel(target, settings, parent) {
-  const { pinned, chain, role, category, warnings } = target
+  const { pinned, inherit, chain, role, category, warnings } = target
   if (pinned !== undefined) {
     checkModel(pinned)
     const listed = settings.catalog()
@@ -96,8 +96,9 @@ function chooseModel(target, settings, parent) {
       !listed.size || listed.has(pinned) || pinned === parent,
       "Explicit model is unavailable in this Codex catalog",
     )
-    return pinned
   }
+  if (inherit) return parent
+  if (pinned !== undefined) return pinned
   if (chain?.length) {
     const catalog = settings.catalog()
     const first = chain.find((c) => catalog.has(c.model) || c.model === parent)
@@ -129,7 +130,11 @@ export function resolveRouting(request, settings, defaults) {
   const lane = settings.routes.categories[category]
   const ordered = role === "executor" ? [lane, agent] : [agent, lane]
   const chain = ordered.find((item) => item?.chain.length)?.chain
-  const model = chooseModel({ role, category, pinned: request.model, chain, warnings }, settings, parent)
+  const model = chooseModel(
+    { role, category, pinned: request.model, inherit: request.inherit, chain, warnings },
+    settings,
+    parent,
+  )
   const catalog = settings.catalog()
   const legacy = !catalog.size && !model
   const options = settings.efforts

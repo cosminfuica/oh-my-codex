@@ -3,9 +3,9 @@ import { calibration } from "./prompts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { check, digest, now } from "./storage.mjs"
 import { childIdentity } from "./worker-identity.mjs"
-import { desktopName } from "./dispatch-name.mjs"
+import { desktopName, dispatchKey, spawn } from "./dispatch-name.mjs"
 import { currentRound, neutralContract } from "./plan-dispatch.mjs"
-import { liveClaim, revokeClaim } from "./worker-claim.mjs"
+import { confirmMarker, liveClaim, revokeClaim } from "./worker-claim.mjs"
 
 const vocabulary = /^[a-z]+(?:_[a-z]+)*$/
 
@@ -113,11 +113,14 @@ function confirm(state, job) {
 }
 
 export function desktopResult(state, event) {
-  if (!event.tool_use_id || event.agent_id) return
+  if (!event.tool_use_id || event.agent_id || !spawn.test(event.tool_name)) return
+  const start = state.workerStarts?.findLast(
+    (s) => s.toolId === event.tool_use_id && s.name === dispatchKey(event),
+  )
   const job = state.dispatches?.findLast(
     (j) => j.tool === event.tool_use_id && j.name === event.tool_input?.task_name,
   )
-  if (!job || job.handle || job.failure) return
+  if (!start?.claim && (!job || job.handle || job.failure)) return
   let response = event.tool_response
   if (typeof response === "string") {
     try {
@@ -126,6 +129,7 @@ export function desktopResult(state, event) {
       response = null
     }
   }
+  if (start?.claim) return confirmMarker(state, start, event.tool_input, response)
   if (response?.isError || response?.task_name !== "/root/" + job.name) {
     if (response?.isError && !response?.task_name) job.noChild = true
     job.failure = "Missing or mismatched Codex launch handle"

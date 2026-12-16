@@ -1,4 +1,5 @@
 import { getRun } from "./run-store.mjs"
+import { digest } from "./storage.mjs"
 
 // The thread state is a private copy of authorization and skill metadata.
 // A later takeover can change the run without touching this lead's state.
@@ -42,6 +43,9 @@ export function syncClaims(state, result) {
       id,
       attempt,
       name: spawn.task_name,
+      dispatchHash: digest(assignment.dispatch),
+      role: assignment.role,
+      category: assignment.category,
       skills,
       active: true,
       writes,
@@ -50,4 +54,23 @@ export function syncClaims(state, result) {
     }
     state.claims = [...(state.claims ?? []), claim].slice(-256)
   }
+}
+
+export function confirmMarker(state, start, input, response) {
+  const claim = liveClaim(state, start.claim)
+  if (!claim || (input?.model ?? state.model) !== claim.model || input?.reasoning_effort !== claim.effort) {
+    // Keep the worker's permissions, but issue no assignment or verifier receipt.
+    delete start.category
+    state.verifierStarts = state.verifierStarts?.filter((s) => s.toolId !== start.toolId)
+    return
+  }
+  // Only the alias can satisfy the assignment. The normal launch observer
+  // binds the base role last for permission checks, without a task category.
+  if (claim.role === start.role || response?.isError || response?.task_name) return
+  const worker = response?.agent_id
+  if (typeof worker !== "string" || !worker || worker.length > 128) return
+  state.workerRoles = [
+    ...(state.workerRoles ?? []),
+    { worker, role: claim.role, category: claim.category, at: start.at },
+  ].slice(-256)
 }

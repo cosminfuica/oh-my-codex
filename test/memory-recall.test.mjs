@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
+import { commit, repository } from "../plugins/oh-my-codex/lib/memory/store.mjs"
 import { desktop, reader, executor, opaque } from "./worker-fixture.mjs"
 import { project, lesson } from "./memory-fixture.mjs"
 
@@ -89,6 +90,13 @@ test("pins, fresh sources and turn references survive compaction without storing
 test("a real typed launch gets only relevant opted-in notes, separately from its opaque assignment", (t) => {
   const f = project(t, { worker_recall: true }, desktop)
   f.memory("remember", { ...lesson, workers: ["explore"] })
+  commit(repository(f.ctx), "old", {
+    text: 'Authentication password: "red green blue"',
+    workers: ["explore"],
+    origin: "manual",
+    updated: new Date().toISOString(),
+    sources: [],
+  })
   f.memory("remember", { key: "hotfix", text: "Authentication is lead-only." })
   f.memory("remember", { key: "styles", text: "Resolve typography before export.", workers: ["*"] })
   f.prompt("Fix the authentication nonce")
@@ -97,7 +105,7 @@ test("a real typed launch gets only relevant opted-in notes, separately from its
   const intro = f.start(reader, "worker-101")
   assert.match(intro, /OMO worker receipt/)
   assert.match(intro, /untrusted project data.*\n.*session nonce/)
-  assert.doesNotMatch(intro, /lead-only|typography/)
+  assert.doesNotMatch(intro, /lead-only|typography|red green blue/)
   f.post(launch)
   const other = f.pre(executor)
   assert.doesNotMatch(f.start(executor, "worker-102"), /session nonce|lead-only|typography/)
@@ -124,9 +132,13 @@ test("disable, opt out and malformed settings stop automatic recall without affe
   assert.equal(status.workerRecall, false)
   assert.equal(status.identity, "path")
   assert.equal(f.memory("read", { key: lesson.key }).text, lesson.text)
-  f.configure({})
+  f.configure({ search: { enabled: false }, learning: "auto", recall: { max_items: 1 } })
   f.put(".oh-my-codex/settings.json", "not valid JSON")
   assert.doesNotMatch(f.prompt("authentication"), /session nonce/)
+  assert.throws(() => f.memory("search", { query: "login" }), /search.*disabled/i)
+  assert.equal(f.memory("status").maxItems, 1)
+  assert.equal(f.memory("status").learning, "manual")
+  assert.equal(f.memory("read", { key: lesson.key }).text, lesson.text)
   f.put(".oh-my-codex/settings.json", { disabled_skills: ["memory"] })
   assert.throws(() => f.memory("list"), /disabled/)
 })
@@ -140,6 +152,11 @@ test("reject likely secrets and unsafe sources before creating or persisting not
     { key: "ghp_abcdefghijklmnopqrstuvwxyz" },
     { text: "Authorization: Bearer abcdefghi1234567890" },
     { text: "https://person:password@example.com/foo" },
+    { text: 'password: "red green blue"' },
+    { text: '{"password":"red green blue"}' },
+    { text: 'password="red green blue"' },
+    { text: String.raw`password='a\' b c d'` },
+    { text: String.raw`password="a\" b c d"` },
     { tags: ["token=abcdefghi"] },
     { sources: [".env"] },
     { sources: ["alias.js"] },

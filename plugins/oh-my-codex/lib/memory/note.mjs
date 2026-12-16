@@ -4,7 +4,7 @@ import { check, digest, now, parts, safePath, slug, stat, string } from "../stor
 const prefix = "---\nomc-memory-v1: "
 const kinds = new Set(["lesson", "fact", "agreement", "decision"])
 const credentials =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[\w-]{12,})|\b(?:password|passwd|api[_-]?key|token|secret|access[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["']?\S{6,}|\bbearer\s+[\w./+~-]{8,}|:\/\/[^/\s:]+:[^/\s@]+@/i
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[\w-]{12,})|\b(?:password|passwd|api[_-]?key|token|secret|access[_-]?token|client[_-]?secret)["']?\s*[:=]\s*(?:"(?:\\.|[^"\\]){6,}"|'(?:\\.|[^'\\]){6,}'|\S{6,})|\bbearer\s+[\w./+~-]{8,}|:\/\/[^/\s:]+:[^/\s@]+@/i
 const encodedSecret =
   /\b(?:npm_[a-z\d]{28,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|authorization:\s*basic\s+[\w+/=]{8,})/i
 const transcript =

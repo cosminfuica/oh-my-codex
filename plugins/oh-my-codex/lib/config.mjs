@@ -131,7 +131,6 @@ export function config(root, home, model) {
   const efforts = { agents: {}, categories: {} }
   const routes = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
-  let custom = true
   const warnings = []
   for (const [dir, base, personal] of [
     [profileRoot(home), "oh-my-codex", true],
@@ -142,7 +141,9 @@ export function config(root, home, model) {
       const text = settingsText(dir, base)
       if (!text) continue
       const settings = parseConfig(text)
-      for (const layer of [settings, settings["[native]"], settings["[codex]"]]) {
+      const layers = [settings, settings["[native]"], settings["[codex]"]]
+      const bundled = layers.some((layer) => layer?.oh_my_codex?.custom_prompts === false)
+      for (const layer of layers) {
         if (!layer) continue
         if (typeof layer.oh_my_codex?.model_routing === "boolean") {
           options.modelRouting = layer.oh_my_codex.model_routing
@@ -170,12 +171,15 @@ export function config(root, home, model) {
               }
             }
             if (personal && entry) {
-              const override = persona(entry, kind, personas[kind][name])
+              const override = persona(
+                bundled ? { disable: entry.disable } : entry,
+                kind,
+                personas[kind][name],
+              )
               if (override) personas[kind][name] = override
             }
           }
         }
-        if (personal && layer.oh_my_codex?.custom_prompts === false) custom = false
         const checker = layer.oh_my_codex?.comment_checker_path
         if (personal && typeof checker === "string" && isAbsolute(checker)) options.commentChecker = checker
         if (layer.github_cli_reminder?.enabled === false) options.githubReminder = false
@@ -240,7 +244,7 @@ export function config(root, home, model) {
         `Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`,
       )
       options.recall = false
-      options.memoryPolicy = defaultMemory()
+      options.memoryPolicy = defaultMemory(options.memoryPolicy)
       options.continuation = false
     }
   }
@@ -250,7 +254,7 @@ export function config(root, home, model) {
     efforts,
     routes,
     catalog: modelCatalog(profileRoot(home)),
-    personas: custom ? personas : undefined,
+    personas,
     warnings,
   }
 }

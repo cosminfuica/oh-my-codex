@@ -2,15 +2,15 @@
 // persistent learning, sharing across roots, or additional worker context.
 const modes = ["manual", "review", "auto"]
 
-export function defaultMemory() {
+export function defaultMemory(prior = {}) {
   return {
     learning: "manual",
     autoIdentity: "path",
     workerRecall: false,
-    maxItems: 3,
-    reflection: true,
-    search: true,
-    excludedAgents: [],
+    maxItems: Math.min(3, prior.maxItems ?? 3),
+    reflection: prior.reflection ?? true,
+    search: prior.search ?? true,
+    excludedAgents: prior.excludedAgents ?? [],
   }
 }
 

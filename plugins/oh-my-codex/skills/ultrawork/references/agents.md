@@ -21,7 +21,7 @@ The result contains `spawn.task_name` equal to `omo_explore__quick__trace_export
 
 ## UUID-based Codex workers
 
-When the host exposes `fork_context` and no task name, use `fork_context: false`. Send the exact `dispatch` string from a claim as `message`, or begin it with a readable marker such as `[omo:explore] TASK: ...`. For direct skill loading use `[omo:executor:deep] [skills:programming,debugging] TASK: ...`. Use the actual returned `agent_id`. Check that the host allows the model and effort. Older models may require inheritance.
+When the host exposes `fork_context` and no task name, use `fork_context: false`. Send the exact `dispatch` string from a claim as `message`, keeping its final `[claim:…]` line. The hook applies the claim's model and effort and denies an edited, stale or full-context launch. Without a claim, begin the message with a readable marker such as `[omo:explore] TASK: ...`. For direct skill loading use `[omo:executor:deep] [skills:programming,debugging] TASK: ...`. Use the actual returned `agent_id`. Check that the host allows the model and effort. Older models may require inheritance.
 
 ## Without trusted expansion
 

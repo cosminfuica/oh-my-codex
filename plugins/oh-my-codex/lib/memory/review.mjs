@@ -137,7 +137,7 @@ export function change(ctx, args, decision) {
   return locked(ctx.data, "memory/" + ctx.project + ".lock", () => {
     const repo = repository(ctx)
     const all = notes(repo)
-    const queue = reviewQueue(ctx, repo, true)
+    const queue = reviewQueue(ctx, repo, action !== "forget")
     const transaction = { ctx, repo, all, queue }
     if (item) bindClone(ctx)
     if (item) return store(transaction, item, args)
@@ -145,9 +145,10 @@ export function change(ctx, args, decision) {
       const key = slug(args.key, "memory key")
       const prior = all.find((n) => n.key === key)
       check(prior, "Unknown memory key")
+      const result = commit(repo, key, null)
       queue.suppressed.push(keyHash(key), textHash(prior.text))
       save(ctx, queue, key)
-      return commit(repo, key, null)
+      return result
     }
     return resolve(transaction, args, decision)
   })

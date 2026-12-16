@@ -5,6 +5,7 @@ import { assignmentSkills } from "./skills.mjs"
 import { desktopRoute, desktopSpawn } from "./desktop.mjs"
 import { digest, json, now, read } from "./storage.mjs"
 import { dispatchKey } from "./dispatch-name.mjs"
+import { liveClaim } from "./worker-claim.mjs"
 import { normalized, registerReviewTarget, roleGuard, validPlan } from "./plan-observation.mjs"
 
 export const deny = (permissionDecisionReason) => ({
@@ -45,14 +46,33 @@ export function prepareSpawn(ctx, state, event, settings) {
   const problem = roleGuard(ctx.root, state, role)
   if (problem) return deny(problem)
   if (!route && !marker && role !== "plan-reviewer") return {}
-  if (!route && !Object.hasOwn(roles, role)) return deny("Unknown OMO role. Check omo_role before dispatch.")
+  const uuidProtocol =
+    "fork_context" in input ||
+    name.startsWith("multi_agent_v1") ||
+    (name === "spawn_agent" && !input.task_name && !("fork_turns" in input))
+  const updatedInput = { ...input }
+  // A reviewer must not inherit the lead's claims in conversation history.
+  if (role === "plan-reviewer" && name !== "Agent") {
+    if (uuidProtocol) updatedInput.fork_context = false
+    else updatedInput.fork_turns = "none"
+  }
+  if (!uuidProtocol && name !== "Agent" && updatedInput.fork_turns === undefined) {
+    updatedInput.fork_turns = "none"
+  }
+  const fresh = uuidProtocol ? !updatedInput.fork_context : updatedInput.fork_turns === "none"
+  const tag = !route && marker && raw.match(/\n\[claim:(omo_\w+)\]$/)
+  const claimed = tag && liveClaim(state, tag[1])
+  if (tag && (!claimed || claimed.dispatchHash !== digest(raw) || event.agent_id || !fresh)) {
+    return deny("Use the exact dispatch of an active claim with a fresh context.")
+  }
   let p
   try {
-    const claim = route && state.claims?.findLast((c) => c.name === input.task_name)
+    const claim = route ? state.claims?.findLast((c) => c.name === input.task_name) : claimed
     p = workerProfile(
       {
         role,
         category: route?.category ?? marker?.[2],
+        inherit: !fresh,
         model: input.model ?? claim?.model,
         reasoning_effort: input.reasoning_effort ?? claim?.effort,
       },
@@ -67,11 +87,7 @@ export function prepareSpawn(ctx, state, event, settings) {
     return deny("Use one message or items for this assignment.")
   }
   const key = dispatchKey(event)
-  const uuidProtocol =
-    "fork_context" in input ||
-    name.startsWith("multi_agent_v1") ||
-    (name === "spawn_agent" && !input.task_name && !("fork_turns" in input))
-  let assignment = raw.slice(marker?.[0].length ?? 0).trim()
+  let assignment = raw.slice(marker?.[0].length ?? 0, tag ? tag.index : undefined).trim()
   if (role === "plan-reviewer") {
     const refs = (state.planRefs ?? []).filter((ref) => validPlan(ctx.root, ref.path))
     const target = resolvePlanReviewTarget(assignment, { planArtifactReferences: () => refs }, ctx.root)
@@ -128,17 +144,7 @@ export function prepareSpawn(ctx, state, event, settings) {
       return deny(error.message)
     }
   }
-  const updatedInput = { ...input }
-  // A reviewer must not inherit the lead's claims in conversation history.
-  if (role === "plan-reviewer" && name !== "Agent") {
-    if (uuidProtocol) updatedInput.fork_context = false
-    else updatedInput.fork_turns = "none"
-  }
-  if (!uuidProtocol && name !== "Agent" && updatedInput.fork_turns === undefined) {
-    updatedInput.fork_turns = "none"
-  }
-  const fresh = uuidProtocol ? !updatedInput.fork_context : updatedInput.fork_turns === "none"
-  const selected = fresh ? p.model : state.model
+  const selected = p.model
   if (fresh && selected && selected !== state.model) updatedInput.model = selected
   // SubagentStart exposes only the default agent type for marked spawns.
   // Send the right core with a clean assignment, avoiding a second lead
@@ -163,10 +169,20 @@ export function prepareSpawn(ctx, state, event, settings) {
   if (fresh && supportsOverride && input.reasoning_effort === undefined) {
     updatedInput.reasoning_effort = p.effort
   }
+  if (claimed && (selected !== claimed.model || updatedInput.reasoning_effort !== claimed.effort)) {
+    return deny("Use the model and effort returned by this claim.")
+  }
   if (!event.agent_id && key) {
     state.workerStarts = [
       ...(state.workerStarts ?? []),
-      { name: key, role, category: p.category, toolId: event.tool_use_id, at: now() },
+      {
+        name: key,
+        role: p.template,
+        category: role === p.template ? p.category : undefined,
+        toolId: event.tool_use_id,
+        at: now(),
+        claim: claimed?.name,
+      },
     ].slice(-64)
   }
   if (

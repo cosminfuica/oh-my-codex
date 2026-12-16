@@ -125,6 +125,20 @@ test("parallel processes preserve committed notes and converge on one review for
   assert.ok(!readdirSync(join(f.data, "memory")).some((name) => name.endsWith(".lock")))
 })
 
+test("failed forget preserves the active note, pending correction and suppressions", (t) => {
+  const f = project(t)
+  const { head } = f.memory("remember", lesson)
+  assert.ok(f.memory("remember", { ...lesson, text: "Use a shorter signing window." }).pending)
+  const base = join(f.data, "memory", f.ctx.project)
+  const queue = () => readFileSync(base + ".reviews.json", "utf8")
+  const before = queue()
+  writeFileSync(join(base + ".git", "refs", "heads", "main.lock"), "busy")
+  assert.throws(() => f.memory("forget", { key: lesson.key }), /Git operation failed/)
+  assert.equal(f.memory("list").head, head)
+  assert.equal(f.memory("read", { key: lesson.key }).text, lesson.text)
+  assert.equal(queue(), before)
+})
+
 test("malformed queues and missing Git objects fail without clobbering files or blocking the lead", (t) => {
   const f = project(t)
   const result = f.memory("remember", lesson)
