@@ -128,6 +128,38 @@ test("rename validates every workspace edit before applying, including scope, po
   await assert.rejects(rename({ changes: edits }), /planning/)
 })
 
+test("rename records files outside its first snapshot and asks the server again before applying", async (t) => {
+  const { ask, root, put } = setup(t)
+  const uri = (path) => pathToFileURL(join(root, path)).href
+  const get = (path) => readFileSync(join(root, path), "utf8")
+  put("vendor/c.ts", "void oldName\n")
+  put("vendor/d.ts", "void oldName\n")
+  const edits = { [uri("src/a.ts")]: [change(6, 13)], [uri("vendor/c.ts")]: [change(5, 12)] }
+  const rename = (server) => ask("rename", { ...position, newName: "better", apply: true }, server)
+  let calls = 0
+  await assert.rejects(
+    rename(async () => {
+      if (++calls === 2) put("vendor/c.ts", "void newItem\n")
+      return { result: { changes: edits } }
+    }),
+    /vendor\/c\.ts changed/,
+  )
+  assert.equal(get("src/a.ts"), "const oldName = 1\r\n")
+  assert.equal(get("vendor/c.ts"), "void newItem\n")
+  put("vendor/c.ts", "void oldName\n")
+  calls = 0
+  const added = { ...edits, [uri("vendor/d.ts")]: [change(5, 12)] }
+  await assert.rejects(
+    rename(async () => ({ result: { changes: ++calls === 1 ? edits : added } })),
+    /vendor\/d\.ts was not recorded/,
+  )
+  assert.equal(get("vendor/c.ts"), "void oldName\n")
+  const saved = await rename(async () => ({ result: { changes: edits } }))
+  assert.deepEqual(saved.applied, ["src/a.ts", "vendor/c.ts"])
+  assert.equal(get("src/a.ts"), "const better = 1\r\n")
+  assert.equal(get("vendor/c.ts"), "void better\n")
+})
+
 for (const failure of ["cancellation", "transport error"]) {
   test(`language server exit is awaited after ${failure}`, { timeout: 8000 }, async (t) => {
     const { ctx, root, home, put } = setup(t)

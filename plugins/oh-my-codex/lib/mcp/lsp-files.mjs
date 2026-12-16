@@ -95,7 +95,8 @@ export function renameBaseline(root, file) {
   return hashes
 }
 
-export function applyRename(ctx, edit, baseline) {
+// The files and edits of one text-only workspace edit inside the workspace.
+function renameChanges(ctx, edit) {
   check(
     edit && !edit.changeAnnotations && !(edit.changes && edit.documentChanges),
     "Expected one text-only workspace edit",
@@ -109,11 +110,29 @@ export function applyRename(ctx, edit, baseline) {
       return [textDocument.uri, edits]
     }) ?? Object.entries(edit.changes ?? {})
   check(changes.length && changes.length <= 64, "Expected text edits for 1–64 files")
+  return changes.map(([uri, edits]) => {
+    const target = inside(ctx.root, ctx.root, fileURLToPath(uri), "file")
+    return { path: rel(ctx.root, target), target, edits }
+  })
+}
+
+// Records files the snapshot skipped (a large workspace or an ignored
+// directory). The caller then asks the server again, so every applied edit
+// comes from a request made after its file was recorded.
+export function captureMissing(ctx, edit, baseline) {
+  let missing = false
+  for (const { path, target } of renameChanges(ctx, edit)) {
+    if (baseline.has(path) || stat(target).size > 4 * 1024 * 1024) continue
+    baseline.set(path, digest(readFileSync(target)))
+    missing = true
+  }
+  return missing
+}
+
+export function applyRename(ctx, edit, baseline) {
   const updates = new Map()
   let bytes = 0
-  for (const [uri, edits] of changes) {
-    const target = inside(ctx.root, ctx.root, fileURLToPath(uri), "file")
-    const path = rel(ctx.root, target)
+  for (const { path, target, edits } of renameChanges(ctx, edit)) {
     check(
       !updates.has(path) && Array.isArray(edits) && edits.length && edits.length <= 10_000,
       "Invalid or duplicate document edits",
@@ -131,7 +150,15 @@ export function applyRename(ctx, edit, baseline) {
     files.map((path) => ({ path })),
   )
   for (const [path, { before }] of updates) {
-    check(baseline.get(path) === digest(before), "Rename target changed or was not captured. Retry.")
+    const recorded = baseline.get(path)
+    check(
+      recorded,
+      `${path} was not recorded before the language server's edits. Nothing was changed. Retry the rename.`,
+    )
+    check(
+      recorded === digest(before),
+      `${path} changed while the language server prepared the rename. Nothing was changed. Retry the rename.`,
+    )
   }
   const written = []
   try {

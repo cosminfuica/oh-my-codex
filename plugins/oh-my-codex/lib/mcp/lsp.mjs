@@ -1,7 +1,7 @@
 import { languageRequest } from "../language.mjs"
 import { check, json, locked, sessionFile, stat, string, write } from "../storage.mjs"
 import { observe } from "../receipts.mjs"
-import { applyRename, rel, renameBaseline, sources } from "./lsp-files.mjs"
+import { applyRename, captureMissing, rel, renameBaseline, sources } from "./lsp-files.mjs"
 import { canEdit, inside } from "./workspace.mjs"
 
 const filePath = {
@@ -132,13 +132,18 @@ export async function language(ctx, name, args, signal, request = languageReques
       baseline = renameBaseline(ctx.root, file)
     }
   }
-  const response = await request(
-    ctx.root,
-    { ...args, action, file: rel(ctx.root, file), column: args.character + 1 },
-    stop,
-  )
-  stop.throwIfAborted()
+  const ask = async () => {
+    const reply = await request(
+      ctx.root,
+      { ...args, action, file: rel(ctx.root, file), column: args.character + 1 },
+      stop,
+    )
+    stop.throwIfAborted()
+    return reply
+  }
+  let response = await ask()
   if (action === "rename") {
+    if (args.apply && captureMissing(ctx, response.result, baseline)) response = await ask()
     return { ...response, applied: args.apply ? applyRename(ctx, response.result, baseline) : [] }
   }
   const limit = Math.min(200, args.limit ?? 200)
