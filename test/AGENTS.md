@@ -29,9 +29,13 @@ This scope covers disposable fixtures, real Codex sessions and recorded comparis
   for cross-thread recall. Check both the tool result and the next model input or on-disk effect.
 - Report AST and TypeScript discovery separately from operations requiring their optional binaries.
   Use the local transport cases in [mcp.test.mjs](mcp.test.mjs) for remote protocol changes.
+- Keep host fixtures isolated. Check the installed digest, trust and fresh thread separately.
+  A synthetic reply exercises transport and state. Record signed-in behavior separately.
 
 ## Preserve the comparison
 
 Keep the order and provenance of [native-registry.json](fixtures/native-registry.json) intact.
 Do not refresh hashes or change [recorded inputs](benchmark/README.md) to accommodate a failing test.
 The benchmark graders live outside the copied subjects. Keep them independent of solution code.
+Report historical replay separately from current comparisons. A missing matched reference leaves
+relative quality inconclusive.

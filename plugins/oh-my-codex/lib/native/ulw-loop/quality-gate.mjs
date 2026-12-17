@@ -22,9 +22,10 @@ import {
 } from "./quality-gate-fields.mjs"
 import { adversarialVerdict, codeQualityStatusField, passedVerdict } from "./quality-gate-verdicts.mjs"
 import {
+  CODEX_LEDGER_SURFACE,
   GATE_SECTION_BY_ACCEPTOR,
-  OPTIONAL_GATE_SECTIONS_BY_SURFACE,
-  REQUIRED_GATE_SECTIONS_BY_SURFACE,
+  REQUIRED_GATE_SECTIONS,
+  resolveToolkitSurface,
 } from "./surface.mjs"
 export {
   classifyExternalAuthorizationBlocker,
@@ -48,18 +49,15 @@ export function validateQualityGate(input, opts) {
   return withQualityGateCollector(() => validateQualityGateUncollected(input, opts))
 }
 function validateQualityGateUncollected(input, opts) {
-  const surface = opts?.reviewerSurface ?? "lazycodex"
+  const surface = resolveToolkitSurface(opts?.reviewerSurface ?? "lazycodex")
   const raw = input
   const gate = section(
     raw && typeof raw === "object" && "qualityGate" in raw ? raw["qualityGate"] : input,
     "qualityGate",
   )
-  for (const name of REQUIRED_GATE_SECTIONS_BY_SURFACE[surface]) section(gate[name], name)
-  for (const name of Object.keys(gate)) {
-    if (name === "codeReview" && !OPTIONAL_GATE_SECTIONS_BY_SURFACE[surface].includes(name))
-      invalid("This gate uses manualQa and gateReview only.", name)
-  }
-  if (surface === "omo-senpi" && gate["codeReview"] !== undefined)
+  for (const name of REQUIRED_GATE_SECTIONS) section(gate[name], name)
+  const acceptsCodeReview = GATE_SECTION_BY_ACCEPTOR[surface].codeReview !== undefined
+  if (!acceptsCodeReview && "codeReview" in gate)
     invalid("This gate uses manualQa and gateReview only.", "codeReview")
   const manualQa = section(gate["manualQa"], "manualQa")
   const gateReview = section(gate["gateReview"], "gateReview")
@@ -114,14 +112,9 @@ function validateQualityGateUncollected(input, opts) {
       ),
     },
   }
-  if (surface === "omo-senpi")
+  if (!acceptsCodeReview || codeReview === undefined)
     return {
-      surface,
-      ...common,
-    }
-  if (codeReview === undefined)
-    return {
-      surface,
+      surface: surface === "codex" ? CODEX_LEDGER_SURFACE : surface,
       ...common,
     }
   const codeReportPath = textField(codeReview["reportPath"], "codeReview.reportPath")

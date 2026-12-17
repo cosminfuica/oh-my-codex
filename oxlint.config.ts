@@ -6,7 +6,6 @@ export default defineConfig({
   env: { ...cloudflare.env, browser: false },
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
-    // Regenerated from pinned upstream sources by scripts/native-*.mjs.
     "plugins/oh-my-codex/lib/native/**",
     "plugins/oh-my-codex/skills/{debugging,frontend,programming,ulw-plan,ulw-research,visual-qa}/**",
     // Recorded benchmark inputs must remain byte-for-byte reproducible.

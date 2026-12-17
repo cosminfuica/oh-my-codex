@@ -5,6 +5,9 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  NODE_IMAGE: node:24.22.3-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -20,3 +23,56 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run knip
+
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run contracts, standalone isolation, recorded replays and CLI journeys
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -v "$PWD:/work" -w /work "$NODE_IMAGE" sh -ec '
+              npm test
+              npm run audit:native
+              npm run benchmark:replay
+              node .agents/skills/verify-oh-my-codex/verify.mjs cli
+            '
+
+  host:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      BASH_ENV: /dev/null
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Install only the pinned Codex CLI before checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -m 700 host host/home host/codex host/tmp
+          env -i HOME="$PWD/host/home" TMPDIR="$PWD/host/tmp" \
+            PATH="$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin" \
+            npm install --global --prefix "$PWD/host" --ignore-scripts --no-audit --no-fund @openai/codex@0.178.0
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exercise a disposable Codex home with loopback replies only
+        run: |
+          host="$RUNNER_TEMP/host"
+          env -i HOME="$host/home" CODEX_HOME="$host/codex" TMPDIR="$host/tmp" CODEX_DISABLE_TELEMETRY=1 \
+            PATH="$host/bin:$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin" \
+            /bin/bash --noprofile --norc -ec '
+              node_version=$(node --version)
+              codex_version=$(codex --version)
+              test "$node_version" = "v24.22.3"
+              test "$codex_version" = "codex-cli 0.178.0"
+              node test/codex-smoke.mjs
+            '

@@ -3,10 +3,12 @@ import { roles, verifierRoles, workerMessage, workerProfile } from "./roles.mjs"
 import { unsupported } from "./receipts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { desktopRoute, desktopSpawn } from "./desktop.mjs"
-import { digest, json, now, read } from "./storage.mjs"
+import { digest, now, read, retain } from "./storage.mjs"
 import { dispatchKey } from "./dispatch-name.mjs"
+import { reserve } from "./worker-lifecycle.mjs"
 import { liveClaim } from "./worker-claim.mjs"
 import { normalized, registerReviewTarget, roleGuard, validPlan } from "./plan-observation.mjs"
+import { checkReviewLaunch } from "./review.mjs"
 
 export const deny = (permissionDecisionReason) => ({
   hookSpecificOutput: {
@@ -36,6 +38,8 @@ export function prepareSpawn(ctx, state, event, settings) {
   }
   const role = route?.role ?? marker?.[1] ?? agentType(input.agent_type) ?? agentType(input.task_name)
   if (!role) return {}
+  if (!settings.tasks) return deny("OMO worker dispatch is disabled. Check effective settings.")
+  if (state.hostVeto) return deny("The host denied this turn. Wait for a new user request.")
   if (
     route &&
     ((marker && (marker[1] !== role || (marker[2] && marker[2] !== route.category))) ||
@@ -45,11 +49,14 @@ export function prepareSpawn(ctx, state, event, settings) {
   }
   const problem = roleGuard(ctx.root, state, role)
   if (problem) return deny(problem)
-  if (!route && !marker && role !== "plan-reviewer") return {}
   const uuidProtocol =
     "fork_context" in input ||
     name.startsWith("multi_agent_v1") ||
     (name === "spawn_agent" && !input.task_name && !("fork_turns" in input))
+  if (settings.allowedModels && (!route || uuidProtocol || name === "Agent" || input.fork_turns !== "none")) {
+    return deny("Model restrictions require a fresh named OMO launch with verifiable child identity.")
+  }
+  if (!route && !marker && role !== "plan-reviewer") return {}
   const updatedInput = { ...input }
   // A reviewer must not inherit the lead's claims in conversation history.
   if (role === "plan-reviewer" && name !== "Agent") {
@@ -60,8 +67,11 @@ export function prepareSpawn(ctx, state, event, settings) {
     updatedInput.fork_turns = "none"
   }
   const fresh = uuidProtocol ? !updatedInput.fork_context : updatedInput.fork_turns === "none"
+  if (!fresh && (input.model !== undefined || input.reasoning_effort !== undefined)) {
+    return deny("Full-context forks inherit the parent model and effort. Use a fresh worker for overrides.")
+  }
   const tag = !route && marker && raw.match(/\n\[claim:(omo_\w+)\]$/)
-  const claimed = tag && liveClaim(state, tag[1])
+  const claimed = tag && liveClaim(ctx, state, tag[1])
   if (tag && (!claimed || claimed.dispatchHash !== digest(raw) || event.agent_id || !fresh)) {
     return deny("Use the exact dispatch of an active claim with a fresh context.")
   }
@@ -79,7 +89,7 @@ export function prepareSpawn(ctx, state, event, settings) {
       settings,
       state.model,
     )
-    if (route) return desktopSpawn(state, event, p, settings)
+    if (route) return desktopSpawn(ctx, state, event, p, settings)
   } catch (error) {
     return deny(error.message)
   }
@@ -87,6 +97,23 @@ export function prepareSpawn(ctx, state, event, settings) {
     return deny("Use one message or items for this assignment.")
   }
   const key = dispatchKey(event)
+  const starts =
+    !event.agent_id &&
+    key &&
+    retain(
+      state.workerStarts,
+      {
+        name: key,
+        role: p.template,
+        category: role === p.template ? p.category : undefined,
+        toolId: event.tool_use_id,
+        at: now(),
+        claim: claimed?.name,
+      },
+      (s) => s.claim && state.dispatches?.some((j) => j.tool === s.toolId && !j.terminal),
+      64,
+    )
+  if (starts && starts === state.workerStarts) return deny("Wait for pending worker launches to resolve.")
   let assignment = raw.slice(marker?.[0].length ?? 0, tag ? tag.index : undefined).trim()
   if (role === "plan-reviewer") {
     const refs = (state.planRefs ?? []).filter((ref) => validPlan(ctx.root, ref.path))
@@ -94,17 +121,16 @@ export function prepareSpawn(ctx, state, event, settings) {
     if (target.kind === "deny") return deny(target.message)
     const file = normalized(ctx.root, target.path)
     if (!validPlan(ctx.root, file)) return deny("Review one regular workspace plan file.")
+    let current
+    try {
+      current = checkReviewLaunch(state, file)
+    } catch (error) {
+      return deny(error.message)
+    }
     assignment = buildPlanReviewPrompt(target.path)
     if (key) {
       registerReviewTarget(state, key)
-      const plan = file.slice(".oh-my-codex/plans/".length, -3)
-      let current
-      try {
-        current = json(ctx.root, `.oh-my-codex/reviews/${plan}.json`)?.rounds?.at(-1)
-      } catch {
-        return deny("Cannot read the review state. Inspect this plan before dispatching.")
-      }
-      if (current?.status === "launching" && current.lead === ctx.session) {
+      if (current) {
         const revision = digest(read(ctx.root, file))
         if (revision !== current.revision) {
           return deny("This review was launched against an earlier revision. Start a fresh round.")
@@ -149,12 +175,17 @@ export function prepareSpawn(ctx, state, event, settings) {
   // SubagentStart exposes only the default agent type for marked spawns.
   // Send the right core with a clean assignment, avoiding a second lead
   // preset and any need to correlate concurrent callbacks by timing.
-  const body = workerMessage(p, [assignment, flags].filter(Boolean).join("\n\n"), {
-    name: key,
-    parent: ctx.session,
-    nested: Boolean(event.agent_id),
-    model: settings.presets && fresh ? selected : undefined,
-  })
+  let body
+  try {
+    body = workerMessage(p, [assignment, flags].filter(Boolean).join("\n\n"), {
+      name: key,
+      parent: ctx.session,
+      nested: Boolean(event.agent_id),
+      model: settings.presets && fresh ? selected : undefined,
+    })
+  } catch (error) {
+    return deny(error.message)
+  }
   if (itemIndex >= 0 && role !== "plan-reviewer") {
     updatedInput.items = input.items.map((item, i) => (i === itemIndex ? { ...item, text: body } : item))
   } else {
@@ -172,19 +203,25 @@ export function prepareSpawn(ctx, state, event, settings) {
   if (claimed && (selected !== claimed.model || updatedInput.reasoning_effort !== claimed.effort)) {
     return deny("Use the model and effort returned by this claim.")
   }
-  if (!event.agent_id && key) {
-    state.workerStarts = [
-      ...(state.workerStarts ?? []),
-      {
-        name: key,
-        role: p.template,
-        category: role === p.template ? p.category : undefined,
-        toolId: event.tool_use_id,
-        at: now(),
-        claim: claimed?.name,
-      },
-    ].slice(-64)
+  if (claimed) {
+    if (!uuidProtocol || !event.tool_use_id) return deny("Use the claimed spawn for named workers.")
+    const job = {
+      name: claimed.name,
+      role,
+      category: p.category,
+      tool: event.tool_use_id,
+      marker: true,
+      at: now(),
+      requestedModel: selected,
+      requestedEffort: p.effort,
+    }
+    try {
+      reserve(ctx, state, job, claimed)
+    } catch (error) {
+      return deny(error.message)
+    }
   }
+  if (starts) state.workerStarts = starts
   if (!event.agent_id && key && fresh && verifierRoles.has(role)) {
     state.verifierStarts = [
       ...(state.verifierStarts ?? []),

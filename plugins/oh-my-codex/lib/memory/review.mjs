@@ -1,13 +1,17 @@
 import { check, digest, json, locked, now, slug, write } from "../storage.mjs"
 import { candidate, decode, encode, equivalent, normalized, stale } from "./note.mjs"
 import { similar } from "./rank.mjs"
+import { preview, expiredPreview } from "./onboarding.mjs"
 import { bindClone } from "./identity.mjs"
 import { commit, notes, repository } from "./store.mjs"
 
 const file = (ctx) => "memory/" + ctx.project + ".reviews.json"
 const keyHash = (key) => digest("key:" + key.toLowerCase())
 const textHash = (text) => digest("text:" + normalized(text))
-const reviewId = (ctx, r) => digest(JSON.stringify([ctx.project, r.target, r.base, r.candidate])).slice(0, 16)
+const reviewId = (ctx, r) =>
+  digest(
+    JSON.stringify([ctx.project, r.target, r.base, r.candidate, ...(r.preview ? [r.preview] : [])]),
+  ).slice(0, 16)
 
 export function reviewQueue(ctx, repo, prune = false) {
   const data = json(ctx.data, file(ctx)) ?? { version: 1, pending: [], suppressed: [] }
@@ -25,7 +29,7 @@ export function reviewQueue(ctx, repo, prune = false) {
     const proposal = decode(slug(row.candidate.key), "", encode(row.candidate))
     check(!proposal.unsafe, "Unsafe memory proposal")
     return (
-      Date.parse(proposal.updated) > Date.now() - 30 * 86_400_000 &&
+      Date.parse(row.preview?.created ?? proposal.updated) > Date.now() - 30 * 86_400_000 &&
       (repo?.entries.get(slug(row.target)) ?? null) === row.base
     )
   })
@@ -39,13 +43,16 @@ function save(ctx, queue, target) {
   write(ctx.data, file(ctx), queue)
 }
 
-function propose({ ctx, queue }, note, existing) {
+function propose({ ctx, queue }, note, existing, proposal) {
   const target = existing?.key ?? note.key
-  const previous = queue.pending.find((r) => r.target === target && equivalent(r.candidate, note))
-  const row = previous ?? { target, base: existing?.revision ?? null, candidate: note }
+  const previous = queue.pending.find(
+    (r) => r.target === target && r.preview?.id === proposal?.id && equivalent(r.candidate, note),
+  )
+  const row = previous ?? { target, base: existing?.revision ?? null, candidate: note, preview: proposal }
   row.id = reviewId(ctx, row)
   if (!previous) {
     check(queue.pending.length < 32, "Review pending OMO notes before adding more")
+    ctx.guard(note)
     queue.pending.push(row)
     save(ctx, queue)
   }
@@ -64,7 +71,8 @@ function propose({ ctx, queue }, note, existing) {
   }
 }
 
-function resolve({ ctx, repo, all, queue }, args, decision) {
+function resolve(transaction, args, decision) {
+  const { ctx, repo, all, queue } = transaction
   const id = slug(args.id, "review id")
   const row = queue.pending.find((r) => r.id === id)
   check(row, "Unknown or stale pending memory proposal")
@@ -77,6 +85,13 @@ function resolve({ ctx, repo, all, queue }, args, decision) {
   }
   const current = all.find((n) => n.key === row.target)
   const note = { ...row.candidate, key: row.target, origin: "approved", updated: now() }
+  if (row.preview) {
+    check(
+      !expiredPreview(transaction, row),
+      "Stale memory preview. Reject and review the current scope and notes.",
+    )
+    if (row.preview.operation !== "import" && note.ttlDays) note.updated = row.candidate.updated
+  }
   check(
     !stale(ctx.root, row.candidate),
     "Stale memory source. Reject this proposal and check the new version.",
@@ -86,7 +101,12 @@ function resolve({ ctx, repo, all, queue }, args, decision) {
   if (current?.kind === "agreement") note.kind = "agreement"
   if (current?.pinned) note.pinned = true
   if (current && row.candidate.origin === "verified") note.workers = current.workers
-  const result = commit(repo ?? repository(ctx, "create"), row.target, note)
+  const retired = row.preview?.mergeFrom
+  const result = commit(repo ?? repository(ctx, "create"), row.target, note, retired)
+  if (retired) {
+    queue.suppressed.push(keyHash(retired), textHash(all.find((n) => n.key === retired).text))
+    queue.pending = queue.pending.filter((r) => r.target !== retired && r.candidate.key !== retired)
+  }
   save(ctx, queue, row.target)
   return result
 }
@@ -128,7 +148,7 @@ function store(transaction, note, args) {
   return result
 }
 
-export function change(ctx, args, decision) {
+export function change(ctx, args, turn) {
   const { action } = args
   // Check input before creating a directory or acquiring the write lock.
   const item = ["remember", "reflect"].includes(action)
@@ -137,8 +157,21 @@ export function change(ctx, args, decision) {
   return locked(ctx.data, "memory/" + ctx.project + ".lock", () => {
     const repo = repository(ctx, "tool")
     const all = notes(repo)
-    const queue = reviewQueue(ctx, repo, action !== "forget")
+    ctx.guard()
+    const queue = reviewQueue(ctx, repo, Boolean(item))
     const transaction = { ctx, repo, all, queue }
+    if (action === "propose") {
+      const { id, operation, mergeFrom, candidate: note, current } = preview(transaction, args, turn)
+      check(args.id === id, "Stale or changed memory preview. Request a new preview.")
+      bindClone(ctx)
+      return propose(transaction, note, current, {
+        id,
+        operation,
+        mergeFrom,
+        nonce: turn.previous,
+        created: now(),
+      })
+    }
     if (item) bindClone(ctx)
     if (item) return store(transaction, item, args)
     if (action === "forget") {
@@ -150,6 +183,6 @@ export function change(ctx, args, decision) {
       save(ctx, queue, key)
       return result
     }
-    return resolve(transaction, args, decision)
+    return resolve(transaction, args, turn?.decision)
   })
 }

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   openSync,
   closeSync,
+  fchmodSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -109,10 +110,13 @@ export function list(root, name, suffix) {
     .sort()
 }
 
-export function write(root, name, content) {
+export function write(root, name, content, expectedMode) {
   const path = safePath(root, name, true)
   const previous = stat(path)
   check(!previous || previous.isFile(), `Expected a regular file at ${name}`)
+  if (expectedMode !== undefined) {
+    check(previous?.nlink === 1 && (previous.mode & 0o777) === expectedMode, "File mode changed before write")
+  }
   const body = typeof content === "string" ? content : JSON.stringify(content, null, 2) + "\n"
   check(Buffer.byteLength(body) <= MAX_STATE, `${name} too large. Split this workflow into phases.`)
   const temp = path + "." + randomUUID() + ".tmp"
@@ -120,6 +124,8 @@ export function write(root, name, content) {
   try {
     try {
       writeFileSync(fd, body)
+      // Only a checked source edit restores mode bits masked by umask.
+      if (expectedMode !== undefined) fchmodSync(fd, expectedMode)
       fsyncSync(fd)
     } finally {
       closeSync(fd)
@@ -150,12 +156,26 @@ function recoverLock(path, info) {
   return true
 }
 
+function busy(path) {
+  try {
+    const info = stat(path)
+    return !!info && (!info.isDirectory() || !recoverLock(path, info))
+  } catch (error) {
+    // Another writer recovered or released it first.
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error
+    return true
+  }
+}
+
+export function lockBusy(root, name) {
+  return busy(safePath(root, name))
+}
+
 // mkdir stays the exclusive step, so older plugin processes still exclude us.
 // The owner entry lets the next writer recover a lock its owner left behind.
-export function locked(root, name, work) {
+export function locked(root, name, work, deadline = performance.now() + 2000) {
   const path = safePath(root, name, true)
   const owner = join(path, `owner-${process.pid}-${randomUUID()}`)
-  const until = Date.now() + 2000
   while (true) {
     try {
       mkdirSync(path, { mode: 0o700 })
@@ -163,15 +183,9 @@ export function locked(root, name, work) {
     } catch (error) {
       if (error.code !== "EEXIST") throw error
     }
-    try {
-      const info = stat(path)
-      if (info?.isDirectory() && recoverLock(path, info)) continue
-    } catch (error) {
-      // Another writer recovered or released it first.
-      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error
-    }
+    if (!busy(path)) continue
     check(
-      Date.now() < until,
+      performance.now() < deadline,
       `Busy: ${path}. Retry after the active writer finishes. If none is running, remove that lock directory.`,
     )
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
@@ -200,16 +214,60 @@ export function interruptFile(state) {
   return sessionFile(state.session) + ".interrupt-" + digest(JSON.stringify([state.cwd, state.turn]))
 }
 
+export const vetoFile = (state) => interruptFile(state) + ".veto"
+
 export function interrupted(data, state) {
-  return state.interrupted || Boolean(stat(safePath(data, interruptFile(state))))
+  return (
+    state.interrupted ||
+    Boolean(stat(safePath(data, interruptFile(state))) || stat(safePath(data, vetoFile(state))))
+  )
 }
 
 const childFile = (id) => `children/${slug(id, "agent id")}.json`
 
+// Drop the oldest disposable entry, never a live binding. At saturation
+// callers reserving new work must refuse it before publishing the launch.
+export function retain(entries = [], item, protectedEntry, limit = 256) {
+  if (entries.length < limit) return [...entries, item]
+  const index = entries.findIndex((entry) => !protectedEntry(entry))
+  return index < 0 ? entries : entries.toSpliced(index, 1).concat(item)
+}
+
+// A stop ends worker access. The lead still needs the dispatch and UUID role
+// to assign the result and record evidence until this claim is resolved.
+export function pendingResult(state, job) {
+  return job.claimed && state.claims?.some((c) => c.active && c.name === job.name && c.tool === job.tool)
+}
+
+export function pinnedChild(state, id) {
+  const job = state.dispatches?.find((j) => j.worker === id)
+  return job
+    ? !job.terminal || (job.marker && pendingResult(state, job))
+    : state.childScopes?.some((s) => s.worker === id && s.marker)
+}
+
+// The child link outlives the bounded parent history. Its flag can only
+// withhold permission, never recreate an assignment.
+export function guardedChild(ctx, id) {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(id)) return false
+  const link = json(ctx.data, childFile(id))
+  return link?.guarded && link.parent === ctx.session && link.cwd === ctx.root
+}
+
 // Codex reports the parent session on SubagentStart but supplies the child
 // UUID as threadId on MCP requests. Only a host event can create this link.
 // The parent holds the live set so stop/interrupt revokes it atomically.
-export function bindChild(ctx, state, event) {
+export function childConflict(ctx, id) {
+  const prior = json(ctx.data, childFile(id))
+  return (
+    id === ctx.session ||
+    prior?.conflict ||
+    (prior && (prior.parent !== ctx.session || prior.cwd !== ctx.root || prior.worker !== id)) ||
+    Boolean(json(ctx.data, sessionFile(id)))
+  )
+}
+
+export function bindChild(ctx, state, event, guarded) {
   const id = event.agent_id
   if (!id || id === ctx.session || state.interrupted) return
   const binding = {
@@ -218,26 +276,32 @@ export function bindChild(ctx, state, event) {
     cwd: ctx.root,
     model: event.model ?? state.model,
     turn: event.turn_id,
+    guarded: guarded || guardedChild(ctx, id),
   }
+  if (childConflict(ctx, id)) binding.conflict = true
   write(ctx.data, childFile(id), binding)
-  state.children = [...(state.children ?? []).filter((worker) => worker !== id), id].slice(-256)
+  state.children = retain(
+    state.children?.filter((worker) => worker !== id),
+    id,
+    (worker) => pinnedChild(state, worker),
+  )
+  return binding
 }
 
-function childContext(data, id) {
+export function childBinding(data, id) {
   const link = json(data, childFile(id))
   if (!link) return
   const owner = json(data, sessionFile(link.parent))
   check(
-    link.worker === id &&
+    !link.conflict &&
+      link.worker === id &&
       owner?.session === link.parent &&
       owner.cwd === link.cwd &&
       !interrupted(data, owner) &&
       owner.children?.includes(id),
     "Worker has no active OMO workspace binding",
   )
-  const child = context(owner.cwd, id, data)
-  check(child.root === owner.cwd, "Worker workspace changed")
-  return { ...child, child: true, permission: "read-only", turn: link.turn, model: link.model }
+  return { owner, link }
 }
 
 export function sessionContext(data, id) {
@@ -246,9 +310,13 @@ export function sessionContext(data, id) {
     "Missing Codex thread. Review the plugin hooks and start a fresh turn, or use the bundled CLI.",
   )
   const bound = json(data, sessionFile(id))
-  if (!bound) {
-    const worker = childContext(data, id)
-    if (worker) return worker
+  const worker = childBinding(data, id)
+  if (worker) {
+    check(!bound, "Conflicting worker and lead bindings")
+    const { owner, link } = worker
+    const child = context(owner.cwd, id, data)
+    check(child.root === owner.cwd, "Worker workspace changed")
+    return { ...child, child: true, permission: "read-only", turn: link.turn, model: link.model }
   }
   check(
     bound?.cwd && bound.session === id,
@@ -261,10 +329,11 @@ export function sessionContext(data, id) {
     // A resumed desktop thread can have a SessionStart binding before the
     // first UserPromptSubmit. This is still a host-attested session.
     hostBound: true,
-    permission: bound.permission,
+    permission: bound.awaitingPrompt && bound.permission !== "plan" ? "read-only" : bound.permission,
     turn: bound.turn,
     model: bound.model,
     interrupted: interrupted(data, bound),
+    hostVeto: bound.hostVeto,
     memoryDisabled: bound.memoryTurn?.disabled,
     planning: bound.planning,
     executing: bound.executing,

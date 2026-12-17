@@ -2,7 +2,10 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { symlinkSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { fingerprint } from "../scripts/senpi-context.mjs"
+import "./fixtures/parity/loop-policy.mjs"
+import "./fixtures/parity/skill-budget.mjs"
+import { fingerprint, expected } from "./fixtures/parity/prompts.mjs"
+import { desktop, reviewer } from "./worker-fixture.mjs"
 import { fixture, plugin } from "./fixture.mjs"
 import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { calibration, presetFor } from "../plugins/oh-my-codex/lib/prompts.mjs"
@@ -203,31 +206,26 @@ test("named spawns join both callback orders without guessing identities in mixe
 
 test("the entire installed prompt set matches the pinned adaptations without access to upstream", () => {
   const read = (path) => readFileSync(join(plugin, path), "utf8").trim()
-  const expected = JSON.parse(read("prompts/source-fingerprints.json"))
   assert.equal(Object.keys(expected.models).length, 9)
   const files = new Map([
-    ["skills/ultrawork/references/gpt.md", expected.codexDirective],
-    ["prompts/caller.md", expected.codexCaller],
+    ["skills/ultrawork/references/gpt.md", expected.directive],
+    ["prompts/caller.md", expected.caller],
   ])
-  for (const [group, digests] of [
-    ["agents", expected.codexAgents],
-    ["categories", expected.codexCategories],
-  ]) {
-    assert.equal(Object.keys(digests).length, 12)
-    for (const [name, hash] of Object.entries(digests)) {
-      files.set("prompts/" + group + "/" + name + ".md", hash)
+  const variants = new Set()
+  for (const [id, { preset, lead, advisory, reviewer }] of Object.entries(expected.models)) {
+    assert.equal(presetFor(id), preset)
+    for (const [kind, name] of Object.entries({ lead, category: lead, advisory, reviewer })) {
+      variants.add(name)
+      const core = read("prompts/presets/" + name + ".md")
+      assert.equal(calibration(id, kind).split(core).length, 2, id + " " + kind)
     }
   }
-  for (const [id, { preset, core = preset, codexCore }] of Object.entries(expected.models)) {
-    assert.equal(presetFor(id), preset)
-    for (const [kind, { variant, codexCore: hash }] of Object.entries({
-      lead: { variant: "lead", codexCore },
-      ...expected.workers[id],
-    })) {
-      const path = "prompts/presets/" + (variant === "lead" ? "" : variant + "/") + core + ".md"
-      if (files.has(path)) assert.equal(files.get(path), hash, id + " " + kind)
-      files.set(path, hash)
-      assert.ok(calibration(id, kind).includes(read(path)), id + " " + kind)
+  assert.deepEqual(variants, new Set(Object.keys(expected.presets)))
+  for (const group of ["agents", "categories", "presets"]) {
+    const digests = expected[group]
+    assert.equal(Object.keys(digests).length, group === "presets" ? 17 : 12)
+    for (const [name, hash] of Object.entries(digests)) {
+      files.set("prompts/" + group + "/" + name + ".md", hash)
     }
   }
   for (const path of readdirSync(join(plugin, "prompts"), { recursive: true })) {
@@ -258,6 +256,22 @@ test("route the Native OpenAI model families, including minor versions and fast 
     assert.doesNotMatch(core, /<workstation>|\/Users\/|\/home\//)
   }
   assert.equal(calibration("unlisted"), "")
+})
+
+test("unknown models and disabled presets keep the task and one complete reviewer role", (t) => {
+  for (const id of ["unlisted", model]) {
+    const f = fixture(t)
+    if (id === model) f.put(".oh-my-codex/settings.json", { oh_my_codex: { presets: false } })
+    assert.doesNotMatch(details(f.fire("SessionStart", { model: id })), /<omo-native-preset /)
+    const { message } = pre(f, "spawn_agent", {
+      task_name: "gate",
+      fork_turns: "none",
+      message: "[omo:gate-reviewer] Inspect only.",
+    }).updatedInput
+    assert.doesNotMatch(message, /<omo-native-preset /)
+    assert.equal(message.split(profile("gate-reviewer").instructions).length, 2)
+    assert.equal(message.split("Inspect only.").length, 2)
+  }
 })
 
 test("model switches, rementions, and compaction deliver one copy of each policy", (t) => {
@@ -634,7 +648,7 @@ test("directory changes invalidate captured evidence, including nested files", (
 })
 
 test("Native ULW Loop binds its session, enforces final review and persists real checkpoints", async (t) => {
-  const f = fixture(t)
+  const f = desktop(t)
   f.fire("UserPromptSubmit", { prompt: "ulw-loop test CLI" })
   const call = (operation, rest = {}) => f.call("loop", { operation, ...rest }, bound(f))
   const start = await call("create-goals", { brief: "- Test CLI" })
@@ -718,8 +732,57 @@ test("Native ULW Loop binds its session, enforces final review and persists real
   full.gateReview.by = "main-session"
   assert.equal((await checkGate()).ok, false)
   full.gateReview.by = "category:deep"
+  assert.equal((await checkGate()).ok, false)
+  const verify = (worker, reply) => {
+    const name = reviewer.replace("audit", "verify_loop_" + worker)
+    const launch = f.pre(name)
+    f.post(launch)
+    f.start(name, worker)
+    f.fire("SubagentStop", { agent_id: worker, last_assistant_message: reply })
+    full.gateReview.reviewer = "/root/" + name
+  }
+  verify("rejected", "REJECT")
+  assert.equal((await checkGate()).ok, false)
+  verify("before", "APPROVE")
+  f.put(full.gateReview.reportPath, "Updated review")
+  assert.equal((await checkGate()).ok, false)
+  verify("after", "APPROVE")
+  f.put(path, "different capture")
+  assert.equal((await checkGate()).ok, false)
+  f.put(path, "example CLI output")
+  for (const [worker, report] of [
+    ["negative", "REJECT\nBroken."],
+    ["structured", '{"verdict":"REJECT"}'],
+    ["markdown", "**Verdict:** BLOCKED"],
+    ["heading", "# Gate review\n\n**Recommendation:** **REJECT**"],
+    ["yaml", "---\nrecommendation: changes_requested\n---"],
+    ["status", "Checked all inputs.\nStatus: FAILED"],
+    ["standalone", "# Gate review\n\nREJECT\nMissing proof."],
+  ]) {
+    f.put(full.gateReview.reportPath, report)
+    verify(worker, "APPROVE")
+    const result = await checkGate()
+    assert.equal(result.ok, false)
+    assert.match(result.error.message, /report/i)
+    assert.equal((await call("status")).result.summary.complete, 0)
+  }
+  f.put(
+    full.gateReview.reportPath,
+    "Rejected an invalid upload in the negative test.\nReviewed the REJECT case.",
+  )
+  verify("denied", "APPROVE")
+  f.fire("Stop", { denied: true })
+  assert.equal((await checkGate()).ok, false)
+  f.fire("UserPromptSubmit", { turn_id: "further", prompt: "ulw-loop verify the goal again" })
+  assert.equal((await checkGate()).ok, false)
+  assert.equal((await call("status")).result.summary.complete, 0)
+  verify("fresh", "APPROVE")
+  full.gateReview.by = "category:unspecified-high"
+  assert.equal((await checkGate()).ok, false)
+  full.gateReview.by = "category:deep"
   const complete = await checkGate()
   assert.ok(complete.ok, JSON.stringify(complete.error))
+  assert.equal(complete.result.ledgerEntry.verification.reviewerSource, "codex-spawn")
   assert.equal((await call("complete-goals")).result.done, true)
   assert.equal((await call("status")).result.summary.complete, 1)
   assert.equal(f.fire("Stop", stop).decision, undefined)
@@ -746,4 +809,44 @@ test("loop accepts inline JSON only, isolates threads and rejects linked state",
   assert.equal((await call("status", {}, { session: "unrelated" })).ok, false)
   symlinkSync(f.temp, join(f.root, ".oh-my-codex/ulw-loop/other"))
   await assert.rejects(call("status", {}, { session: "other" }), /symlink/)
+})
+
+test("a host veto also stops a non-final loop checkpoint without a quality gate", async (t) => {
+  const f = desktop(t)
+  const call = (operation, args = {}) => f.call("loop", { operation, ...args }, f.bound())
+  const { goals } = (await call("create-goals", { brief: "- Check input\n- Check output" })).result
+  assert.equal(goals.length, 2)
+  const goalId = goals[0].id
+  assert.ok((await call("complete-goals")).ok)
+  f.put("observed.log", "checked")
+  for (const { id } of goals[0].successCriteria) {
+    const base = { goalId, criterionId: id }
+    const revised = await call("steer", {
+      ...base,
+      kind: "revise_criterion",
+      source: "finding",
+      scenario: "Inspect " + id,
+      expectedEvidence: "Observed " + id,
+      evidence: "Observed",
+      rationale: "Clarify",
+    })
+    assert.ok(revised.ok, JSON.stringify(revised.error))
+    const result = await call("record-evidence", {
+      ...base,
+      status: "pass",
+      evidence: "Observed",
+      artifacts: ["observed.log"],
+    })
+    assert.ok(result.ok, JSON.stringify(result.error))
+  }
+  const complete = () => call("checkpoint", { goalId, status: "complete", evidence: "Input checked" })
+  f.fire("Stop", { denied: true })
+  const denied = await complete()
+  assert.equal(denied.ok, false)
+  assert.match(denied.error.message, /veto/i)
+  assert.equal((await call("status")).result.summary.complete, 0)
+  f.fire("UserPromptSubmit", { turn_id: "next", prompt: "Resume local checks." })
+  const accepted = await complete()
+  assert.ok(accepted.ok, JSON.stringify(accepted.error))
+  assert.equal((await call("status")).result.summary.complete, 1)
 })

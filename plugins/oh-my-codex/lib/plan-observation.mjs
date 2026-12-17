@@ -4,6 +4,7 @@ import { evaluateInvocationGuard, PLAN_GATED_AGENT_NAMES } from "./native/agents
 import { completedResult } from "./receipts.mjs"
 import { read } from "./storage.mjs"
 import { dispatchKey, spawn } from "./dispatch-name.mjs"
+import { rememberRole } from "./worker-claim.mjs"
 
 export const patchHeader = /^\*\*\* (?:Add File|Update File|Move to|Delete File): (.+)$/gm
 const plan = /^\.oh-my-codex\/plans\/[\w.-]+\.md$/
@@ -106,10 +107,7 @@ export function observePlanning(ctx, state, event) {
       if (output?.isError || (output?.task_name && output.task_name !== "/root/" + name)) return
       if (typeof id === "string" && id.length && id.length <= 128) {
         if (start) {
-          state.workerRoles = [
-            ...(state.workerRoles ?? []),
-            { worker: id, role: start.role, category: start.category, at: start.at },
-          ].slice(-256)
+          rememberRole(state, { worker: id, role: start.role, category: start.category, at: start.at })
           state.workerStarts = state.workerStarts.filter((item) => item !== start)
         }
         if (verifier) {

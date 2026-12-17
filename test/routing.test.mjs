@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { fixture } from "./fixture.mjs"
 import { write } from "../plugins/oh-my-codex/lib/storage.mjs"
 
-import { setup, parent, sol, luna } from "./worker-fixture.mjs"
+import { setup, parent, sol, luna, desktop, executor } from "./worker-fixture.mjs"
 
 test("a named desktop worker uses the first listed Codex model, its own grade and its own preset", (t) => {
   const f = setup(t, {
@@ -321,4 +321,187 @@ test("role previews accept configured per-model effort and reject unsupported ex
   assert.equal(f.role("explore").effort, "high")
   assert.throws(() => f.role("explore", { model: "gpt-6-hidden" }), /unavailable/)
   assert.equal(f.pre({ task_name: "omo_explore__quick__malformed", model: "bad" }).permissionDecision, "deny")
+})
+
+test("the three audit previews retain inheritance by default and opt-in task weighting", (t) => {
+  const f = setup(t, {})
+  for (const weighted of [false, true]) {
+    if (weighted) f.save({ oh_my_codex: { model_routing: true } })
+    for (const [role, target, effort] of [
+      ["explore", luna, "low"],
+      ["executor", sol, "medium"],
+      ["gate-reviewer", parent, "high"],
+    ]) {
+      const p = f.role(role)
+      assert.deepEqual([p.model, p.effort], [weighted ? target : parent, effort])
+      assert.deepEqual(p.routing.selected, { model: p.model, effort })
+      assert.equal(p.routing.sent, undefined)
+      assert.equal(p.routing.observed, undefined)
+    }
+  }
+})
+
+const limit = (...allowed_models) => ({ oh_my_codex: { allowed_models } })
+const current = (slug, ...levels) => ({
+  slug,
+  visibility: "list",
+  supported_reasoning_levels: levels.map((effort) => ({ effort })),
+})
+function catalog(f, models, fetched_at = new Date().toISOString()) {
+  write(f.home, ".codex/models_cache.json", { fetched_at, models })
+}
+
+test("hard model limits intersect across layers, preserve model-specific grades and bind claims", (t) => {
+  const f = setup(t, {
+    ...limit(luna, sol),
+    "[native]": limit(sol, parent),
+    "[codex]": limit(parent, luna, sol),
+    agents: {
+      explore: {
+        models: [
+          { model: parent, reasoning: "max" },
+          { model: sol, reasoning: "high" },
+        ],
+      },
+    },
+  })
+  f.put(".oh-my-codex/settings.jsonc", limit(parent, luna, sol))
+  catalog(f, [current(parent, "max"), current(luna, "low"), current(sol, "medium", "high")])
+  const p = f.role("explore")
+  assert.deepEqual([p.model, p.effort], [sol, "high"])
+  assert.deepEqual(p.routing.requested, { model: parent, effort: "max" })
+  assert.equal(p.routing.restricted, true)
+  assert.deepEqual(p.routing.alternatives, [])
+  assert.throws(() => f.role("explore", { model: parent }), /allowed|unavailable/)
+  assert.throws(() => f.role("explore", { reasoning_effort: "max" }), /not supported/)
+  f.workflow("start", { nodes: [{ id: "x", role: "explore", prompt: "Find the export" }] }, f.ctx())
+  const [claim] = f.task("claim", {}, f.ctx()).assignments
+  assert.deepEqual(claim.routing, p.routing)
+  assert.equal(f.pre({ task_name: claim.spawn.task_name, model: parent }).permissionDecision, "deny")
+  f.put(".oh-my-codex/settings.jsonc", limit(luna))
+  assert.equal(f.pre(claim.spawn).permissionDecision, "deny")
+  assert.throws(() => f.role("explore"), /allowed|restriction/)
+})
+
+test("missing, stale, malformed, hidden or contradictory catalogs cannot authorize restricted work", (t) => {
+  const missing = fixture(t)
+  write(missing.home, ".codex/oh-my-codex/settings.jsonc", limit(parent))
+  assert.throws(() => missing.call("role", { role: "executor" }, { model: parent }), /catalog/)
+  const f = setup(t, limit(parent))
+  const valid = current(parent, "medium")
+  const old = new Date(Date.now() - 86_400_000).toISOString()
+  const future = new Date(Date.now() + 86_400_000).toISOString()
+  for (const entries of [
+    { models: [valid] },
+    { models: [valid], fetched_at: old },
+    { models: [valid], fetched_at: future },
+    ...[
+      [],
+      [current(parent)],
+      [current(parent, "bogus")],
+      [{ ...valid, visibility: "hide" }],
+      [valid, current(parent, "high")],
+      [current(sol, "medium")],
+    ].map((models) => ({ models, fetched_at: new Date().toISOString() })),
+    "{",
+  ]) {
+    write(f.home, ".codex/models_cache.json", entries)
+    assert.throws(() => f.role("executor"), /catalog|allowed/i)
+    assert.equal(f.pre({ task_name: "omo_executor__deep__bad" }).permissionDecision, "deny")
+  }
+})
+
+test("invalid personal restrictions stay closed despite project settings and role selector changes", (t) => {
+  const f = setup(t, {})
+  f.put(".oh-my-codex/settings.jsonc", limit(parent))
+  catalog(f, [current(parent, "low")])
+  for (const broken of [
+    "{",
+    "",
+    "null",
+    [],
+    { "[codex]": [] },
+    { oh_my_codex: null },
+    limit(),
+    limit(parent, "other/gpt-6"),
+    limit(parent, null),
+    { oh_my_codex: { allowed_models: parent } },
+  ]) {
+    f.save(broken)
+    assert.throws(() => f.role("explore"), /allowed|restriction/)
+    for (const input of [
+      { task_name: "omo_explore__quick__one" },
+      { message: "[omo:explore] Inspect" },
+      { agent_type: "omo-explore" },
+    ]) {
+      assert.equal(f.pre(input)?.permissionDecision, "deny")
+    }
+    assert.equal(f.pre({ task_name: "ordinary" }), undefined)
+  }
+})
+
+test("a fresh named launch pins even a restricted parent and refuses unprovable forks", (t) => {
+  const f = setup(t, limit(parent))
+  catalog(f, [current(parent, "low", "medium")])
+  const pre = f.pre({ task_name: "omo_executor__deep__one" })
+  assert.equal(pre.updatedInput.model, parent)
+  for (const tool_name of ["Agent", "multi_agent_v1spawn_agent"]) {
+    const mixed = f.fire("PreToolUse", {
+      tool_name,
+      tool_use_id: "mixed",
+      tool_input: { ...pre.updatedInput, task_name: "omo_executor__deep__mixed" },
+    })
+    assert.equal(mixed.hookSpecificOutput?.permissionDecision, "deny")
+  }
+  for (const fork_context of [true, false]) {
+    const out = f.fire("PreToolUse", {
+      tool_name: "spawn_agent",
+      tool_use_id: "fork",
+      tool_input: { fork_context, message: "[omo:executor] Check" },
+    })
+    assert.equal(out.hookSpecificOutput?.permissionDecision, "deny")
+  }
+})
+
+test("fallback choices exclude hidden, incompatible and pinned alternatives", (t) => {
+  const f = setup(t, { agents: { explore: { models: [sol, "gpt-6-hidden", luna, parent] } } })
+  assert.deepEqual(f.role("explore", { reasoning_effort: "ultra" }).routing.alternatives, [parent])
+  assert.deepEqual(f.role("explore", { model: sol }).routing.alternatives, [])
+})
+
+test("restricted choices skip an unsupported explicit grade without moving a pin", (t) => {
+  const f = setup(t, { ...limit(luna, parent), agents: { explore: { models: [luna, parent] } } })
+  catalog(f, [current(luna, "low"), current(parent, "ultra")])
+  const request = { reasoning_effort: "ultra" }
+  assert.throws(() => f.role("explore", { ...request, model: luna }), /not supported/)
+  const route = f.role("explore", request)
+  assert.deepEqual([route.model, route.effort], [parent, "ultra"])
+  assert.deepEqual(route.routing.alternatives, [])
+})
+
+test("opt-in task weighting without a catalog still inherits the parent", (t) => {
+  const f = setup(t, { oh_my_codex: { model_routing: true } })
+  catalog(f, [])
+  assert.equal(f.role("explore").model, parent)
+})
+
+test("restricted worker delivery requires an identified child and current grade evidence", (t) => {
+  for (const change of ["anonymous", "lost-grade", "dropped-pin"]) {
+    const f = desktop(t)
+    write(f.home, ".codex/oh-my-codex/settings.jsonc", limit(parent))
+    catalog(f, [current(parent, "medium")])
+    const call = f.pre(executor)
+    if (change === "dropped-pin") delete call.tool_input.model
+    f.post(call)
+    if (change === "lost-grade") catalog(f, [current(parent, "low")])
+    const agent_id = "unverified"
+    const context =
+      change === "anonymous"
+        ? f.fire("SubagentStart", { agent_id, model: parent }).hookSpecificOutput.additionalContext
+        : f.start(executor, agent_id)
+    assert.match(context, /stop/i)
+    assert.equal(f.edit(agent_id), "deny")
+    assert.equal(f.bound().dispatches[0].confirmed, undefined)
+    if (change === "anonymous") assert.equal(f.bound().dispatches[0].routing.observed, undefined)
+  }
 })

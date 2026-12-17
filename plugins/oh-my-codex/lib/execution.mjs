@@ -1,7 +1,22 @@
 // OMO Native ulw-execute's verification and stop policy. The per-run JSON
 // is authoritative. The Native JSONL ledger is a recoverable projection.
 import { closeSync, constants, fstatSync, fsyncSync, openSync, writeFileSync } from "node:fs"
-import { check, digest, now, read, safePath, stat, string } from "./storage.mjs"
+import { fileStamp, snapshot } from "./evidence.mjs"
+import {
+  check,
+  digest,
+  interrupted,
+  json,
+  locked,
+  sessionContext,
+  sessionFile,
+  now,
+  read,
+  safePath,
+  stat,
+  string,
+  write,
+} from "./storage.mjs"
 
 export const probes = [
   "malformed_input",
@@ -38,6 +53,125 @@ export function executionNodes(nodes, profile) {
 export const requiresCapture = (run, node) =>
   run.mode === "ulw" || (run.mode === "execute" && (run.profile !== "light" || node.final))
 
+// A reviewer belongs to one claim. Include observed file identity in the
+// revision, even if a later edit restores the exact content.
+export function reviewRevision(root, run, node, inline = false) {
+  const proofs = inline ? [] : node.proofs
+  const paths = [...node.writes, ...proofs.flatMap((p) => p?.artifacts.map((a) => a.name) ?? [])]
+  if (run.plan) paths.push(".oh-my-codex/plans/" + run.plan + ".md")
+  const final =
+    run.mode === "ulw" || node.final || run.nodes.every((n) => n === node || n.status === "completed")
+  if (final) {
+    for (const n of run.nodes) {
+      if (n === node || n.status !== "completed" || !n.attempt) continue
+      paths.push(...n.writes, ...n.proofs.flatMap((p) => p.artifacts.map((a) => a.name)))
+    }
+  }
+  const revision = snapshot(root, { writes: [...new Set(paths)] }, [], true)
+  const events = run.ledger.filter(
+    (e) => e.event === "pause" || (e.event === "evidence" && e.id === node.id),
+  ).length
+  return digest(
+    JSON.stringify([
+      root,
+      fileStamp(root, ".oh-my-codex/runs/" + run.key + ".json"),
+      run.session,
+      run.key,
+      run.createdAt,
+      run.goal,
+      run.planRevision,
+      events,
+      { ...node, proofs },
+      revision,
+    ]),
+  )
+}
+
+export function currentLead(ctx, cleanup = false) {
+  let live = ctx
+  if (ctx.hostBound || ctx.turn) {
+    live = sessionContext(ctx.data, ctx.session)
+    check(
+      live.hostBound &&
+        live.root === ctx.root &&
+        live.turn === ctx.turn &&
+        live.permission === ctx.permission &&
+        live.planOnly === ctx.planOnly &&
+        live.model === ctx.model,
+      "Lead session or permissions changed before operation",
+    )
+  }
+  check(
+    cleanup || (!ctx.interrupted && !ctx.hostVeto && !live.interrupted && !live.hostVeto),
+    "Turn interrupted or vetoed by the host. Wait for a new user request before advancing this run.",
+  )
+  return live
+}
+
+// Follow hook lock order. Interrupt can publish a marker even while we hold the thread lock.
+function withThreadLock(ctx, work) {
+  if (!ctx.hostBound && !ctx.turn) return work()
+  return locked(ctx.data, sessionFile(ctx.session) + ".lock", work, ctx.deadline)
+}
+
+export function withCompletionLock(ctx, work) {
+  return withThreadLock(ctx, () => {
+    currentLead(ctx)
+    return work()
+  })
+}
+
+export function withWriter(ctx, lock, action, work) {
+  const cleanup = ["pause", "cancel", "note", "block", "fail"].includes(action)
+  const authorize = () => currentLead(ctx, cleanup)
+  return withThreadLock(ctx, () => locked(ctx.root, lock, () => work(authorize(), authorize), ctx.deadline))
+}
+
+export function verifyApproval(ctx, record, revision, gateOnly) {
+  const live = sessionContext(ctx.data, ctx.session)
+  const receipt = live.verifierSpawns?.findLast(
+    (r) => r.worker === record.reviewer && (!gateOnly || r.role === "gate-reviewer"),
+  )
+  check(
+    !ctx.interrupted && receipt,
+    "Missing fresh Codex verifier spawn receipt. Dispatch a fresh reviewer after claim using omo_role and use its returned handle.",
+  )
+  const job = live.dispatches?.findLast((r) => r.handle === receipt.worker && r.tool === receipt.toolId)
+  if (job) {
+    check(
+      job.confirmed &&
+        !job.claimed &&
+        !job.revoked &&
+        !job.failure &&
+        job.stopped &&
+        job.status === "stopped",
+      "Wait for the running reviewer and verify its response before completing this checkpoint.",
+    )
+  }
+  const observation = job ?? receipt
+  check(
+    observation.approved && observation.approvedAt,
+    "Missing independent approval. Check the reviewer's final verdict.",
+  )
+  check(
+    observation.checkpoint === revision,
+    "Stale or ambiguous reviewer approval. Dispatch a fresh reviewer for this checkpoint.",
+  )
+  record.reviewerSource = "codex-spawn"
+  record.reviewerRole = receipt.role
+  record.reviewRevision = revision
+  // Spend the host receipt before publishing the workspace transition. A
+  // restored ledger cannot recreate it, even when the file bytes match.
+  function consume() {
+    const file = sessionFile(ctx.session)
+    const state = json(ctx.data, file)
+    check(!interrupted(ctx.data, state), "Review interrupted")
+    state.verifierSpawns = state.verifierSpawns.filter((r) => r.worker !== receipt.worker)
+    write(ctx.data, file, state)
+  }
+  return { observation, consume }
+}
+
 // A free-form worker string must not satisfy an independent gate on a
 // hook-bound thread. The standalone CLI cannot attest a host dispatch.
 export function verifyReviewer(ctx, run, node, record) {
@@ -45,27 +179,22 @@ export function verifyReviewer(ctx, run, node, record) {
     record.reviewerSource = "reported"
     return
   }
-  const receipt = ctx.verifierSpawns?.findLast(
-    (r) => r.worker === record.reviewer && (run.mode !== "ulw" || r.role === "gate-reviewer"),
-  )
+  const revision = reviewRevision(ctx.root, run, node, Boolean(record.proof))
+  const { observation: observed, consume } = verifyApproval(ctx, record, revision, run.mode === "ulw")
   check(
-    receipt && receipt.at >= node.claimedAt,
-    "Missing fresh Codex verifier spawn receipt. Dispatch a fresh reviewer after claim using omo_role and use its returned handle.",
-  )
-  const job = ctx.dispatches?.findLast((r) => r.handle === receipt.worker && r.tool === receipt.toolId)
-  if (job) {
-    check(
-      job.confirmed && !job.revoked && !job.failure && job.stopped,
-      "Wait for the running reviewer and verify its response before completing this checkpoint.",
-    )
-  }
-  check((job ?? receipt).approved, "Missing independent approval. Check the reviewer's final verdict.")
-  check(
-    !run.ledger.some((e) => e.reviewer === record.reviewer && e.session === ctx.session),
+    observed.at >= node.claimedAt &&
+      !run.ledger.some((e) => e.reviewer === record.reviewer && e.session === ctx.session),
     "Use a fresh independent reviewer for this checkpoint",
   )
-  record.reviewerSource = "codex-spawn"
-  record.reviewerRole = receipt.role
+  // Single-criterion callers may first name their capture on complete. The
+  // file must already have existed unchanged when the verifier was launched.
+  for (const artifact of record.proof?.artifacts ?? []) {
+    check(
+      stat(safePath(ctx.root, artifact.name)).ctimeMs <= observed.checkpointAt,
+      "Stale review of implicit evidence. Record evidence before dispatching a fresh reviewer.",
+    )
+  }
+  return consume
 }
 
 export function checkReview(ctx, run, node, args, record) {
@@ -77,7 +206,7 @@ export function checkReview(ctx, run, node, args, record) {
     ![ctx.session, node.worker, "self", "main-session"].includes(record.reviewer),
     "Plan verification requires a different reviewer from the lead and executor",
   )
-  verifyReviewer(ctx, run, node, record)
+  const consume = verifyReviewer(ctx, run, node, record)
   record.commands = args.commands?.map((c) => string(c, "verification command"))
   check(record.commands?.length, "Supply the automated verification commands and results")
   record.adversarial = {}
@@ -87,6 +216,7 @@ export function checkReview(ctx, run, node, args, record) {
       name + " observation or not-applicable reason",
     )
   }
+  return consume
 }
 
 function signature(summary) {
@@ -123,12 +253,14 @@ export function failed(run, node, args, record, summary) {
 }
 
 export function expireCheckpoints(run) {
-  if (!run.plan || run.status !== "active") return
+  if (!run.plan || !["active", "blocked"].includes(run.status)) return
   for (const node of run.nodes) {
-    if (!["running", "pending"].includes(node.status) || !expired(node)) continue
-    node.status = "blocked"
+    if (!["running", "pending", "failed"].includes(node.status) || !expired(node)) continue
     node.outcome =
-      "Four-hour checkpoint limit reached. Stop any running worker and inspect the last evidence."
+      node.status === "failed"
+        ? `Four-hour checkpoint limit reached after failure. ${node.outcome}`
+        : "Four-hour checkpoint limit reached. Stop any running worker and inspect the last evidence."
+    node.status = "blocked"
     run.updatedAt = now()
     run.ledger.push({
       event: "block",
@@ -181,6 +313,8 @@ function projection(run, entry, index) {
     cleanup: proof?.cleanup ?? "",
     evidence: entry.summary ?? proof?.text ?? entry.text,
     reviewer: entry.reviewer,
+    reviewerSource: entry.reviewerSource,
+    reviewRevision: entry.reviewRevision,
     worker: entry.worker,
     review: entry.review,
     status: entry.status,

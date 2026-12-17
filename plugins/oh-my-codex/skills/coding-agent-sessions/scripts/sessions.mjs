@@ -1,8 +1,9 @@
 // Read-only handoff reader. An explicit source and directory are mandatory.
 // Never scan home, discover account databases or load files at session startup.
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync, realpathSync } from "node:fs"
-import { isAbsolute, join, relative, resolve } from "node:path"
+import { join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { sensitive } from "../../../lib/memory/note.mjs"
 import { check, safePath, stat } from "../../../lib/storage.mjs"
 
 const MiB = 1024 * 1024
@@ -22,26 +23,24 @@ function bounded(value, fallback, min, max) {
   return n
 }
 
-// Buffer at most one bounded record. Overlong tool results do not hide later
-// user messages. Stop immediately after a missing or foreign session header.
+// Check identity even on oversized rows. Beyond 4 MiB we cannot certify the file.
 function* records(fd, state) {
   const block = Buffer.alloc(65_536)
+  const decoder = new TextDecoder("utf-8", { fatal: true })
   let parts = [],
     size = 0,
     count
   function parse() {
+    state.oversized = size > maxLine
+    const raw = decoder.decode(Buffer.concat(parts, size))
+    size = 0
+    parts = []
+    if (!raw.trim()) return
     try {
-      if (!size) return
-      if (size > maxLine) {
-        state.skipped++
-        return
-      }
-      return JSON.parse(Buffer.concat(parts, size).toString("utf8"))
+      return JSON.parse(raw)
     } catch {
+      check(!raw.includes("{"), "Unverifiable session record")
       state.skipped++
-    } finally {
-      size = 0
-      parts = []
     }
   }
   let remaining = maxFile
@@ -52,7 +51,8 @@ function* records(fd, state) {
       let end = block.subarray(0, count).indexOf(10, at)
       if (end < 0) end = count
       size += end - at
-      if (size <= maxLine) parts.push(Buffer.from(block.subarray(at, end)))
+      check(size <= 4 * MiB, "Session record exceeds validation limit")
+      parts.push(Buffer.from(block.subarray(at, end)))
       if (end < count) yield parse()
       at = end + 1
     }
@@ -60,31 +60,63 @@ function* records(fd, state) {
   if (size) yield parse()
 }
 
+function hidden(value) {
+  return (
+    value?.hidden ||
+    value?.private ||
+    (value?.role !== undefined && !["user", "assistant"].includes(value.role)) ||
+    (value?.visible !== undefined && value.visible !== true) ||
+    (value?.visibility !== undefined && value.visibility !== "visible") ||
+    (value?.channel !== undefined && !["commentary", "final"].includes(value.channel))
+  )
+}
+
 function visible(row, source) {
+  if (hidden(row)) return
   if (source === "codex") {
     if (row?.type !== "event_msg") return
     const event = row.payload
-    if (!["user_message", "agent_message"].includes(event?.type) || typeof event.message !== "string") return
-    return { role: event.type === "user_message" ? "user" : "assistant", text: event.message }
+    if (
+      !["user_message", "agent_message"].includes(event?.type) ||
+      typeof event.message !== "string" ||
+      hidden(event)
+    ) {
+      return
+    }
+    const role = event.type === "user_message" ? "user" : "assistant"
+    if (event.role !== undefined && event.role !== role) return
+    return { role, text: event.message }
   }
   const m = row?.message
-  if (row?.type !== "message" || !["user", "assistant"].includes(m?.role)) return
+  if (row?.type !== "message" || !["user", "assistant"].includes(m?.role) || hidden(m)) return
   const text =
     typeof m.content === "string"
       ? m.content
       : Array.isArray(m.content)
         ? m.content
-            .filter((p) => p?.type === "text" && typeof p.text === "string")
+            .filter((p) => p?.type === "text" && typeof p.text === "string" && !hidden(p))
             .map((p) => p.text)
             .join("\n")
         : ""
   return { role: m.role, text }
 }
 
-// Best effort only. Exclude an entire turn for common secret assignments.
-function sensitive(text) {
-  return /(?:\b(?:authorization|cookie|set-cookie|password|passphrase|[a-z0-9_]*(?:api[_-]?key|token|secret))["']?\s*[:=]|-----BEGIN [\w ]*PRIVATE KEY-----|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_)[a-z0-9_-]{12,})/i.test(
-    text,
+// Check the entire message before extracting a snippet or clipping its tail.
+function privateText(text) {
+  return (
+    sensitive(text) ||
+    /[\\/]users[\\/]|\/home\/|:\/\/[^\s/?#@]+@/i.test(text) ||
+    /(?:\b(?:authorization|cookie|set-cookie|password|passphrase|\w*(?:api[_-]?key|token|secret))["']?\s*[:=]|-----BEGIN [\w ]*PRIVATE KEY-----|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_)[a-z0-9_-]{12,})/i.test(
+      text,
+    )
+  )
+}
+
+function sameSession(value, cwd, id) {
+  return (
+    (value?.cwd === undefined || value.cwd === cwd) &&
+    (value?.session_id === undefined || value.session_id === id) &&
+    (value?.thread_id === undefined || value.thread_id === id)
   )
 }
 
@@ -96,53 +128,81 @@ function inspect(root, path, mode, opts, budget) {
     info?.isFile() && info.nlink === 1 && info.size <= maxFile,
     "Expected a regular, unlinked session of at most 128 MiB",
   )
-  const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const current = fstatSync(fd)
     check(
-      current.isFile() && current.ino === info.ino && current.dev === info.dev && current.size <= maxFile,
+      current.isFile() &&
+        current.ino === info.ino &&
+        current.dev === info.dev &&
+        current.nlink === 1 &&
+        current.size <= maxFile,
       "Session changed",
     )
-    const state = { skipped: 0 },
-      stream = records(fd, state)
-    const header = stream.next().value
-    const meta =
-      opts.source === "codex"
-        ? header?.type === "session_meta" && header.payload
-        : header?.type === "session" && header
-    if (
-      !meta ||
-      typeof meta.cwd !== "string" ||
-      !isAbsolute(meta.cwd) ||
-      resolve(meta.cwd) !== opts.cwd ||
-      typeof meta.id !== "string" ||
-      !/^[\w.-]{1,120}$/.test(meta.id)
-    ) {
-      return
-    }
-    const row = { path, id: meta.id, modified: current.mtime.toISOString() }
-    if (mode === "list") return row
     if (budget.remaining < current.size) {
       budget.partial = true
       return
     }
     budget.remaining -= current.size
+    const state = { skipped: 0 },
+      stream = records(fd, state)
+    const header = stream.next().value
+    const codex = opts.source === "codex"
+    check(["session_meta", "session"].includes(header?.type), "Missing session header")
+    if (header.type !== (codex ? "session_meta" : "session")) return
+    const meta = codex ? header.payload : header
+    check(typeof meta?.cwd === "string", "Missing session workspace")
+    if (meta.cwd !== opts.cwd) return
+    check(
+      !state.oversized &&
+        !hidden(header) &&
+        !hidden(meta) &&
+        typeof meta.id === "string" &&
+        /^[\w.-]{1,120}$/.test(meta.id) &&
+        !meta.source?.subagent &&
+        !meta.parent_thread_id &&
+        (meta.agent_path === undefined || meta.agent_path === "/root") &&
+        sameSession(header, opts.cwd, meta.id) &&
+        sameSession(meta, opts.cwd, meta.id) &&
+        !privateText(meta.id) &&
+        !privateText(path),
+      "Invalid or private session identity",
+    )
+    const row = { path, id: meta.id, modified: current.mtime.toISOString() }
+    const foreign = codex ? ["message"] : ["event_msg", "turn_context", "response_item"]
     const messages = []
-    let index = 0
+    let index = 0,
+      match
     for (const value of stream) {
-      if (["session", "session_meta"].includes(value?.type)) return
+      if (!value) continue
+      check(
+        typeof value.type === "string" &&
+          !["session", "session_meta"].includes(value.type) &&
+          !foreign.includes(value.type) &&
+          (value.type !== "turn_context" || value.payload?.cwd === opts.cwd) &&
+          sameSession(value, opts.cwd, meta.id) &&
+          sameSession(value.payload, opts.cwd, meta.id) &&
+          sameSession(value.message, opts.cwd, meta.id),
+        "Mixed session or workspace",
+      )
+      if (state.oversized) {
+        state.skipped++
+        continue
+      }
+      if (mode === "list" || match) continue
       const msg = visible(value, opts.source)
       if (!msg?.text.trim()) continue
       index++
       if (index <= opts.after || index >= opts.before) continue
-      if (sensitive(msg.text)) {
+      if (privateText(msg.text)) {
         state.skipped++
         continue
       }
       if (mode === "search") {
         const pos = msg.text.toLowerCase().indexOf(opts.query)
         if (pos < 0) continue
-        return { ...row, index, role: msg.role, snippet: msg.text.slice(Math.max(0, pos - 80), pos + 180) }
+        match = { ...row, index, role: msg.role, snippet: msg.text.slice(Math.max(0, pos - 80), pos + 180) }
+        continue
       }
       if (messages.length === opts.limit && opts.after > 0) continue
       messages.push({
@@ -153,8 +213,20 @@ function inspect(root, path, mode, opts, budget) {
       })
       if (messages.length > opts.limit) messages.shift()
     }
-    if (mode === "read") return { ...row, messages, visibleCount: index, skipped: state.skipped }
+    const last = stat(safePath(root, path))
+    check(
+      last?.ino === current.ino &&
+        last.dev === current.dev &&
+        last.nlink === 1 &&
+        last.size === current.size &&
+        last.ctimeMs === current.ctimeMs,
+      "Session changed",
+    )
     if (state.skipped) budget.partial = true
+    if (mode === "read") {
+      return { ...row, messages, visibleCount: index, skipped: state.skipped, partial: budget.partial }
+    }
+    return mode === "list" ? row : match
   } finally {
     closeSync(fd)
   }
@@ -174,6 +246,7 @@ function candidates(root, budget) {
         }
         const file = join(dir, item.name)
         if (item.isDirectory() && depth < 4) visit(file, depth + 1)
+        else if (item.isDirectory() || item.isSymbolicLink()) budget.partial = true
         else if (item.isFile() && item.name.endsWith(".jsonl")) {
           const info = stat(file)
           if (info) paths.push({ path: relative(root, file), time: info.mtimeMs })
@@ -189,7 +262,11 @@ function candidates(root, budget) {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ options, allowPositionals: true })
+  const { values, positionals, tokens } = parseArgs({ options, allowPositionals: true, tokens: true })
+  check(
+    tokens.filter((token) => token.kind === "option").length === Object.keys(values).length,
+    "Duplicate session option",
+  )
   const [mode] = positionals
   check(
     positionals.length === 1 &&
@@ -199,7 +276,10 @@ function main() {
     "Usage: sessions.mjs list|search|read --source codex|omo --root <authorized session directory> [--query text | --path file.jsonl]",
   )
   const root = resolve(values.root)
-  check(stat(root)?.isDirectory() && root !== resolve(root, ".."), "Specify a non-linked session directory")
+  check(
+    stat(root)?.isDirectory() && root !== resolve(root, "..") && realpathSync(root) === root,
+    "Specify a non-linked session directory",
+  )
   const opts = {
     ...values,
     cwd: realpathSync(process.cwd()),
@@ -241,6 +321,10 @@ function main() {
 try {
   console.log(JSON.stringify(main()))
 } catch (error) {
-  console.error(error.message)
+  console.error(
+    error.code || /[/\\]/.test(error.message)
+      ? "Cannot inspect session. Check arguments and use a regular, unlinked path."
+      : error.message,
+  )
   process.exitCode = 1
 }

@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs"
+import { config } from "../config.mjs"
 import { check } from "../storage.mjs"
+import { canRun } from "./workspace.mjs"
 const { version } = JSON.parse(readFileSync(new URL("../../plugin.json", import.meta.url), "utf8"))
 
 const str = (description) => ({ type: "string", description })
@@ -113,28 +115,43 @@ function event(text, id) {
 
 // Streamable HTTP allows progress events before the matching response. End
 // the read on that event even if the server leaves the connection open.
-async function responseMessage(response, id) {
+async function responseMessage(response, id, deadline) {
   const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()
   check(type === "application/json" || type === "text/event-stream", "Unsupported MCP response type")
   check(response.body, "Missing MCP response")
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder("utf-8", { fatal: true })
   let size = 0,
     pending = ""
-  for await (const chunk of response.body) {
-    size += chunk.length
-    check(size <= maxBytes, "MCP response too large")
-    pending += decoder.decode(chunk, { stream: true })
-    if (type === "text/event-stream") {
-      const blocks = pending.split(/\r?\n\r?\n/)
-      pending = blocks.pop()
-      for (const block of blocks) {
-        const message = event(block, id)
-        if (message) return message
+  const reader = response.body.getReader()
+  const cancel = () => reader.cancel().catch(() => {})
+  deadline.addEventListener("abort", cancel, { once: true })
+  try {
+    while (true) {
+      const { value: chunk, done } = await reader.read().catch(() => {
+        throw new Error(
+          deadline.aborted ? "MCP request cancelled or timed out" : "MCP response stream failed",
+        )
+      })
+      check(!deadline.aborted, "MCP request cancelled or timed out")
+      if (done) break
+      size += chunk.length
+      check(size <= maxBytes, "MCP response too large")
+      pending += decoder.decode(chunk, { stream: true })
+      if (type === "text/event-stream") {
+        const blocks = pending.split(/\r?\n\r?\n/)
+        pending = blocks.pop()
+        for (const block of blocks) {
+          const message = event(block, id)
+          if (message) return message
+        }
       }
     }
+    pending += decoder.decode()
+    return type === "application/json" ? parse(pending) : event(pending, id)
+  } finally {
+    deadline.removeEventListener("abort", cancel)
+    reader.releaseLock()
   }
-  pending += decoder.decode()
-  return type === "application/json" ? parse(pending) : event(pending, id)
 }
 
 function contextKey(env) {
@@ -152,7 +169,7 @@ async function request(
   server,
   method,
   params,
-  { fetch: send = globalThis.fetch, env = process.env, signal } = {},
+  { fetch: send = globalThis.fetch, env = process.env, signal, ctx } = {},
 ) {
   const { url } = remotes.get(server)
   const timeout = AbortSignal.timeout(45_000)
@@ -161,8 +178,13 @@ async function request(
   const secret = server === "context7" ? contextKey(env) : undefined
   if (secret) headers.authorization = "Bearer " + secret
   const rpc = async (method, params, id) => {
+    if (ctx) {
+      canRun(ctx)
+      check(config(ctx.root, ctx.home, ctx.model).remote, "Disabled in Oh My Codex settings")
+    }
     let response
     try {
+      deadline.throwIfAborted()
       response = await send(url, {
         method: "POST",
         headers: { ...headers },
@@ -184,10 +206,17 @@ async function request(
           headers["mcp-session-id"] = session
         }
       }
-      const message = await responseMessage(response, id)
-      check(message?.jsonrpc === "2.0" && message.id === id && !message.method, "Unexpected MCP response")
+      check(!deadline.aborted, server + " request cancelled or timed out")
+      const message = await responseMessage(response, id, deadline)
       check(
-        !message.error && message.result && typeof message.result === "object",
+        message?.jsonrpc === "2.0" && message.id === id && !Object.hasOwn(message, "method"),
+        "Unexpected MCP response",
+      )
+      check(
+        !Object.hasOwn(message, "error") &&
+          message.result &&
+          typeof message.result === "object" &&
+          !Array.isArray(message.result),
         server + " rejected " + method,
       )
       return message.result
@@ -205,12 +234,29 @@ async function request(
     headers["mcp-protocol-version"] = info.protocolVersion
     await rpc("notifications/initialized", {})
     const result = await rpc(method, params, 2)
-    if (method === "tools/list") return result.tools
+    if (method === "tools/list") {
+      check(
+        Array.isArray(result.tools) &&
+          result.tools.every((tool) => validString(tool?.name) && tool.inputSchema?.type === "object"),
+        "Invalid MCP catalog",
+      )
+      return result.tools
+    }
+    check(result.isError === undefined || typeof result.isError === "boolean", "Invalid MCP error flag")
     check(Array.isArray(result.content), "Missing MCP result content")
+    check(
+      result.content.every(
+        (item) => validString(item?.type) && (item.type !== "text" || typeof item.text === "string"),
+      ),
+      "Invalid MCP result content",
+    )
     const content = result.content
-      .filter((item) => item?.type === "text" && typeof item.text === "string")
+      .filter((item) => item.type === "text")
       .map(({ text }) => ({ type: "text", text: secret ? text.replaceAll(secret, "[redacted]") : text }))
-    check(content.length, "No text result from " + server)
+    check(
+      content.some((item) => item.text.trim()),
+      "No text result from " + server,
+    )
     return { content, isError: result.isError === true }
   } finally {
     if (headers["mcp-session-id"]) {

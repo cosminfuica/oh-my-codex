@@ -17,6 +17,7 @@ const cases = [
 
 function workerSettings(set) {
   return {
+    oh_my_codex: { allowed_models: [luna, sol, parent] },
     agents: {
       explore: {
         models: [
@@ -59,33 +60,54 @@ function reviewRow(row, body, receipt) {
   assert.equal(receipt?.confirmed, true, JSON.stringify(receipt))
   assert.equal(receipt.model, model)
   assert.equal(receipt.requestedEffort, effort)
+  assert.deepEqual(receipt.routing.selected, { model, effort })
+  assert.deepEqual(receipt.routing.sent, { model, effort })
+  assert.deepEqual(receipt.routing.observed, { model, effort: null })
   assert.equal(receipt.stopped, true)
   assert.ok(body.includes(receipt.delivery))
   return { role, model, effort, delivery: receipt.delivery }
 }
 
 export async function desktopChecks(harness) {
-  const { home, installed, call, send, readWorker } = harness
-  const models = [parent, sol, luna].map((slug) => ({
-    slug,
-    visibility: "list",
-    supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max"].map((effort) => ({ effort })),
-  }))
-  writeFileSync(join(home, "models_cache.json"), JSON.stringify({ models }))
+  const { home, installed, call, send, readWorker, bundledModels } = harness
+  const models = bundledModels.filter((entry) => [parent, sol, luna].includes(entry.slug))
+  assert.equal(models.length, 3, "This host must bundle the three worker test models")
+  const cache = join(home, "models_cache.json")
   const settings = join(home, "oh-my-codex", "settings.jsonc")
+  const preview = (options = {}) => call("omo_role", { role: "explore", ...options })
+  writeFileSync(settings, JSON.stringify(workerSettings(false)))
+  writeFileSync(cache, JSON.stringify({ models, fetched_at: new Date(0).toISOString() }))
+  await assert.rejects(preview(), /fresh Codex catalog/)
+  writeFileSync(cache, JSON.stringify({ models, fetched_at: new Date().toISOString() }))
+  await assert.rejects(preview({ model: "gpt-9-unavailable" }), /unavailable/)
+  await assert.rejects(preview({ model: luna, reasoning_effort: "ultra" }), /not supported/)
+  writeFileSync(settings, "{")
+  await assert.rejects(preview(), /restriction/)
+  for (const weighted of [false, true]) {
+    writeFileSync(settings, JSON.stringify({ oh_my_codex: { model_routing: weighted } }))
+    for (const [role, target, effort] of [
+      ["explore", luna, "low"],
+      ["executor", sol, "medium"],
+      ["gate-reviewer", parent, "high"],
+    ]) {
+      const result = await preview({ role })
+      assert.deepEqual([result.model, result.effort], [weighted ? target : parent, effort])
+    }
+  }
   const results = []
   for (const [index, batch] of [cases, [["explore", "quick", luna, "high"]]].entries()) {
     writeFileSync(settings, JSON.stringify(workerSettings(index)))
     const rows = []
     for (const [i, [role, category, model, effort]] of batch.entries()) {
       const task = "Inspect disposable item " + index + "_" + i + "."
-      const { spawn } = await call("omo_role", {
+      const { spawn, routing } = await call("omo_role", {
         role,
         category,
         task_name: "check_" + index + "_" + i,
         task,
       })
       assert.equal(spawn.model, model)
+      assert.equal(routing.restricted, true)
       assert.equal(spawn.reasoning_effort, effort)
       // No explicit model or reasoning is sent. Exercise hook selection.
       const group = role === "executor" ? "categories" : "agents"
@@ -115,6 +137,80 @@ export async function desktopChecks(harness) {
     }
   }
   assert.equal(new Set(results.map((r) => r.delivery)).size, results.length)
+  const key = "claimed-host"
+  const id = "trace"
+  await call("omo_workflow", {
+    action: "start",
+    key,
+    pool: true,
+    capacity: 1,
+    nodes: [
+      { id: "source", prompt: "Inspect the disposable caveat" },
+      { id, role: "explore", prompt: "Trace the disposable file", dependsOn: ["source"] },
+    ],
+  })
+  await call("omo_workflow", { action: "close", key })
+  await call("omo_task", { action: "claim", key, id: "source" })
+  await call("omo_task", {
+    action: "complete",
+    key,
+    id: "source",
+    attempt: 1,
+    decision: "Inspect caveat",
+    evidence: "x".repeat(680) + "HOLD_RELEASE",
+  })
+  const source = await call("omo_status", { key, id: "source", attempt: 1, detail: "result" })
+  assert.equal(source.outcome.indexOf("HOLD_RELEASE"), 680)
+  const [assignment] = (await call("omo_task", { action: "claim", key })).assignments
+  const { spawn, attempt } = assignment
+  assert.ok(spawn.message.includes(source.sha256))
+  assert.match(spawn.message, /omo_status/)
+  assert.doesNotMatch(spawn.message, /HOLD_RELEASE/)
+  const worker = "/root/" + spawn.task_name
+  await send([spawn], "Check the disposable assignments", { key, id, worker, attempt })
+  const [receipt] = (await call("omo_status", { key, detail: "updates" })).items
+  assert.equal(receipt.status, "acknowledged")
+  assert.equal(receipt.delivered, true)
+  const decision = JSON.parse(readWorker(worker)).input.find(
+    (item) => item.type === "custom_tool_call_output",
+  )
+  assert.match(JSON.stringify(decision) ?? "missing", /DEFER_SHIPPING/)
+  const { task } = await call("omo_status", { key, id })
+  assert.equal(task.launch.handle, worker)
+  assert.equal(task.launch.status, "stopped")
+  assert.equal(task.launch.confirmed, true)
+  assert.ok(readWorker(worker).includes(task.launch.delivery))
+  assert.ok(readWorker(worker).includes(source.sha256))
+  assert.equal(task.worker, worker)
+  await call("omo_task", {
+    action: "complete",
+    key,
+    id,
+    attempt,
+    evidence: "Checked the worker receipt on the outgoing fixture request",
+  })
+  const result = await call("omo_status", { key, id })
+  assert.equal(result.status, "completed")
+  assert.equal(result.history.filter((e) => e.event === "worker-terminal").length, 1)
+  assert.equal(result.task.delivery, task.launch.delivery)
+  results[0].claimed = { attempt, delivery: task.launch.delivery, status: result.status }
+  // Report an interrupted fixture action. No device operation is issued.
+  const record = async (delivery) =>
+    (await call("omo_workflow", { action: "delivery", key, delivery })).delivery
+  const intent = { stage: "intent", operation: "desktop", target: "fixture-window", permission: true }
+  const { revision } = await record(intent)
+  const pending = await record({ stage: "pending", revision, permission: true, observed: true })
+  const lost = await record({ stage: "device_unavailable", revision: pending.revision })
+  await assert.rejects(record({ ...intent, revision: lost.revision }), /Reconcile/)
+  const handoff = await call("omo_status", { key, detail: "handoff" })
+  assert.equal(handoff.next.hold, "reconcile_delivery")
+  assert.equal(handoff.inspectEffect, true)
+  for (const report of [handoff, await call("omo_status", { key, detail: "feedback" })]) {
+    assert.equal(report.status, "completed")
+    assert.equal(report.localOnly, true)
+    assert.equal(report.delivery.stage, "device_unavailable")
+    assert.doesNotMatch(JSON.stringify(report), /fixture-window|claimed-host|HOLD_RELEASE/)
+  }
   return results
 }
 
@@ -191,22 +287,31 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
           : readFileSync(join(installed, "prompts", group, label + ".md"), "utf8").trim()
       rows.push({ ...entry, role: role === "executor" ? category : role, spawn, prompt })
     }
-    await send(rows.map((r) => r.spawn))
+    const starts = await send(rows.map((r) => r.spawn))
     const { workers } = await call("omo_status", { detail: "workers" })
     for (const row of rows) {
       const target = "/root/" + row.spawn.task_name
+      const request = readWorker(target)
+      const receipt = workers.find((job) => job.name === row.spawn.task_name)
+      const diagnostic = {
+        request: Boolean(request),
+        handle: receipt?.handle === target,
+        delivery: Boolean(receipt?.delivery),
+        confirmed: Boolean(receipt?.confirmed),
+        failure: receipt?.failure,
+        observed: receipt?.routing?.observed,
+        identityRejected: request?.includes("OMO could not identify this worker safely"),
+        skipped: request?.includes("Oh My Codex skipped this hook"),
+        received: request?.includes("OMO worker receipt"),
+        starts,
+      }
       assert.equal(
-        readWorker(target)?.includes(shared),
+        request?.includes(shared),
         row.role !== "plan-reviewer",
-        row.role + " memory scope",
+        row.role + " memory scope " + JSON.stringify(diagnostic),
       )
-      results.push(
-        reviewRow(
-          row,
-          readWorker(target),
-          workers.find((job) => job.handle === target),
-        ),
-      )
+      assert.equal(receipt?.handle, target)
+      results.push(reviewRow(row, request, receipt))
     }
     if (pending) {
       const receipt = await call("omo_plan", { action: "receipt", ...pending })

@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, symlinkSync } from "node:fs"
-import { join } from "node:path"
+import { chmodSync, existsSync, symlinkSync } from "node:fs"
+import { delimiter, join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { json } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { shouldProposeRefresh } from "../plugins/oh-my-codex/lib/native/init-deep-advisor/decisions.mjs"
@@ -69,6 +69,22 @@ test("advisor honors parent guidance, cooldown options and inaccessible sources"
   symlinkSync(h.home, join(h.root, "lib/b.ts"))
   h.commit()
   assert.equal(h.advice(), "")
+})
+
+test("startup advice never runs a checkout's Git executable", (t) => {
+  const f = checkout(t)
+  f.put("lib/main.js", "export {}\n".repeat(501))
+  f.commit()
+  f.put("git", "#!/bin/sh\ntouch unexpected\nexit 0\n")
+  chmodSync(join(f.root, "git"), 0o755)
+  const path = process.env.PATH
+  process.env.PATH = f.root + delimiter + path
+  try {
+    assert.match(f.advice(), /1 of 1 substantial/)
+    assert.ok(!existsSync(join(f.root, "unexpected")))
+  } finally {
+    process.env.PATH = path
+  }
 })
 
 test("inventory writes a native snapshot and committed churn triggers a refresh", (t) => {

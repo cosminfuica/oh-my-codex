@@ -98,7 +98,10 @@ test("accepting the approach keeps the planner read-only outside documents, incl
       /Planning only/,
     )
   }
+  // The fixture defaults to the original, now superseded planning turn.
   fire("UserPromptSubmit", { prompt: "ulw-execute demo" })
+  assert.throws(() => workflow("execute", {}, bound()), /Planning only/)
+  fire("UserPromptSubmit", { prompt: "ulw-execute demo", turn_id: "execute" })
   assert.deepEqual(workflow("execute", {}, bound()).ready, ["1"])
 })
 
@@ -133,6 +136,31 @@ test("review binds a launch, lead, runtime, content hash and unique reviewer thr
   assert.equal(review("inspect").stale, true)
   const next = begin()
   assert.throws(() => review("receipt", { ...next, worker: receipt.worker }), /fresh/)
+})
+
+test("a conflicting verdict makes an OKAY review inconclusive, quoted test evidence does not", (t) => {
+  const { begin, dispatch, fire, review } = prepare(t)
+  for (const [index, reply] of [
+    "[OKAY]\nFinal verdict: REJECT",
+    "[OKAY]\nRecommendation: DO NOT APPROVE",
+    "**[OKAY]** Verdict: REJECT",
+  ].entries()) {
+    const receipt = { ...begin(), worker: "reviewer-" + index }
+    dispatch(receipt.worker)
+    review("receipt", receipt)
+    fire("SubagentStop", { agent_id: receipt.worker, last_assistant_message: reply })
+    const decision = { ...receipt, verdict: "approved", result: "Checked" }
+    assert.throws(() => review("complete", decision), /verdict/, reply)
+    assert.equal(review("complete", { ...decision, verdict: "inconclusive" }).approved, false)
+  }
+  const receipt = { ...begin(), worker: "fresh-reviewer" }
+  dispatch(receipt.worker)
+  review("receipt", receipt)
+  fire("SubagentStop", {
+    agent_id: receipt.worker,
+    last_assistant_message: "[OKAY]\nThe negative test expects this response.\n> Final verdict: REJECT",
+  })
+  assert.equal(review("complete", { ...receipt, verdict: "approved", result: "Checked" }).approved, true)
 })
 
 test("stranded launches are terminal, concurrent edits void approvals, and late receipts never transfer", (t) => {
@@ -260,4 +288,107 @@ test("one-shot review drops the caller's framing, isolates context and rejects a
   assert.equal(pre("collaborationsend_message", { target: "/root/one_shot" }).permissionDecision, "deny")
   assert.equal(pre("collaboration.followup_task", { target: "r1" }).permissionDecision, "deny")
   assert.equal(pre("send_input", { id: "another" }), undefined)
+})
+
+test("restoring identical plan bytes requires a new review round", (t) => {
+  const { review, begin, dispatch, put, fire } = prepare(t)
+  const receipt = { ...begin(), worker: "plan-reader" }
+  dispatch(receipt.worker)
+  review("receipt", receipt)
+  fire("SubagentStop", { agent_id: receipt.worker, last_assistant_message: "[OKAY]" })
+  put(path, plan + "obsolete")
+  put(path, plan)
+  assert.throws(
+    () => review("complete", { ...receipt, verdict: "approved", result: "Completed" }),
+    /changed|stale/i,
+  )
+  assert.equal(review("inspect").stale, true)
+  assert.notEqual(begin().round, receipt.round)
+})
+
+test("only the current private review can approve the plan after compaction", (t) => {
+  const { root, review, begin, dispatch, fire, put } = prepare(t)
+  const file = ".oh-my-codex/reviews/demo.json"
+  const receipt = { ...begin(), worker: "reader" }
+  dispatch(receipt.worker)
+  review("receipt", receipt)
+  const pending = read(root, file)
+  fire("SubagentStop", { agent_id: receipt.worker, last_assistant_message: "[OKAY]" })
+  const decision = { ...receipt, verdict: "approved", result: "Checked" }
+  assert.equal(review("complete", decision).approved, true)
+  const saved = read(root, file)
+  fire("SessionStart", { source: "compact" })
+  assert.equal(review("inspect").approved, true)
+  assert.equal(review("inspect", {}, { session: "unrelated" }).approved, false)
+  for (const patch of [{ result: "tampered" }, { worker: "ghost" }]) {
+    const record = JSON.parse(saved)
+    Object.assign(record.rounds.at(-1), patch)
+    put(file, record)
+    const view = review("inspect")
+    assert.equal(view.approved, false)
+    assert.equal(view.current.status, "inconclusive")
+  }
+  put(file, pending)
+  assert.throws(() => review("complete", decision), /stale/i)
+  put(file, saved)
+  fire("SubagentStop", { agent_id: receipt.worker, denied: true })
+  assert.equal(review("inspect").approved, false)
+  assert.notEqual(begin().round, receipt.round)
+})
+
+test("an interrupted turn cannot dispatch a reserved plan review", (t) => {
+  const { fire, begin } = prepare(t)
+  begin()
+  fire("Interrupt")
+  const denied = fire("PreToolUse", {
+    tool_name: "spawn_agent",
+    tool_use_id: "after-interrupt",
+    tool_input: { message: "[omo:plan-reviewer] " + path },
+  })
+  assert.equal(denied.hookSpecificOutput.permissionDecision, "deny")
+})
+
+test("consent follows the observed plan at rounds six, seven and eleven", (t) => {
+  const { fire, review, begin, put } = prepare(t)
+  const ask = (turn_id, prompt = "Yes, continue the review.") => fire("UserPromptSubmit", { turn_id, prompt })
+  const next = () => {
+    const { revision, current } = review("inspect")
+    return review("init", { revision, round: current.round, continueAfterApproval: true }).current
+  }
+  const reread = () => fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "cat " + path } })
+  for (let i = 0; i < 5; i++) review("interrupt", begin())
+  ask("unrelated", "What color is the icon?")
+  ask("reply", "Yes")
+  assert.throws(next, /limit/)
+  ask("old")
+  put(path, plan + "Revised")
+  ask("unseen")
+  assert.throws(next, /limit/)
+  reread()
+  assert.throws(next, /limit/)
+  ask("six")
+  const { number, round, revision } = next()
+  assert.equal(number, 6)
+  const { current, spawn } = review("launch", { round, revision })
+  ask("refusal", "No more reviews.")
+  for (const tool_input of [spawn, { task_name: "legacy", message: "[omo:plan-reviewer] " + path }]) {
+    const result = fire("PreToolUse", {
+      tool_name: "collaborationspawn_agent",
+      tool_input,
+      tool_use_id: "bad",
+    })
+    assert.equal(result.hookSpecificOutput.permissionDecision, "deny")
+  }
+  review("interrupt", { revision, round, launch: current.launch })
+  put(path, plan)
+  reread()
+  ask("seven")
+  const seventh = next()
+  assert.equal(seventh.number, 7)
+  const { launch } = review("launch", { round: seventh.round, revision: seventh.revision }).current
+  review("interrupt", { round: seventh.round, revision: seventh.revision, launch })
+  for (let i = 7; i < 10; i++) review("interrupt", begin())
+  assert.throws(next, /limit/)
+  ask("eleven")
+  assert.equal(next().number, 11)
 })

@@ -9,7 +9,7 @@ WHAT IT ADDS over plain `sg`:
      mistakes (Python trailing colon, JS/Go/Rust missing function body) BEFORE calling sg
   3. Two-pass replace: ast-grep silently ignores --update-all when --json is set, so we run
      a JSON pass to collect matches, then a separate --update-all pass to mutate files
-  4. Stable JSON output: parses sg --json=compact, salvages truncated output, normalizes shape
+  4. Reject incomplete JSON output rather than acting on a partial preview
   5. Cross-OS path handling: works the same on POSIX and Windows (uses pathlib + shutil)
 
 USAGE
@@ -40,7 +40,7 @@ EXAMPLES
     # -> exit 2, hint: "regex \\w not supported. Use $VAR for identifiers."
 
 EXIT CODES
-    0  Success (matches found OR replacement applied OR validation passed)
+    0  Command completed. Verify actual edits independently after --apply.
     1  Argument error
     2  Pattern hint failure (regex misuse, missing body, etc.) - call would have failed
     3  ast-grep binary not found and auto-install declined
@@ -486,12 +486,12 @@ def cmd_replace(args: argparse.Namespace) -> int:
     sg_args2.extend(args.paths or ["."])
 
     proc2 = run_sg(binary, sg_args2)
-    if proc2.returncode not in (0, 1):
+    if proc2.returncode != 0:
         sys.stderr.write(proc2.stderr or "")
         return 4
 
-    print(f"APPLIED: rewrote {len(matches)} match(es) across "
-          f"{len({m['file'] for m in matches})} file(s).")
+    print(f"Requested {len(matches)} replacement(s) across "
+          f"{len({m['file'] for m in matches})} file(s). Changes unverified. Inspect the diff.")
     return 0
 
 
@@ -603,28 +603,17 @@ def cmd_validate(args: argparse.Namespace) -> int:
 # ---------- output formatting ----------
 
 def parse_compact_json(text: str) -> list[dict]:
-    """Parse `sg --json=compact` output. Salvages partial output when truncated."""
-    if not text.strip():
-        return []
+    """Only a complete preview can guide the write pass."""
     try:
         data = json.loads(text)
-        if isinstance(data, list):
+        if isinstance(data, list) and all(isinstance(m, dict) and isinstance(m.get("file"), str)
+                                          and isinstance(m.get("text"), str) for m in data):
             return data
-        return []
     except json.JSONDecodeError:
-        # Try line-by-line salvage for truncated output.
-        results = []
-        for line in text.splitlines():
-            line = line.strip().rstrip(",")
-            if not line.startswith("{"):
-                continue
-            try:
-                obj = json.loads(line)
-                if isinstance(obj, dict):
-                    results.append(obj)
-            except json.JSONDecodeError:
-                continue
-        return results
+        err("Incomplete ast-grep JSON output")
+        sys.exit(4)
+    err("Invalid ast-grep match list")
+    sys.exit(4)
 
 
 def format_matches(matches: list[dict], *, show_replacement: bool = False) -> None:

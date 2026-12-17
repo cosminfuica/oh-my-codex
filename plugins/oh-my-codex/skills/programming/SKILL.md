@@ -11,7 +11,7 @@ Use current Codex tools, permissions and project instructions. Resolve skill-rel
 
 ## 1. LANGUAGE GATE: READ BEFORE THE FIRST LINE OF CODE
 
-This file holds what every language shares. Each README holds that language's hard rules, canonical libraries, toolchain, CI gate, scaffolder, and the table of references to load per task. Read the README, then the files its table names for the work. Manifests and tool configs follow their language's row. One-off scripts get the same discipline: `uv run` + PEP 723, `rust-script`, `bun run`, and `go run` make it free.
+This file holds what every language shares. Each README holds that language's hard rules, canonical libraries, toolchain, CI gate, scaffolder, and the table of references to load per task. Read the README, then the files its table names for the work. Manifests and tool configs follow their language's row. Use installed project tools for one-off scripts too.
 
 | Touching | Read |
 |---|---|
@@ -22,6 +22,10 @@ This file holds what every language shares. Each README holds that language's ha
 | a test file, or a change that adds, reshapes, or deletes a test | the language row PLUS `references/testing/README.md` (the authoring gate) and `references/testing/junk-classes.md` (the table the gate reviewer applies) |
 | log lines, logger setup, a service entrypoint, an error boundary | `references/logging.md`. The project's existing practice wins: its designated logger and nothing else, and no logging in a project that does not log. |
 | a rendered web surface: `.html`, `.css`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.astro`, or any task that ships a UI | the language row, if any, PLUS the `frontend` skill, before the first line of UI code. With no design direction (no named brand, reference image or site, `DESIGN.md`, or existing styled UI to match), take the look from its references; never improvise one. The UI is done only after the `visual-qa` skill passes on the real rendered surface. |
+
+### Local execution in Codex
+
+Language recipes and installation examples assume an authorized project with those tools. Use the existing toolchain first. Never fetch dependencies to compensate for a missing helper without authorization. Bun, Python, uv and language-specific analyzers are optional. Use Node for the bundled test checker and mutation proof, project checks for the target language, and the linked rubrics for manual review. Report any unavailable checks and the evidence lost.
 
 ## 2. AXIOMS
 
@@ -64,8 +68,8 @@ Fix each, or carry it with a SPECIFIC stated reason. Rationale, workaround detec
    bash scripts/rust/check-no-excuse-rules.sh <paths>
    bun run scripts/typescript/check-no-excuse-rules.ts <paths>
    bash scripts/go/check-no-excuse-rules.sh <paths>
-   bun run scripts/typescript/check-test-junk.ts <test paths>   # any language
+   node scripts/typescript/check-test-junk.ts <test paths>   # any language
    ```
 
 2. **Re-read your diff against every axiom and smell above**, and state in your reply which you carried and why. A test you added or reshaped must go red when its production owner breaks and match no row of `references/testing/junk-classes.md`.
-3. **Fix every failure before declaring done.** When a smell fired or the review found more than two issues, load the `refactor` skill and run its protocol; never improvise a structural change. When the branch carries AI-authored patterns (broad catch, dead helpers, junk tests, vague comments), load the `remove-ai-slops` skill. Commit with the `git` skill; push, open the PR, wait for CI and merge with the `github` skill.
+3. **Fix every failure before declaring done.** When a smell fired or the review found more than two issues, load the `refactor` skill and run its protocol; never improvise a structural change. When the branch carries AI-authored patterns (broad catch, dead helpers, junk tests, vague comments), load the `remove-ai-slops` skill. Keep changes local unless the user authorized delivery. For an explicitly requested Git or GitHub action use the applicable skill, preserve attribution and unrelated work, and verify the resulting revision or remote state. Permission for one action does not authorize later steps such as pushing, opening a PR or merging.

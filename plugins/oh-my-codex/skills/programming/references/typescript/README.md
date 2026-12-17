@@ -9,7 +9,7 @@ The compiler is your proof system. Make illegal states unrepresentable. Parse at
 
 ## Hard rules
 
-These are deliberate project choices. Violations are always wrong, not "style preferences".
+Use these defaults for authorized new setups. Existing project tooling and Codex permissions take precedence throughout. In a Node project use its own test command or `node --test`. Avoid package runners that fetch missing tools.
 
 ### Tooling
 
@@ -163,7 +163,7 @@ Load on demand — not all at once.
 
 ## No-excuse audit
 
-Violations caught by `../../scripts/typescript/check-no-excuse-rules.ts`. Run after every edit session.
+Violations caught by `../../scripts/typescript/check-no-excuse-rules.ts`. This audit requires the project's TypeScript 7 unstable API. When unavailable use the project's checks, inspect the table manually and report the missing audit.
 
 | Rule ID | Catches | Opt-out |
 |---|---|---|

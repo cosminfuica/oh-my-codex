@@ -15,6 +15,7 @@ import { recordFinalReviewBlockers } from "../review-blockers.mjs"
 import { UlwLoopError } from "../runtime.mjs"
 import { statusNextActions } from "../status-next-actions.mjs"
 import { steerUlwLoop } from "../steering.mjs"
+import { resolveToolkitSurface } from "../surface.mjs"
 import { ULW_LOOP_MANIFEST } from "./manifest.mjs"
 function validateCodexGoalJson(raw) {
   if (raw === undefined) return
@@ -44,8 +45,11 @@ function validateContext(context) {
       "ULW_LOOP_SESSION_ID_INVALID: sessionId normalizes to null.",
       "ULW_LOOP_SESSION_ID_INVALID",
     )
-  if (context.surface !== "omo-senpi" && context.surface !== "lazycodex")
-    throw new UlwLoopError("surface must be omo-senpi or lazycodex.", "ULW_LOOP_SURFACE_INVALID")
+  if (
+    context.surface === undefined ||
+    !["codex", "lazycodex"].includes(resolveToolkitSurface(context.surface))
+  )
+    throw new UlwLoopError("surface must be codex or lazycodex.", "ULW_LOOP_SURFACE_INVALID")
 }
 function errorDetails(error) {
   const details =
@@ -87,10 +91,11 @@ function stringsFrom(result, key) {
   const value = Object.entries(result).find(([name]) => name === key)?.[1]
   return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 8) : []
 }
-function checkpointWithValidatedSnapshot(context, scope, args) {
+function checkpointWithValidatedSnapshot(context, scope, args, hooks) {
   validateCodexGoalJson(args.codexGoalJson)
   return checkpointUlwLoop(context.cwd, args, scope, {
     surface: context.surface,
+    hooks,
   })
 }
 export function createAgentToolkit(context, deps = {}) {
@@ -128,7 +133,7 @@ export function createAgentToolkit(context, deps = {}) {
       if (
         error instanceof UlwLoopError &&
         error.code === "ULW_LOOP_PLAN_MISSING" &&
-        context.surface === "omo-senpi"
+        resolveToolkitSurface(context.surface) === "codex"
       )
         return notify(
           operation,
@@ -203,7 +208,7 @@ export function createAgentToolkit(context, deps = {}) {
           ? checkpointTemplate(context.cwd, scope, args.goalId, {
               surface: context.surface,
             })
-          : checkpointWithValidatedSnapshot(context, scope, args),
+          : checkpointWithValidatedSnapshot(context, scope, args, deps.hooks),
       ),
     steer: (args) => invoke("steer", () => steerUlwLoop(context.cwd, args, scope, context.surface)),
     addGoal: (args) => invoke("add-goal", () => addUlwLoopGoal(context.cwd, args, scope, context.surface)),
@@ -218,7 +223,8 @@ export function createAgentToolkit(context, deps = {}) {
           criteria: goal.successCriteria,
         }
       }),
-    recordEvidence: (args) => invoke("record-evidence", () => recordEvidence(context.cwd, args, scope)),
+    recordEvidence: (args) =>
+      invoke("record-evidence", () => recordEvidence(context.cwd, args, scope, deps.hooks)),
     recordReviewBlockers: (args) =>
       invoke("record-review-blockers", () => recordFinalReviewBlockers(context.cwd, args, scope)),
   }

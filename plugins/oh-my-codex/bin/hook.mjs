@@ -4,6 +4,7 @@ import { enableCompileCache } from "node:module"
 enableCompileCache()
 const { hook } = await import("../lib/hooks.mjs")
 
+let event
 try {
   let input = ""
   process.stdin.setEncoding("utf8")
@@ -11,11 +12,15 @@ try {
     input += chunk
     if (input.length > 4 * 1024 * 1024) throw new Error("Oversized hook input")
   }
-  const result = hook(JSON.parse(input), { data: process.env.PLUGIN_DATA, plugin: process.env.PLUGIN_ROOT })
+  event = JSON.parse(input)
+  const result = hook(event, { data: process.env.PLUGIN_DATA, plugin: process.env.PLUGIN_ROOT, startedAt: 0 })
   console.log(JSON.stringify(result))
 } catch (error) {
-  // A corrupt note or run must never suppress a user prompt or trap a turn.
-  console.log(
-    JSON.stringify({ systemMessage: "Oh My Codex skipped this hook: " + error.message.slice(0, 240) }),
-  )
+  const { workerAction } = await import("../lib/guards.mjs")
+  const { deny } = await import("../lib/agent-spawn.mjs")
+  // An unreadable thread cannot authorize a child mutation. Keep prompts usable.
+  const result = workerAction(event)
+    ? deny("OMO could not verify worker scope. Stop this action and report to the lead.")
+    : { systemMessage: "Oh My Codex skipped this hook: " + error.message.slice(0, 240) }
+  console.log(JSON.stringify(result))
 }

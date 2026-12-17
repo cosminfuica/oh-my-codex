@@ -6,13 +6,15 @@ Before spawning anything, decompose the query YOURSELF with your own direct tool
 <analysis>
 Core question: <the actual information need>
 Axes (3+ orthogonal): <axis — what to search, where, why> ...
-Codebase relevant: <yes/no> · External: <yes/no> · Collection: <search-only | browser> · Verification likely: <yes/no> · X/social signal: <yes/no>
+Codebase relevant: <yes/no> · External: <yes/no> · Collection: <supplied files | search-only | browser> · Verification likely: <yes/no> · X/social signal: <yes/no>
 Scale: <axis count, source territories, target document length> · Precision demand: <what a wrong claim costs here> → lifecycle: <single team | research team then refinement-debate team>
 Debate need: <which claims will be contested, and which member perspectives attack them>
 </analysis>
 ```
 
-`Collection` is `search-only` only when a result snippet settles every axis (a date, a version, a spec value); anything that needs reading a source is `browser`.
+For `supplied files`, read the local originals. Keep every lane inside that boundary, including counter-searches. Skip browser and social recipes. Record file paths and locators, check for copies of the same original, and use `source snapshot --id S<n> --raw <file>`. Keep a text-only request in its requested format throughout delivery.
+
+For external research, `Collection` is `search-only` only when a result snippet settles every axis (a date, a version, a spec value); anything that needs reading a source is `browser`.
 
 Then create the session directory and write the brief:
 
@@ -127,7 +129,7 @@ Every member `prompt` contains, in order:
 1. `TASK:` — one imperative line naming the role and the owned axis.
 2. Ask for exhaustive coverage within the assignment, user constraints and host limits. Require the strongest counterevidence and any remaining leads.
 3. Scope — the axis, the sources to hit, and what a complete answer contains.
-4. Include the role protocol from Phase 2. Use the executor role, deep category and browser skill on the claim or `omo_role` request. Send the returned `spawn` on named hosts.
+4. Include the role protocol from Phase 2. Use the executor role, deep category and, only for browser work, browser skill on the claim or `omo_role` request. Send the returned `spawn` on named hosts.
 5. The raise law and the reply tail. EXPAND markers, observation candidates, and claim candidates travel back as message text to the lead through the available messaging interface, never as files. Each claim candidate carries `OBSERVED: <URL read | file:line | command and its output>`; a claim the member only remembers goes into the tail as a LEAD. Every substantial report ends with:
 
 ```

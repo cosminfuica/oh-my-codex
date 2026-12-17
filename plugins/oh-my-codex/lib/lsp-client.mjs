@@ -29,7 +29,8 @@ export function connect(root, [command, ...args], signal, env) {
     const body = JSON.stringify({ jsonrpc: "2.0", ...obj })
     child.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
   }
-  function receive({ id, method, params, error, result }) {
+  function receive({ jsonrpc, id, method, params, error, result }) {
+    check(jsonrpc === "2.0", "Invalid LSP response version")
     if (method === "textDocument/publishDiagnostics") {
       diagnostics.set(params.uri, { at: Date.now(), items: params.diagnostics })
     } else if (method && id !== undefined) {
@@ -46,6 +47,7 @@ export function connect(root, [command, ...args], signal, env) {
         send({ id, result: null })
       } else send({ id, error: { code: -32_601, message: "Unsupported method" } })
     } else if (pending.has(id)) {
+      check((error === undefined) !== (result === undefined), "Invalid LSP response")
       const pair = pending.get(id)
       pending.delete(id)
       if (error) pair.reject(new Error(error.message))
@@ -61,7 +63,9 @@ export function connect(root, [command, ...args], signal, env) {
           check(buffer.length < 65_536, "LSP header too large")
           return
         }
-        const length = Number(buffer.toString("ascii", 0, end).match(/Content-Length:\s*(\d+)/i)?.[1])
+        const length = Number(
+          buffer.toString("ascii", 0, end).match(/^Content-Length:[ \t]*(\d+)[ \t]*$/im)?.[1],
+        )
         check(Number.isSafeInteger(length) && length <= 32 * 1024 * 1024, "Invalid LSP response size")
         if (buffer.length < end + 4 + length) return
         receive(JSON.parse(buffer.toString("utf8", end + 4, end + 4 + length)))

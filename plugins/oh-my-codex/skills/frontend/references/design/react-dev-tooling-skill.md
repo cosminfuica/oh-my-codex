@@ -1,10 +1,10 @@
-# React Dev Tooling Defaults
+# Optional React Dev Tooling
 
-When setting up or working on a React project, install three dev-only tools by default unless the user explicitly opts out. They make every coding agent's frontend work measurably faster and the resulting code measurably better.
+Use existing project tools. Without these add-ons, trace components in source, run local checks and verify interactions through an authorized browser. Report missing static scans and render measurements.
 
 ## The three tools
 
-| Tool | What it does | Why it's a default |
+| Tool | What it does | Use |
 |---|---|---|
 | **react-grab** | Cmd/Ctrl+C on any UI element copies its source location + nearby code + component stack into the clipboard, formatted for an AI agent to act on. | Cuts agent edit time **~2×** because the agent receives the actual source coordinates instead of guessing from a screenshot. From the author of Million.dev. |
 | **react-scan** | Visually highlights every component render in dev. Detects unnecessary re-renders, slow renders, and tracks render causes. Has a headless `react-scan/lite` mode for automated perf measurement. | Catches re-render regressions the moment they happen, before they ship. Pairs with the perfection ruleset (`../perfection/README.md`) for Lighthouse 100 work. |
@@ -12,9 +12,9 @@ When setting up or working on a React project, install three dev-only tools by d
 
 All three are **dev-only** (`process.env.NODE_ENV === 'development'` or `import.meta.env.DEV`). None ship to production.
 
-## Default install for a React project
+## Authorized installation
 
-Run from project root. This is the canonical setup. Skip ONLY if the user says "no extra dev tools" or the project README explicitly forbids them.
+All setup examples below require explicit authorization for the relevant changes, including package downloads, external scripts, agent skills and CI. Run only the requested steps, respecting repository rules.
 
 ```bash
 # 1. react-grab — adds itself to package.json + entry file with dev gate
@@ -141,7 +141,7 @@ const isDev = import.meta.env.DEV;
 
 ## react-doctor — wire the scan, not the bundle
 
-react-doctor is a one-shot CLI plus a CI action, NOT a runtime injection. Wire it in three places:
+react-doctor is a one-shot CLI plus a CI action, NOT a runtime injection. Choose only the requested integrations.
 
 1. **As an agent skill** so your coding agent learns from each scan and avoids the issues next time:
 
@@ -223,8 +223,4 @@ If any of those leak into production, the dev gate is broken. Fix the gate befor
 
 - For **render performance / Lighthouse 100** work, see `../perfection/react-perf-tooling.md` — Playwright + `react-scan/lite` integration used during automated audits.
 - For **browser runtime inspection during an in-flight React bug** (rendered state, console, network), load the `debugging` skill and follow its `references/tools/browser-qa.md`; React-specific inspection uses the React dev tooling this file sets up.
-- The Phase 0 Design System Gate (in `README.md`) and this React Dev Tooling Gate are both pre-implementation gates. Run Phase 0 first (design system must exist), then this gate (dev tooling must be installed).
-
-## Mantra
-
-> **Every React project the agent sets up gets these three tools wired with dev-only gates by default. The user opts out, not in.**
+- After Phase 0 in `README.md`, check any existing tooling for production leaks.

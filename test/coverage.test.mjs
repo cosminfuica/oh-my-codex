@@ -1,9 +1,10 @@
-// Compare with actual upstream registrations recorded by the independent
-// capture-native probe. No upstream repository or account is used in CI.
+// Compare with immutable registration and instruction captures.
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
+import { write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { plugin, fixture } from "./fixture.mjs"
 import { remotes } from "../plugins/oh-my-codex/lib/mcp/remote.mjs"
 import { tools as ast } from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
@@ -13,7 +14,9 @@ import { commandSkill } from "../plugins/oh-my-codex/lib/skills.mjs"
 import { taskUsage } from "../plugins/oh-my-codex/lib/handoffs.mjs"
 
 const json = (file) => JSON.parse(readFileSync(file, "utf8"))
-const inventory = json(new URL("./fixtures/native-registry.json", import.meta.url))
+const capture = readFileSync(new URL("./fixtures/native-registry.json", import.meta.url))
+const inventory = JSON.parse(capture.toString("utf8"))
+const index = json(new URL("./fixtures/parity/registrations.json", import.meta.url))
 const coverage = readFileSync(new URL("../docs/coverage.md", import.meta.url), "utf8")
 const component = (name) => inventory.components.find((c) => c.name === name)
 const all = (field) => inventory.components.flatMap((c) => c[field] ?? [])
@@ -21,8 +24,67 @@ const all = (field) => inventory.components.flatMap((c) => c[field] ?? [])
 const sorted = (values) => values.toSorted()
 const names = (tools) => sorted(tools.map((t) => t.name))
 
+function registrationKeys() {
+  const keys = []
+  for (const c of [{ name: "host", ...inventory.host }, ...inventory.components]) {
+    if (c.factory) keys.push([c.name, "component", c.factory, 1])
+    for (const [operation, values] of Object.entries(c)) {
+      if (Array.isArray(values)) {
+        values.forEach((value, i) => keys.push([c.name, operation, value.name ?? value, i + 1]))
+      } else if (values === true) keys.push([c.name, operation, "enabled", 1])
+    }
+  }
+  for (const field of ["skills", "conditional"]) {
+    inventory[field].forEach((name, i) => keys.push(["bundled-skills", field, name, i + 1]))
+  }
+  keys.push(["bundled-skills", "codex-only", "memory", 1])
+  for (const [name, trigger, ordinal = 1] of [
+    ["model-profile", "model-restrictions"],
+    ["task", "child-identity"],
+    ["task", "stale-routes", 2],
+    ["ultrawork", "interrupted-compaction"],
+    ["config-startup", "unreadable-settings"],
+    ["memory", "sensitive-output"],
+    ["desktop-toolkit", "desktop-action-verification"],
+    ["device-service", "device-errors"],
+  ]) {
+    keys.push([name, "5.1.135", trigger, ordinal])
+  }
+  return keys
+}
+
+function checkIndex(rows) {
+  const expected = registrationKeys()
+  assert.equal(rows.length, expected.length, "registration count")
+  for (const [i, row] of rows.entries()) {
+    assert.equal(row.length, 5)
+    assert.deepEqual(row.slice(0, 4), expected[i], "registration " + (i + 1))
+    assert.match(index.targets[row[4]], /^(Host|T(?:[3-9]|1[0-2])) · .+/)
+  }
+  assert.deepEqual(new Set(rows.map((row) => row[4])), new Set(Object.keys(index.targets)))
+}
+
+test("the parity index preserves every registration including repeated subscriptions", () => {
+  assert.equal(
+    createHash("sha256").update(capture).digest("hex"),
+    "631ae903c90fe0d2d08a1efad3b1049a6da32735d9c3cf02c9aee4f874585570",
+  )
+  assert.equal(all("rpc").length, 37)
+  assert.equal(all("events").length, 192)
+  assert.equal(inventory.host.events.length, 13)
+  checkIndex(index.rows)
+  const repeated = index.rows.findIndex(([name, field]) => name === "telemetry" && field === "events")
+  assert.throws(() => checkIndex(index.rows.slice(1)), /registration count/)
+  assert.throws(() => checkIndex(index.rows.with(repeated + 1, index.rows[repeated])), /registration \d+/)
+})
+
 test("coverage accounts for all Native registrations in the pinned source order", () => {
-  const { omo, senpi } = json(join(plugin, "prompts/source-fingerprints.json"))
+  const fingerprints = readFileSync(join(plugin, "prompts/source-fingerprints.json"))
+  assert.equal(
+    createHash("sha256").update(fingerprints).digest("hex"),
+    "7a63cfbac7900e6def79c6fcbfe8ac1ac99be0366ba0fa64c54b5f46c7fd4fae",
+  )
+  const { omo, senpi } = JSON.parse(fingerprints.toString("utf8"))
   assert.equal(omo, inventory.version)
   assert.equal(senpi, inventory.senpi)
   assert.ok(coverage.includes(inventory.revision + "/" + inventory.source))
@@ -78,12 +140,19 @@ test("Native LSP names, fields, enums and required arguments survive the Codex a
   assert.deepEqual(names(codex), sorted(upstream.tools))
   for (const { name, inputSchema } of codex) {
     const fields = {}
+    if (name === "lsp_diagnostics") {
+      const { cursor, revision } = inputSchema.properties
+      assert.equal(cursor.type, "integer")
+      assert.equal(cursor.minimum, 1)
+      assert.equal(revision.type, "string")
+    }
     for (const [key, p] of Object.entries(inputSchema.properties)) {
       if (key === "apply" && name === "lsp_rename") {
         assert.equal(p.type, "boolean")
         assert.equal(p.default, false)
         continue
       }
+      if (name === "lsp_diagnostics" && ["cursor", "revision"].includes(key)) continue
       fields[key] = p.enum ? sorted(p.enum) : p.type === "integer" ? "number" : p.type
     }
     assert.deepEqual({ fields, required: sorted(inputSchema.required) }, upstream.inputs[name], name)
@@ -95,17 +164,41 @@ test("the skill inventory exposes each shared name and only the documented diffe
     .filter((item) => item.isDirectory())
     .map((item) => item.name)
     .sort()
-  assert.deepEqual(
-    inventory.skills.filter((name) => !actual.includes(name)),
-    ["omo-relay", "ultimate-browsing"],
-  )
-  assert.deepEqual(
-    actual.filter((name) => !inventory.skills.includes(name)),
-    ["memory"],
-  )
   assert.deepEqual(inventory.conditional, ["x-search"])
-  assert.equal(actual.length, 27)
+  assert.deepEqual(actual, sorted([...inventory.skills, ...inventory.conditional, "memory"]))
+  assert.equal(actual.length, 30)
   for (const name of actual) assert.equal(commandSkill("/" + name + " help"), name)
+})
+
+test("the 39 captured disable flags map to effective controls or explicit host boundaries", (t) => {
+  const f = fixture(t)
+  const read = () => f.call("status", { detail: "controls" })
+  const defaults = read()
+  const doc = readFileSync(new URL("../docs/feature-controls.md", import.meta.url), "utf8")
+  const rows = [...doc.matchAll(/^\| +`([\w-]+)` +\| +`([\w -]+)` +\|/gm)]
+  assert.equal(rows.length, 39)
+  assert.deepEqual(
+    rows.map((row) => row[1]),
+    inventory.host.flags,
+  )
+  for (const [, name, control] of rows) {
+    if (control === "Codex" || control === "Absent") continue
+    const skill = control.startsWith("skill ") && control.slice(6)
+    if (skill) assert.equal(commandSkill("/" + skill), skill)
+    else assert.equal(typeof defaults.features[control], "boolean", name)
+    const personal = skill
+      ? { disabled_skills: [skill] }
+      : control === "memory"
+        ? { memory: { enabled: false } }
+        : control === "githubReminder"
+          ? { github_cli_reminder: { enabled: false } }
+          : { oh_my_codex: { [control]: false } }
+    write(f.home, ".codex/oh-my-codex/settings.jsonc", personal)
+    const actual = read()
+    assert(!actual.invalid)
+    if (skill) assert(actual.disabledSkills.includes(skill), name)
+    else assert.equal(actual.features[control], false, name)
+  }
 })
 
 test("default diagnostics, lead task hint and claim nudge match the captured flags", (t) => {

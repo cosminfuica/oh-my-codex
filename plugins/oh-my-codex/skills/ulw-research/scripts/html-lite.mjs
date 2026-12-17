@@ -58,6 +58,9 @@ const P_CLOSERS = new Set([
 ])
 const P_SCOPE = new Set(["td", "th", "caption", "button", "body", "html"])
 const LI_SCOPE = new Set(["ul", "ol", "menu", "body", "html"])
+const TABLE_SCOPE = new Set(["table", "template"])
+const CELL_SCOPE = new Set([...TABLE_SCOPE, "tr"])
+const SECTIONS = ["thead", "tbody", "tfoot"]
 const PROSE_SKIP = new Set(["code", "pre", "kbd", "samp", "script", "style", "svg"])
 const SAFE_ID = /^[A-Za-z_][\w-]*$/
 
@@ -198,9 +201,10 @@ export function parseHtml(source) {
       top().children.push(node)
     }
   }
-  const closeWithin = (tag, scope) => {
+  const closeWithin = (tag, scope, end) => {
     for (let k = stack.length - 1; k > 0; k--) {
       if (stack[k].tag === tag) {
+        if (end !== undefined) stack[k].source_end = end
         stack.length = k
         return
       }
@@ -243,6 +247,16 @@ export function parseHtml(source) {
         continue
       if (P_CLOSERS.has(tag.name)) closeWithin("p", P_SCOPE)
       if (tag.name === "li") closeWithin("li", LI_SCOPE)
+      // HTML permits omitted row, group and cell end tags. Do not close an outer table.
+      if (tag.name === "td" || tag.name === "th") {
+        closeWithin("td", CELL_SCOPE, lt)
+        closeWithin("th", CELL_SCOPE, lt)
+      } else if (tag.name === "tr" || SECTIONS.includes(tag.name)) {
+        closeWithin("tr", TABLE_SCOPE, lt)
+        if (tag.name !== "tr") {
+          for (const section of SECTIONS) closeWithin(section, TABLE_SCOPE, lt)
+        }
+      }
       const node = makeNode(tag.name, tag.attrs, top(), lineAt(starts, lt))
       node.source_start = tag.end
       node.source_end = src.length

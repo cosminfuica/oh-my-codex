@@ -333,6 +333,8 @@ jobs:
 
 ## Project bootstrap
 
+Only create a project and install tools when explicitly authorized. Review the resulting files locally.
+
 ```bash
 cargo new --bin my-app --edition 2024
 cd my-app
@@ -340,7 +342,7 @@ cargo install cargo-nextest cargo-machete cargo-deny cargo-edit cargo-watch
 rustup install nightly
 rustup component add miri --toolchain nightly
 # drop the configs above
-git add . && git commit -m "chore: bootstrap strict toolchain"
+# Only for an authorized commit, select the reviewed files with the git skill.
 ```
 
 After every change:

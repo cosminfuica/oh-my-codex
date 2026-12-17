@@ -1,14 +1,27 @@
-import { check, json, list, now, slug, write } from "./storage.mjs"
-import { graphCheck } from "./handoffs.mjs"
-import { ready, settle, validate } from "./graph.mjs"
+import { taskSuffix } from "./dispatch-name.mjs"
+import { showWithdrawals } from "./decisions.mjs"
+import { checkDelivery, deliveryView, operations, stages } from "./delivery.mjs"
+import { nextStep } from "./recovery.mjs"
+import { check, json, list, locked, now, slug, write } from "./storage.mjs"
+import { poolPage } from "./pool.mjs"
+import { teamPage, wait } from "./team.mjs"
+import { graphCheck, readResult } from "./handoffs.mjs"
+import { overlaps, ready, settle, validate } from "./graph.mjs"
 import { planProjection } from "./plans.mjs"
-import { expireCheckpoints, expired, mirrorLedger } from "./execution.mjs"
+import { expireCheckpoints, expired, mirrorLedger, withWriter } from "./execution.mjs"
 
 const runs = ".oh-my-codex/runs"
 export const library = ".oh-my-codex/library"
 export const planDir = ".oh-my-codex/plans"
 const runPath = (key) => `${runs}/${slug(key)}.json`
 export const lock = ".oh-my-codex/write.lock"
+
+// A CLI request inherits the host's revocations under both locks without
+// acquiring the host's reviewer, decision or delivery credentials.
+export function withRunWriter(ctx, action, work) {
+  if (!ctx.cliBinding) return withWriter(ctx, lock, action, work)
+  return withWriter(ctx.cliBinding, lock, action, (_, authorize) => work(ctx, authorize))
+}
 
 export function getRun(root, key) {
   const run = json(root, runPath(key))
@@ -17,6 +30,25 @@ export function getRun(root, key) {
   validate(run.nodes)
   return run
 }
+
+// Called under the workspace lock before storing a new host reservation.
+// A paused or cancelled run can still own a writer until the host stops it.
+export function checkWriter(root, run, node) {
+  if (!node.writes.length) return
+  for (const key of list(root, runs, ".json")) {
+    if (key === run.key) continue
+    const other = getRun(root, key)
+    for (const prior of other.nodes) {
+      if (!prior.launch || prior.launch.terminal) continue
+      check(
+        !node.writes.some((p) => prior.writes.some((q) => overlaps(p, q))),
+        "An unresolved worker in another run owns this write scope. Verify host termination before dispatch.",
+      )
+    }
+  }
+}
+
+export const reviewPrefix = (run, node) => "verify_" + taskSuffix(run, node).split("_")[1] + "_"
 
 export function details(run, concurrency, ctx) {
   const counts = {}
@@ -29,10 +61,21 @@ export function details(run, concurrency, ctx) {
         ctx?.dispatches?.findLast((r) => r.name === n.dispatchName && r.claimed && r.at >= n.claimedAt)
       return {
         id: n.id,
-        worker: n.worker ?? job?.handle,
-        dispatchStatus: n.delivery || job?.confirmed ? "confirmed" : n.worker ? "assigned" : "claimed",
+        ...(run.goal?.independentReview || run.profile === "standard"
+          ? { reviewPrefix: reviewPrefix(run, n) }
+          : null),
+        worker: n.worker ?? n.launch?.handle ?? job?.handle,
+        launch: n.launch,
+        cancelling: n.cancelling,
+        dispatchStatus:
+          n.delivery || n.launch?.confirmed || job?.confirmed
+            ? "confirmed"
+            : n.worker
+              ? "assigned"
+              : "claimed",
         attempt: n.attempt,
-        criteria: n.criteria,
+        decisionRevision: n.gate?.revision,
+        criteria: run.pool ? undefined : n.criteria,
         expired: run.plan ? Boolean(expired(n)) : undefined,
         missing: n.criteria.flatMap((_, i) => (n.proofs[i]?.result === "pass" ? [] : [i + 1])),
       }
@@ -40,20 +83,34 @@ export function details(run, concurrency, ctx) {
   return {
     key: run.key,
     name: run.name,
+    retiredAt: run.retiredAt,
     mode: run.mode,
     status: run.status,
     plan: run.plan,
     profile: run.profile,
     goal: run.goal,
     counts,
+    decisions: run.nodes
+      .filter((n) => n.gate && n.status === "pending")
+      .map((n) => ({ id: n.id, status: n.gate.status })),
+    pool: run.pool && { closed: run.pool.closed, capacity: Math.min(concurrency, run.pool.capacity) },
     ready: ready(run, concurrency).map((n) => n.id),
     running,
-    ...(["paused", "cancelled"].includes(run.status)
-      ? { workersToStop: running.flatMap((n) => (n.worker ? [n.worker] : [])) }
+    ...(["paused", "cancelled"].includes(run.status) ||
+    running.some((n) => n.launch?.revoked && !n.launch.terminal)
+      ? {
+          workersToStop: running.flatMap((n) =>
+            n.worker && !n.launch?.terminal && (run.status !== "active" || n.launch?.revoked)
+              ? [n.worker]
+              : [],
+          ),
+        }
       : null),
-    gaps: run.nodes
-      .filter((n) => ["failed", "blocked"].includes(n.status))
-      .map((n) => ({ id: n.id, reason: n.outcome })),
+    gaps: run.pool
+      ? undefined
+      : run.nodes
+          .filter((n) => ["failed", "blocked"].includes(n.status))
+          .map((n) => ({ id: n.id, reason: n.outcome })),
     updatedAt: run.updatedAt,
   }
 }
@@ -81,8 +138,166 @@ function ledgerPage(ledger, { before = ledger.length + 1, limit = 50 }) {
   }
 }
 
-export function status(ctx, args, settings) {
+function recommendation(ctx, run, concurrency) {
+  if (ctx.hostVeto || ctx.interrupted) return { hold: ctx.hostVeto ? "host veto" : "interrupted" }
+  if (ctx.planOnly || ctx.permission === "plan") return { hold: "planning only" }
+  try {
+    return nextStep(ctx, run, concurrency)
+  } catch {
+    return { hold: "Cannot verify checkpoint" }
+  }
+}
+
+function progress(ctx, run, result, concurrency) {
+  const capacity = result.pool?.capacity ?? concurrency
+  const byId = new Map(run.nodes.map((n) => [n.id, n]))
+  const active = [],
+    waiting = [],
+    blocked = []
+  for (const n of run.nodes) {
+    const { id, status } = n
+    if (status === "blocked" || status === "failed") {
+      const reason = n.outcome || status
+      blocked.push({ id, reason: reason.length > 200 ? reason.slice(0, 200) + "…" : reason })
+    } else if (status === "running") {
+      if (
+        run.status !== "active" ||
+        n.launch?.revoked ||
+        n.launch?.terminal ||
+        n.launch?.confirmed === false
+      ) {
+        const reason = n.launch?.revoked ? "verify termination" : (n.launch?.status ?? run.status)
+        waiting.push({ id, reason })
+      } else active.push(id)
+    } else if (status === "pending") {
+      const dep = n.dependsOn.find((key) => {
+        const prior = byId.get(key)
+        return prior.unresolved || (prior.status !== "completed" && !(n.final && prior.status === "blocked"))
+      })
+      let reason
+      if (run.status !== "active") reason = run.status
+      else if (n.gate && n.gate.status !== "approved") reason = "decision " + n.gate.status
+      else if (run.plan && expired(n)) reason = "expired checkpoint"
+      else if (dep) reason = "dependency " + dep
+      else if (result.ready.includes(id)) continue
+      else reason = result.running.length + result.ready.length >= capacity ? "capacity" : "write scope"
+      waiting.push({ id, reason })
+    }
+  }
+  const { node, action, hold } = recommendation(ctx, run, concurrency)
+  return {
+    next: node ? { id: node.id, action } : { hold },
+    capacity,
+    active: active.slice(0, 5),
+    waiting: waiting.slice(0, 5),
+    blocked: blocked.slice(0, 5),
+    truncated: active.length > 5 || waiting.length > 5 || blocked.length > 5,
+  }
+}
+
+function handoffStep(ctx, run, concurrency, inspectEffect) {
+  const { node, hold } = recommendation(ctx, run, concurrency)
+  if (["host veto", "interrupted", "planning only"].includes(hold)) return { hold }
+  if (inspectEffect) return { hold: "reconcile_delivery" }
+  if (run.delivery && !["verified", "absent"].includes(run.delivery.stage)) {
+    return { hold: run.delivery.stage }
+  }
+  if (!node) {
+    if (hold === "awaiting input" && run.nodes.some((n) => n.status === "pending" && n.gate)) {
+      return { hold: "decision" }
+    }
+    if (hold.startsWith("plan changed")) return { hold: "plan_changed" }
+    if (hold.startsWith("expired checkpoint")) return { hold: "expired" }
+    if (hold.startsWith("verify worker")) return { hold: "inspect_worker" }
+    if (["awaiting a decision", "awaiting input", "no pool capacity", run.status].includes(hold)) {
+      return { hold }
+    }
+    return { hold: "inspect_status" }
+  }
+  const row = run.nodes.indexOf(node) + 1
+  if (node.status === "pending") return { action: node.gate ? "review_decision" : "check_readiness", row }
+  if (node.launch && !node.launch.terminal) return { action: "wait_for_worker", row }
+  return { action: node.worker || node.launch ? "verify_results" : "check_claim", row }
+}
+
+// Reports may leave the workspace. Project strings, including keys and error messages, must stay local.
+function report(ctx, args, settings) {
+  check(args.key && Object.keys(args).length === 2, "Supply only a run key and report detail")
+  try {
+    const run = getRun(ctx.root, args.key)
+    check(run && run.session === ctx.session, "Expected an owned run")
+    showWithdrawals(ctx, run)
+    checkDelivery(run)
+    check(["active", "completed", "paused", "blocked", "cancelled"].includes(run.status), "Invalid status")
+    const counts = { running: 0, pending: 0, blocked: 0, failed: 0, completed: 0, cancelled: 0 }
+    for (const n of run.nodes) {
+      check(typeof n.status === "string" && Object.hasOwn(counts, n.status), "Invalid task status")
+      counts[n.status]++
+    }
+    let delivery = null
+    if (run.delivery) {
+      const { operation, stage } = run.delivery
+      check(operations.includes(operation) && stages.includes(stage), "Invalid delivery")
+      delivery = { operation, stage }
+    }
+    const summary = { report: args.detail, localOnly: true, status: run.status, counts, delivery }
+    if (delivery) summary.deliverySource = "reported"
+    if (args.detail === "feedback") {
+      summary.diagnostics = {
+        warnings: settings.warnings.length,
+        unresolved: run.nodes.filter((n) => n.unresolved).length,
+        expired: run.nodes.filter((n) => run.plan && ["pending", "running"].includes(n.status) && expired(n))
+          .length,
+        unconfirmed: run.nodes.filter((n) => n.status === "running" && !n.launch?.confirmed && !n.delivery)
+          .length,
+      }
+    } else {
+      summary.inspectEffect =
+        run.delivery?.unresolved === true || ["pending", "unknown"].includes(delivery?.stage)
+      summary.next = handoffStep(ctx, run, settings.concurrency, summary.inspectEffect)
+    }
+    return summary
+  } catch (error) {
+    throw new Error("Report unavailable. Check the run and its owner.", { cause: error })
+  }
+}
+
+export function status(ctx, args, settings, signal) {
   const { root, session } = ctx
+  check(args.timeoutMs === undefined || args.detail === "wait", "Use timeoutMs with wait")
+  check(args.after === undefined || ["dag", "wait"].includes(args.detail), "Use after with dag or wait")
+  if (args.detail === "result") {
+    check(
+      args.key && args.before === undefined && args.limit === undefined,
+      "Supply the result key and use cursor for pages",
+    )
+    return locked(root, lock, () => {
+      let run
+      try {
+        run = getRun(root, args.key)
+      } catch (error) {
+        if (ctx.child) throw new Error("Result unavailable", { cause: error })
+        throw error
+      }
+      return readResult(ctx, run, args)
+    })
+  }
+  if (ctx.child) {
+    check(!Object.keys(args).length, "Workers may request only direct dependency results")
+    return { workspace: root, thread: session }
+  }
+  if (["handoff", "feedback"].includes(args.detail)) return report(ctx, args, settings)
+  check(args.attempt === undefined && args.sha256 === undefined, "Use result detail with attempt and sha256")
+  if (args.detail === "wait") return wait(ctx, args, settings.concurrency, signal)
+  if (["dag", "team"].includes(args.detail)) return teamPage(ctx, args, settings.concurrency)
+  if (["pool", "updates", "yield"].includes(args.detail)) {
+    check(args.key && !args.id && args.before === undefined, "Supply the pool key and use cursor for pages")
+    const run = getRun(root, args.key)
+    check(run?.session === session, "Expected an owned pool")
+    showWithdrawals(ctx, run)
+    return poolPage(run, settings.concurrency, args)
+  }
+  check(args.cursor === undefined, "Use a cursor for pool or result pages")
   if (args.detail === "workers") {
     check(
       !args.key && !args.id && !args.before && !args.limit,
@@ -97,7 +312,15 @@ export function status(ctx, args, settings) {
   if (args.key) {
     const run = getRun(root, args.key)
     check(run, "Unknown run")
+    showWithdrawals(ctx, run)
     const result = { ...details(run, settings.concurrency, ctx), owned: run.session === session }
+    if (result.owned) {
+      result.delivery = deliveryView(ctx, run)
+      result.progress = progress(ctx, run, result, settings.concurrency)
+      if (result.delivery?.invalid) result.progress.next = { hold: "Inspect inconsistent delivery ledger" }
+    } else if (args.id || args.detail === "ledger") {
+      run.ledger = run.ledger.map((e) => (e.event === "delivery" ? { event: e.event, at: e.at } : e))
+    }
     if (args.id) {
       result.task = findNode(run, args.id)
       if (run.mode === "graph" && result.task.worker) result.verification = graphCheck(ctx.model, "node")
@@ -114,6 +337,8 @@ export function status(ctx, args, settings) {
       const run = getRun(root, key)
       workflows.push({
         key,
+        name: run.session === session ? run.name : undefined,
+        retiredAt: run.retiredAt,
         mode: run.mode,
         status: run.status,
         owned: run.session === session,
@@ -139,10 +364,11 @@ export function log(run, event, fields = {}) {
   run.ledger.push({ event, at: run.updatedAt, session: run.session, ...fields })
 }
 
-export function commit(ctx, run, recovery = false) {
+export function commit(ctx, run, recovery = false, beforeSave) {
   const render = planProjection(ctx.root, run, recovery)
   const mirrored = run.mirrored ?? 0
   if (run.plan) run.mirrored = run.ledger.length
+  beforeSave?.()
   write(ctx.root, runPath(run.key), run)
   try {
     render()

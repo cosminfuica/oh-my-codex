@@ -1,4 +1,5 @@
-import { check, json, locked, now, slug, string, write } from "./storage.mjs"
+import { withRunWriter } from "./run-store.mjs"
+import { check, json, now, slug, string, write } from "./storage.mjs"
 
 function verdict(claim, observations) {
   const sources = observations.filter((o) => o.claim === claim.id)
@@ -38,8 +39,8 @@ export function research(ctx, args) {
     check(book, "Unknown research key")
     return { ...report(book), ...(args.detail ? { book } : null) }
   }
-  return locked(ctx.root, ".oh-my-codex/write.lock", () => {
-    const book = json(ctx.root, file) ?? { claims: [], observations: [] }
+  return withRunWriter(ctx, args.action, (live, authorize) => {
+    const book = json(live.root, file) ?? { claims: [], observations: [] }
     const id = slug(args.id, "claim id")
     const claim = book.claims.find((c) => c.id === id)
     if (args.action === "claim") {
@@ -79,7 +80,8 @@ export function research(ctx, args) {
         claim.withdrawn = args.withdrawn === true
       } else throw new Error("Unknown research action")
     }
-    write(ctx.root, file, book)
+    authorize()
+    write(live.root, file, book)
     return report(book)
   })
 }

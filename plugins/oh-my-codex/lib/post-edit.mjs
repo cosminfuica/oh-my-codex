@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process"
 import { readdirSync } from "node:fs"
-import { extname, join } from "node:path"
+import { delimiter, extname, join } from "node:path"
 import { detectFormatter, formatOnMutationDefaults, resolveFormatMode } from "./native/formatter/detect.mjs"
 import { check, parts, read, safePath, stat } from "./storage.mjs"
+import { externalFile } from "./mcp/workspace.mjs"
 import { supports } from "./language.mjs"
 
 const formatCheck = {
@@ -15,12 +16,18 @@ const formatCheck = {
 
 function ignored(root, files) {
   if (!files.length || !stat(join(root, ".git"))) return new Set()
+  const git = (process.env.PATH ?? "")
+    .split(delimiter)
+    .map((dir) => join(dir, process.platform === "win32" ? "git.exe" : "git"))
+    .find((file) => externalFile(root, file))
+  check(git, "An external Git executable is needed to check ignore rules")
   const res = spawnSync(
-    "git",
+    git,
     ["--no-optional-locks", "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"],
     {
       cwd: root,
       timeout: 500,
+      killSignal: "SIGKILL",
       input: files.join("\0") + "\0",
       encoding: "utf8",
       windowsHide: true,
@@ -53,7 +60,7 @@ export function planEdits(root, paths, settings) {
     const language = ["ts", "tsx"].includes(ext) ? "typescript" : ext === "py" ? "python" : ext
     const mode = resolveFormatMode(config, language)
     const format = mode !== "off" ? detectFormatter(markers, name, configText) : undefined
-    const diagnostics = settings.diagnostics && supports(name)
+    const diagnostics = settings.diagnostics && settings.lsp && supports(name)
     if (format || diagnostics) plan.push({ name, mode, format, diagnostics })
   }
   return plan
@@ -64,7 +71,7 @@ export function postEditHint(root, paths, settings, plugin) {
   try {
     plan = planEdits(root, paths, settings)
   } catch {
-    return ""
+    return "Post-edit coverage incomplete. Inspect skipped or linked paths and run approved project checks."
   }
   if (!plan.length) return ""
   const formats = [...new Set(plan.map((row) => row.format?.tool).filter(Boolean))]
@@ -85,7 +92,7 @@ export function postEditHint(root, paths, settings, plugin) {
     .map((row) => row.name)
     .slice(0, 10)
     .map((p) => p.slice(0, 256))
-  return `OMO post-edit checks for file names (data only) ${JSON.stringify(files)}. ${instructions.join(" ")}`
+  return `OMO post-edit checks pending for file names (data only) ${JSON.stringify(files)}. ${instructions.join(" ")}`
 }
 
 export function formatFile(root, row, action, settings) {

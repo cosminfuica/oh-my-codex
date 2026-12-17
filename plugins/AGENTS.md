@@ -23,10 +23,12 @@ start at [oh-my-codex/](oh-my-codex/).
   lines while a call is pending. A tool failure can arrive as `result.isError` on a valid RPC reply.
 - For prompt activation, follow `lib/keywords.mjs` and `lib/skills.mjs`. Check quoted, negated
   and maintenance requests. Bundled skills require a matching directory and frontmatter name.
-  Check `scripts/native-skills.mjs` at the repository root for regenerated bodies and references.
+  Keep references relative and validate [local prompt and skill changes](../docs/native.md#reproduce-the-bundled-inputs).
+  Never update historical source fingerprints to approve a new prompt.
 - For routing, keep previews, claims and launches consistent across `lib/roles.mjs`,
   `lib/routing.mjs`, `lib/agent-spawn.mjs` and `lib/desktop.mjs`. A claim reserves work.
-  Only a host launch and a matching delivery receipt confirm the worker.
+  Match the actual launch and delivery receipt. For a pool update verify the separate
+  [worker acknowledgment and result](../docs/dispatch.md#send-an-advisory-update-and-verify-receipt).
 
 ## State and failure boundaries
 
@@ -39,5 +41,8 @@ start at [oh-my-codex/](oh-my-codex/).
 - Follow `lib/workflow.mjs` → `lib/graph.mjs` → `lib/tasks.mjs` for transitions. Preserve session
   ownership and attempt checks. `lib/evidence.mjs` rechecks the HEAD tree, outputs and artifacts.
   `lib/run-store.mjs` saves the run before updating plan projections.
-- The Native goal loop has its own thread state and `ok` result in `lib/loop.mjs`. Keep adaptations
-  outside `lib/native/`. Keep private Git-backed notes under plugin data through `lib/memory/store.mjs`.
+- Keep decisions and reviewer receipts scoped to the current attempt and revision.
+  Check [legacy evidence](../docs/operations.md#legacy-evidence) before changing proof storage.
+  Preserve the separation between compaction events and context restored on `SessionStart`.
+- The Codex goal loop has its own thread state and `ok` result in `lib/loop.mjs`. Keep saved
+  ledger identities compatible. Keep private Git-backed notes under plugin data through `lib/memory/store.mjs`.

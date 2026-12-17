@@ -9,47 +9,111 @@ import { isOwnWordsPlanRequest } from "./native/task/plan-requests.mjs"
 
 const invocation =
   /(?<![\w./\\-])(?:(mass[\s-]*ulw|ulw[\s-]*mass|mulw|ulw|ultrawork)(?:[\s-]*(plan|execute|loop|research))?|(hyperplan|init-deep|review-work|give-me-tips|remove-ai-slops|ultradebate|hyperdebate))(?![\w/\\-]|\.\w)/gi
-// Normalize Codex names before Native's mask sees the colon in a skill ID.
-// Leave a second, affirmative request visible after a change of direction.
-const declined = new RegExp(
-  [
-    String.raw`\b(?:do\s+not|don['’]?t|never|avoid|skip|without|no(?:\s+need\s+to)?|disable|turn\s+off|stop)\s+`,
-    String.raw`(?:ever\s+)?(?:(?:us(?:e|ing)|load(?:ing)?|run(?:ning)?|try(?:ing)?|enabl(?:e|ing)|invok(?:e|ing)|start(?:ing)?|trigger(?:ing)?|call(?:ing)?)\s+)?(?:the\s+)?`,
-    "(?=" + invocation.source + ")",
-    String.raw`[^.;!?\n]*?(?=[.;!?\n]|,\s*(?:just|please)\b|\b(?:but|instead|then|however)\b|$)`,
-  ].join(""),
-  "gi",
-)
-// A request to change a skill must not activate its planning write guard.
-const maintenance = new RegExp(
-  String.raw`\b(?:fix|improve|debug|refactor|rename|modify|edit|update|rewrite|patch|repair|remove|(?:write|add|create|update)\s+(?:the\s+)?(?:docs|documentation)\s+(?:for|about|on))\s+(?:the\s+)?` +
-    invocation.source +
-    String.raw`(?:\s*(?:,|\band\b|\bor\b)\s*(?:the\s+)?` +
-    invocation.source +
-    ")*",
-  "gi",
-)
+const polite =
+  /^(?:(?:then|instead|also|but|however)\s+)?(?:(?:can|could|would|will) you\s+|i (?:want|need) you to\s+|i(?:['’]d| would) like you to\s+)?(?:please\s+)?(?:just\s+)?/i
+const task =
+  /^(?:check|inspect|analy[sz]e|audit|document|test|fix|debug|implement|build|review|verify|write|update|research|refactor|make|plan)\b/i
+const mode = new RegExp("^" + invocation.source, "i")
+export const skillCommand =
+  /^(?:\/(?:skill:)?|\$oh-my-codex:)([a-z0-9][a-z0-9-]{0,79})(?=\s|[,+!?;]|\.(?:\s|$)|$)/
 
-const discussion =
-  /^\s*(?:(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:what (?:is|does|are)|how (?:does|do|can)|explain|describe|compare|document|define|tell me about)\b|(?:does|did|is|was|when|where|why|which|should I|can I)\b[^.!?\n]*[?？]|(?:I|we|you|they) (?:used|ran|discussed|called|tried|mentioned|started|stopped|finished)\b)/i
+const negative = /\b(?:not|without|avoid|never|skip|don['’]t)\b/i
+const assignment = /(?:,\s*|\b(?:and|then)\s+)(?:and\s+)?(?:then\s+)?(?:also\s+)?(?=\/|\$oh-my-codex:)/i
+const question =
+  /^(?:what|when|where|why|which|how|who|if|whether|is|are|can|could|would|should|will|does|did|do (?:I|we|you|they))\b/i
+const topic =
+  /\b(?:(?:how|whether|if|why|when)\s+(?:to|I|we|you|using|running)|(?:about|for|to|on|of)\s+using)\b[^,]*/gi
 
-function visiblePrompt(input) {
-  const text = stripQuotedSpans(input.slice(0, 100_000))
-    .replaceAll(/<(ultrawork-mode|system-reminder|skill|omo-[\w-]+)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi, "\0")
-    .replaceAll(/\$?oh-my-codex:/gi, "")
-    .replaceAll(/(?:^|\s)\/(?:skill:)?(?=(?:mass-ulw|ulw|ultrawork|mulw|hyperplan|init-deep)\b)/gi, " ")
-    .replaceAll(/\bulw_plan\b/gi, "ulw-plan")
-    .replaceAll(declined, "\0")
-    .replaceAll(maintenance, "\0")
-  // An opening question can be followed by a separate request to run a workflow.
-  return maskNegatedInvocations(text)
-    .split(/(?<=[.!?？])\s+/)
-    .filter((sentence) => !discussion.test(sentence))
-    .join("\n")
+// Keep affirmative work for Native's plain-language plan recognizer.
+function addTask(requests, rest) {
+  const text = rest.replace(/^to\s+/i, "")
+  if (task.test(text) || /^(?:before|create|draw|draft|first)\b|계획/i.test(text)) {
+    requests.push(visiblePrompt([text]).replaceAll(invocation, "\0"))
+  }
 }
 
-export function arming(prompt, state) {
-  const text = visiblePrompt(prompt)
+// Each selected skill can have its own task. Once the task names a skill
+// as its object, a coordinated list of objects stays inside that task.
+function selections(request) {
+  const selected = []
+  const verb = /^(?:use|run|load|invoke|start|execute|try|do)\s+(?:the\s+)?/i.exec(request)?.[0] ?? ""
+  let rest = request.slice(verb.length)
+  while (selected.length < 16) {
+    const explicit = skillCommand.exec(rest)
+    const marker = explicit ? explicit[0].slice(0, -explicit[1].length) : ""
+    const bare = rest.slice(marker.length)
+    const native = mode.exec(bare) ?? /^meth[\s-]+research\b/i.exec(bare)
+    const token = native ? marker + native[0] : explicit?.[0]
+    if (!token) {
+      if (!selected.length) break
+      const next = assignment.exec(rest)
+      if (!next) break
+      const before = rest.slice(0, next.index)
+      const object = /(?:^|\s)(?:\/|\$oh-my-codex:)/i.test(before) || before.search(invocation) >= 0
+      if ((negative.test(before) || object) && !/\bthen\b/i.test(next[0])) break
+      addTask(selected, before)
+      rest = rest.slice(next.index + next[0].length)
+      continue
+    }
+    selected.push(explicit || selected.length ? token : verb + token)
+    rest = rest
+      .slice(token.length)
+      .trimStart()
+      .replace(/^[,+]\s*/, "")
+      .replace(/^(?:and\s+)?(?:(?:then|with|as well as)\s+)?(?:also\s+)?/i, "")
+  }
+  addTask(selected, rest)
+  return selected
+}
+
+export function userRequests(input) {
+  // The host can render the local skill path as a file URL. Normalize it
+  // before the quote scanner sees the URL slashes as a line comment.
+  const source = input
+    .slice(0, 100_000)
+    .replaceAll(/(\[\$oh-my-codex:[a-z0-9-]+\]\()file:\/\/(?=\/[^\n)]*\/SKILL\.md\))/g, "$1")
+  return stripQuotedSpans(source)
+    .replaceAll(/<(ultrawork-mode|system-reminder|skill|omo-[\w-]+)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi, "\0")
+    .replaceAll(/\[(\$oh-my-codex:[a-z0-9-]+)\]\([^\n)]*\/SKILL\.md\)/g, "$1")
+    .replaceAll(/\bulw_plan\b/gi, "ulw-plan")
+    .split(/(?<=[.!?？;])\s+|\n+/)
+    .flatMap((sentence) => {
+      const text = sentence
+        .trimStart()
+        .replace(/^(?:without|after|for)\b[^,/\n]+,\s*/i, "")
+        .replace(polite, "")
+      // A question governs its coordinated verbs. A later sentence is independent.
+      if (question.test(text)) return []
+      return text
+        .replaceAll(topic, "\0")
+        .split(
+          /\b(?:and(?: then| also)?|then|instead|but|however)\s+(?=(?:please\s+)?(?:use|run|invoke|load)\s)|,\s*(?=(?:but|just|please|use|run)\b)/i,
+        )
+    })
+    .flatMap((part) => {
+      const request = part.replace(polite, "")
+      if (/\bas (?:(?:an?|its) )?(?:example|illustration|sample)\b/i.test(request)) return []
+      if (task.test(request)) {
+        const tool = /\b(?:using|with)\s+/i.exec(request)
+        if (tool && !negative.test(request.slice(0, tool.index))) {
+          const selected = selections(request.slice(tool.index + tool[0].length))
+          if (selected.length) return selected
+        }
+      }
+      return selections(request)
+    })
+}
+
+function visiblePrompt(requests) {
+  const text = requests
+    .join("\n")
+    .replaceAll(/\$?oh-my-codex:/gi, "")
+    .replaceAll(/(?:^|\s)\/(?:skill:)?(?=(?:mass-ulw|ulw|ultrawork|mulw|hyperplan|init-deep)\b)/gi, " ")
+  return maskNegatedInvocations(text)
+}
+
+export function arming(requests, state) {
+  const text = visiblePrompt(requests)
   return classifyUltraworkInput(
     { text, source: "interactive", attribution: "user" },
     { wasArmed: state.armed, compactRearmPending: false },
@@ -58,17 +122,18 @@ export function arming(prompt, state) {
 
 // Upstream distinguishes an explicit slash command / imperative from an
 // incidental mention. Preserve the slash while computing that distinction.
-export function binding(input) {
-  const text = stripQuotedRegions(input.slice(0, 100_000)).replaceAll(/\$oh-my-codex:/gi, "/")
+export function binding(input, requests = userRequests(input)) {
+  if (/[?？]/.test(stripQuotedRegions(input.slice(0, 100_000)))) return []
+  const text = maskNegatedInvocations(requests.join("\n")).replaceAll(/\$oh-my-codex:/gi, "/")
   const modes = []
   if (mass.test(text)) modes.push("mass-ulw")
   if (research.test(text)) modes.push("ulw-research")
   return modes
 }
 
-export function detect(input) {
-  const text = visiblePrompt(input)
-  const found = new Set(binding(input))
+export function detect(input, requests = userRequests(input), bound = binding(input, requests)) {
+  const text = visiblePrompt(requests)
+  const found = new Set(bound)
   // The legacy alias is also a common word. Recognize it only as an OMO
   // composite or an explicit command, never as an ordinary topic.
   if (

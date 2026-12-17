@@ -6,9 +6,11 @@ import { enableCompileCache } from "node:module"
 enableCompileCache()
 const { check, sessionContext } = await import("../lib/storage.mjs")
 const { enabled } = await import("../lib/mcp/policy.mjs")
+const { distribution } = await import("../lib/distribution.mjs")
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"))
 const server = process.argv[2] ?? "oh_my_codex"
+const startup = server === "oh_my_codex" ? distribution() : null
 const local =
   server === "oh_my_codex"
     ? await import("../lib/tools.mjs")
@@ -26,12 +28,19 @@ async function call(params, id) {
   try {
     check(enabled(server), "Disabled in Oh My Codex settings")
     const args = params.arguments ?? {}
-    if (remote) return await remote.remoteCall(server, params.name, args, { signal: controller.signal })
+    if (remote) {
+      const thread = params._meta?.threadId
+      const ctx = thread === undefined ? undefined : sessionContext(process.env.PLUGIN_DATA, thread)
+      return await remote.remoteCall(server, params.name, args, { signal: controller.signal, ctx })
+    }
     // The host supplies threadId in request metadata. Never use a caller's
     // arguments, server cwd (the plugin cache), or another thread as fallback.
     let ctx
     try {
-      ctx = sessionContext(process.env.PLUGIN_DATA, params._meta?.threadId)
+      ctx =
+        startup && params.name === "omo_status" && args.detail === "runtime"
+          ? { startup }
+          : sessionContext(process.env.PLUGIN_DATA, params._meta?.threadId)
     } catch (error) {
       if (server !== "oh_my_codex" || params.name !== "omo_role") throw error
     }

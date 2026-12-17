@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process"
 import { basename, delimiter, extname, isAbsolute, join, relative, sep } from "node:path"
-import { existsSync, statSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { pathToFileURL } from "node:url"
-import { check, read, safePath } from "./storage.mjs"
-import { parseConfig, profileRoot, settingsText } from "./config.mjs"
+import { check, read, parts, stat } from "./storage.mjs"
+import { privatePart } from "./memory/note.mjs"
+import { externalFile, inside } from "./mcp/workspace.mjs"
+import { config, parseConfig, profileRoot, settingsText } from "./config.mjs"
 import { connect } from "./lsp-client.mjs"
 
 function compilerFallback(root) {
@@ -18,7 +20,7 @@ function compilerFallback(root) {
       typeof file === "string" &&
       isAbsolute(file) &&
       basename(file) === "tsserver.js" &&
-      statSync(file).isFile()
+      externalFile(root, file)
     ) {
       return { tsserver: { fallbackPath: file } }
     }
@@ -56,13 +58,27 @@ const servers = {
 
 export const supports = (file) => Object.hasOwn(servers, extname(file).slice(1))
 
+export function sourceFile(root, path) {
+  const file = inside(root, root, path, "file")
+  check(stat(file).nlink === 1, "Cannot check linked files")
+  check(
+    !parts(relative(root, realpathSync(file))).some((part) => privatePart.test(part)),
+    "Private workspace file",
+  )
+  return file
+}
+
 function serverEnv(root) {
   // Use host-installed executables only. A server may itself load a project
   // compiler or configuration, so these tools require a trusted project.
   const dirs = (process.env.PATH ?? "").split(delimiter).filter((dir) => {
     if (!isAbsolute(dir)) return false
-    const path = relative(root, dir)
-    return path === ".." || path.startsWith(".." + sep) || isAbsolute(path)
+    try {
+      const path = relative(root, realpathSync(dir))
+      return path === ".." || path.startsWith(".." + sep) || isAbsolute(path)
+    } catch {
+      return false
+    }
   })
   check(dirs.length, "ENOENT: no external language server on PATH")
   const env = { PATH: dirs.join(delimiter) }
@@ -86,22 +102,104 @@ function serverEnv(root) {
   return env
 }
 
+function program(root, env, name) {
+  const file = process.platform === "win32" ? name + ".exe" : name
+  return env.PATH.split(delimiter)
+    .map((dir) => join(dir, file))
+    .find((path) => externalFile(root, path))
+}
+
+export function languageSettings(root, action, home) {
+  const settings = config(root, home)
+  check(
+    settings.lsp && (action !== "diagnostics" || settings.diagnostics),
+    "Language tool disabled in Oh My Codex settings",
+  )
+  return settings
+}
+
+const coordinate = (value) => Number.isInteger(value) && value >= 0 && value <= 2_147_483_647
+const position = (point) => coordinate(point?.line) && coordinate(point.character)
+function range(value) {
+  const { start, end } = value ?? {}
+  return (
+    position(start) &&
+    position(end) &&
+    (start.line < end.line || (start.line === end.line && start.character <= end.character))
+  )
+}
+const uri = (value) => typeof value === "string" && URL.canParse(value)
+const location = (value) => uri(value?.uri) && range(value.range)
+function symbol(value, workspace) {
+  if (typeof value?.name !== "string" || !Number.isInteger(value.kind) || value.kind < 1 || value.kind > 26) {
+    return false
+  }
+  if (value.location) {
+    return (
+      location(value.location) || (workspace && uri(value.location.uri) && value.location.range === undefined)
+    )
+  }
+  return (
+    !workspace &&
+    range(value.range) &&
+    range(value.selectionRange) &&
+    (value.children === undefined ||
+      (Array.isArray(value.children) && value.children.every((child) => symbol(child, false))))
+  )
+}
+
+function validReply(action, result, scope) {
+  if (result === null) return true
+  switch (action) {
+    case "references":
+      return Array.isArray(result) && result.every(location)
+    case "definition":
+      return (
+        location(result) ||
+        (Array.isArray(result) &&
+          result.every(
+            (item) =>
+              location(item) ||
+              (uri(item?.targetUri) && range(item.targetRange) && range(item.targetSelectionRange)),
+          ))
+      )
+    case "symbols":
+      return Array.isArray(result) && result.every((item) => symbol(item, scope === "workspace"))
+    case "prepareRename":
+      return (
+        range(result) ||
+        (range(result?.range) && typeof result.placeholder === "string") ||
+        result?.defaultBehavior === true
+      )
+    case "rename":
+      return (
+        Array.isArray(result?.documentChanges) ||
+        (result?.changes && typeof result.changes === "object" && !Array.isArray(result.changes))
+      )
+    default:
+      return result?.contents !== undefined && (result.range === undefined || range(result.range))
+  }
+}
+
 const methods = ["diagnostics", "definition", "references", "hover", "symbols", "prepareRename", "rename"]
 export async function languageRequest(
   root,
   { action, file, line, column, newName, includeDeclaration = true, scope, query },
-  signal,
+  signal = AbortSignal.timeout(45_000),
+  settings,
 ) {
+  if (!settings) languageSettings(root, action)
   check(
     methods.includes(action) && file,
     `Usage: node lsp.mjs ${methods.join("|")} <file> [line column [newName]]`,
   )
+  const target = sourceFile(root, file)
   const text = read(root, file, 4 * 1024 * 1024)
   check(text !== null, "File does not exist")
   check(supports(file), "No bundled mapping for this language. Use the project's own tooling.")
   const [languageId, command] = servers[extname(file).slice(1)]
   const rootUri = pathToFileURL(root).href
-  const uri = pathToFileURL(safePath(root, file)).href
+  const uri = pathToFileURL(target).href
   const params = { textDocument: { uri } }
   if (!["diagnostics", "symbols"].includes(action)) {
     const position = { line: Number(line) - 1, character: Number(column) - 1 }
@@ -123,25 +221,42 @@ export async function languageRequest(
   }
   if (action === "symbols" && scope === "workspace") check(query?.trim(), "Supply a workspace symbol query")
   const env = serverEnv(root)
-  const initializationOptions = command === ts ? compilerFallback(root) : undefined
+  let initializationOptions
+  if (command === ts) {
+    env.npm_config_offline = "true"
+    initializationOptions = { ...compilerFallback(root), disableAutomaticTypingAcquisition: true }
+  }
   let executable = command
   if (
     command === ts &&
-    !initializationOptions &&
+    !initializationOptions.tsserver &&
     !existsSync(join(root, "node_modules/typescript/lib/tsserver.js"))
   ) {
-    const version = spawnSync("tsc", ["--version"], {
-      env,
-      cwd: root,
-      timeout: 2500,
-      encoding: "utf8",
-      maxBuffer: 4096,
-    })
-    if (version.status === 0 && Number(version.stdout.match(/^Version (\d+)\./)?.[1]) >= 7) {
+    const compiler = program(root, env, "tsc")
+    const version =
+      compiler &&
+      spawnSync(compiler, ["--version"], {
+        env,
+        cwd: root,
+        timeout: 2500,
+        killSignal: "SIGKILL",
+        encoding: "utf8",
+        maxBuffer: 4096,
+      })
+    if (version?.status === 0 && Number(version.stdout.match(/^Version (\d+)\./)?.[1]) >= 7) {
       executable = ["tsc", "--lsp", "--stdio"]
+      // The native server reads userPreferences and spells this option differently.
+      initializationOptions = {
+        enableTelemetry: false,
+        userPreferences: { disableAutomaticTypeAcquisition: true },
+      }
     }
   }
-  const client = connect(root, executable, signal, env)
+  const [name, ...args] = executable
+  const binary = program(root, env, name)
+  check(binary, "ENOENT: " + name + " unavailable on external PATH. Use approved project tooling.")
+  signal.throwIfAborted()
+  const client = connect(root, [binary, ...args], signal, env)
   try {
     const { capabilities } = await client.request("initialize", {
       processId: process.pid,
@@ -157,6 +272,10 @@ export async function languageRequest(
         },
       },
     })
+    check(
+      capabilities && typeof capabilities === "object" && !Array.isArray(capabilities),
+      "Invalid language server capabilities",
+    )
     client.send({ method: "initialized", params: {} })
     client.send({
       method: "textDocument/didOpen",
@@ -166,7 +285,7 @@ export async function languageRequest(
     const result =
       action === "diagnostics"
         ? capabilities.diagnosticProvider
-          ? (await client.request("textDocument/diagnostic", params)).items
+          ? await client.request("textDocument/diagnostic", params)
           : await client.published(uri)
         : action === "symbols" && scope === "workspace"
           ? await client.request("workspace/symbol", { query })
@@ -175,8 +294,26 @@ export async function languageRequest(
       text === read(root, file, 4 * 1024 * 1024),
       "The source changed while the language server was running. Retry.",
     )
-    if (action === "diagnostics") check(Array.isArray(result), "Incomplete diagnostic response")
-    return { server: client.command, action, file, result }
+    const response = { server: name, action, file, result }
+    if (action === "diagnostics") {
+      if (capabilities.diagnosticProvider) {
+        check(result?.kind === "full", "Incomplete diagnostic response")
+        response.result = result.items
+      } else response.incomplete = true
+      check(
+        Array.isArray(response.result) &&
+          response.result.every(
+            (d) =>
+              typeof d?.message === "string" &&
+              range(d.range) &&
+              (d.severity === undefined || [1, 2, 3, 4].includes(d.severity)),
+          ),
+        "Invalid diagnostic response",
+      )
+    } else {
+      check(validReply(action, result, scope), "Invalid language server response")
+    }
+    return response
   } finally {
     await client.stop()
   }

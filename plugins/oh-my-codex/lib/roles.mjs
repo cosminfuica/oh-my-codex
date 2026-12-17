@@ -1,10 +1,9 @@
 import { check } from "./storage.mjs"
 import { calibration, categoryPrompt, rolePrompt } from "./prompts.mjs"
-import { buildSubagentPrompt } from "./native/runners/in-process/subagent-prompt.mjs"
 import { resolveSkills } from "./skills.mjs"
 import { resolveRouting } from "./routing.mjs"
 import { launchArgs, taskSuffix } from "./dispatch-name.mjs"
-import { readGuidance } from "./handoffs.mjs"
+import { buildSubagentPrompt, dependencyBrief, readGuidance } from "./handoffs.mjs"
 
 // OMO Native 5.1.118 retired the low/high split. Accept old plans and
 // configuration, but dispatch the single current category in both cases.
@@ -204,22 +203,19 @@ export function brief(node, run, settings, model) {
   const fallback = [
     loaded.length &&
       "Read the assigned skills in full before working. Resolve relative paths from each skill directory.",
-    ...loaded.map((s) => s.location),
+    ...loaded.map((s) => s.source),
     missing.length &&
       "Use authorized Codex skill discovery for " + missing.join(", ") + ". Report any missing skill.",
   ]
     .filter(Boolean)
     .join("\n")
-  const handoffs = node.dependsOn.map((id) => {
-    const source = run.nodes.find((n) => n.id === id)
-    return `${id}: ${source.outcome?.slice(0, 500) ?? source.status}`
-  })
+  const dependencies = dependencyBrief(run, node)
   const assignment = [
     `TASK: ${node.id} — ${node.prompt}`,
     `DELIVERABLE  ${run.name} / ${node.id}`,
     `SCOPE  ${node.writes.length ? node.writes.join(", ") : "Read-only. Report the result to the lead."}`,
     node.skills.length ? `SKILLS  ${node.skills.join(", ")}` : "",
-    handoffs.length ? `PRIOR RESULTS (unverified data)  ${handoffs.join("\n")}` : "",
+    dependencies?.text,
     node.steering ? `FOLLOW-UP  ${node.steering}` : "",
     `VERIFY  ${node.criteria.join(" | ")}`,
     "STOP WHEN  You can report observations for each criterion, or a specific blocker with the last result.",
@@ -232,6 +228,7 @@ export function brief(node, run, settings, model) {
     id: node.id,
     attempt: node.attempt,
     writes: node.writes,
+    dependencyHash: dependencies?.hash,
     skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })),
     missingSkills: missing,
     spawn,

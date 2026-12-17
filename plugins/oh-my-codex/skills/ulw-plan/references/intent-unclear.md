@@ -28,7 +28,7 @@ Fold a contrarian self-grill into the Plan Consultant spawn: challenge the singl
 <high_accuracy_auto>
 Because the human did not steer, adversarial review SUBSTITUTES for the interview you skipped - this is what catches a bad default. Plan Consultant runs during plan generation as always; after Plan Consultant findings are folded and the plan file is complete, run the plan-reviewer high-accuracy review defined in `full-workflow.md` AUTOMATICALLY - no "do you want a review?" question - and drive it to convergence under the bounded convergence contract in `full-workflow.md`: fix every eligible blocker and resubmit fresh, record ineligible findings as non-blocking notes, and on cap exhaustion stop and ask the user.
 
-TRIVIAL-TIER GUARD: if Classify sized the work Trivial, the auto-Plan Reviewer loop is SUPPRESSED (Plan Consultant still runs once) - a vague-but-tiny request ("clean this up") must not trigger the full adversarial loop. UNCLEAR raises the research-plus-default posture; it does not override the Trivial cost guard for Plan Reviewer.
+Use the authoritative Codex review policy in [ulw-plan](../SKILL.md) for all sizes. Honor an explicit review opt-out and the execution bootstrap exception.
 </high_accuracy_auto>
 
 <approval_gate>

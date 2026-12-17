@@ -1,12 +1,13 @@
 import { realpathSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { config } from "../config.mjs"
-import { check, digest, read, safePath, stat, write } from "../storage.mjs"
+import { check, digest, read, stat, write } from "../storage.mjs"
 import { restrictMemory } from "./settings.mjs"
 
 // Recognize only the standard, reciprocal Git admin layout. Do not execute
 // checkout-supplied Git configuration or derive identity from the remote.
 function pointer(dir, name) {
+  if (stat(join(dir, name))?.nlink !== 1) throw new Error("Ambiguous Git pointer")
   const value = read(dir, name, 8192)?.trim()
   if (!value || /[\0\r\n]/.test(value)) throw new Error("Ambiguous Git pointer")
   return value
@@ -57,19 +58,19 @@ function checkout(root) {
   }
 }
 
-// Preserve the original storage key for upgrades. After the first write in
-// Git mode a different clone reusing that path gets its own storage key.
+// Preserve the original storage key for upgrades. Even path-only notes
+// must not follow a different checkout into the same directory.
 function bindPath(target, stamp) {
   const file = "memory/" + target.project + ".identity"
   const owner = read(target.data, file, 64)
   check(owner === null || /^[a-f0-9]{64}$/.test(owner), "Invalid memory clone binding")
   if (owner && owner !== stamp) {
-    return { ...target, project: digest(target.project + "\0" + (stamp ?? "no-checkout")) }
+    return { ...target, stamp, project: digest(target.project + "\0" + (stamp ?? "no-checkout")) }
   }
-  if (!owner && stamp && target.settings.memoryPolicy.autoIdentity === "git") {
-    return { ...target, claim: { file, stamp } }
+  if (!owner && stamp) {
+    return { ...target, stamp, claim: { file, stamp } }
   }
-  return target
+  return { ...target, stamp }
 }
 
 // Called only under the private identity's writer lock.
@@ -88,7 +89,6 @@ export function scope(ctx, settings, workspaceOnly = false) {
   const local = { ...ctx, settings, shared: false }
   if (!settings.memory || !ctx.data) return local
   const git = settings.memoryPolicy.autoIdentity === "git"
-  if (!git && !stat(safePath(ctx.data, "memory/" + ctx.project + ".identity"))) return local
   const repo = checkout(ctx.root)
   if (git && !workspaceOnly && repo?.main) {
     const primary = config(repo.main, ctx.home, ctx.model)

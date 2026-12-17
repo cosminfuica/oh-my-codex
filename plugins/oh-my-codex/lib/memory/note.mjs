@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs"
+import { isUtf8 } from "node:buffer"
+import { readFileSync, realpathSync } from "node:fs"
+import { relative } from "node:path"
 import { check, digest, now, parts, safePath, slug, stat, string } from "../storage.mjs"
 
 const prefix = "---\nomc-memory-v1: "
@@ -8,9 +10,13 @@ const credentials =
 const encodedSecret =
   /\b(?:npm_[a-z\d]{28,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|authorization:\s*basic\s+[\w+/=]{8,})/i
 const transcript =
-  /<(?:user_message|assistant_message|tool_response|tool_call|environment_context|system-reminder)\b|^\s*(?:user|assistant|system|tool(?: output)?)\s*:\s|(?:^|\n)\s*\{"(?:type":"(?:response_item|event_msg)|role":"(?:assistant|user|tool))"/im
+  /<(?:user_message|assistant_message|tool_response|tool_call|environment_context|system-reminder)\b|^[ \t]*(?:user|assistant|system|tool(?: output)?)\s*:\s|"(?:type"\s*:\s*"(?:response_item|event_msg)|role"\s*:\s*"(?:assistant|user|system|tool))"/im
 export const privatePart =
   /^(?:\.env(?:\..*)?|\.git|\.ssh|\.aws|\.codex|\.oh-my-codex|\.npmrc|\.netrc|id_rsa|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:key|pem|pfx|p12|log|jsonl))$/i
+
+export function sensitive(value) {
+  return credentials.test(value) || encodedSecret.test(value) || transcript.test(value)
+}
 
 function clean(value) {
   check(!credentials.test(value) && !encodedSecret.test(value), "Remove credentials before saving memory")
@@ -24,11 +30,28 @@ function sourceName(path) {
   return segments.join("/")
 }
 
-export function snapshot(root, path) {
+export function snapshot(root, path, inspect = false) {
   const file = safePath(root, sourceName(path))
   const info = stat(file)
-  check(info?.isFile() && info.size <= 1_048_576, "Expected a regular memory source file up to 1 MiB")
-  return { path, hash: digest(readFileSync(file)) }
+  check(
+    info?.isFile() && info.nlink === 1 && info.size <= 1_048_576,
+    "Expected a regular unlinked memory source file up to 1 MiB",
+  )
+  sourceName(relative(root, realpathSync.native(file)))
+  const bytes = readFileSync(file)
+  const current = stat(safePath(root, path))
+  check(
+    current?.ino === info.ino &&
+      current.dev === info.dev &&
+      current.ctimeMs === info.ctimeMs &&
+      bytes.length === info.size,
+    "Memory source changed during read",
+  )
+  if (inspect) {
+    check(bytes.length && isUtf8(bytes) && !bytes.includes(0), "Select nonempty UTF-8 project text")
+    check(!sensitive(bytes.toString()), "Private source contains credentials or transcripts")
+  }
+  return { path, hash: digest(bytes) }
 }
 
 function fields(items = [], label, limit, max) {
@@ -67,7 +90,9 @@ export function candidate(ctx, args, verified) {
       "Distill a short single-paragraph lesson without tool logs",
     )
   }
-  const sources = fields(args.sources, "sources", 4, 240).map((path) => snapshot(ctx.root, sourceName(path)))
+  const sources = fields(args.sources, "sources", 4, 240).map((path) =>
+    snapshot(ctx.root, sourceName(path), args.action === "preview" || args.action === "propose"),
+  )
   const data = metadata({ ...args, kind: verified ? "lesson" : args.kind })
   return { key, text, ...data, sources, origin: verified ? "verified" : "manual", updated: now() }
 }
@@ -92,9 +117,7 @@ export function decode(key, revision, raw) {
       check(sourceName(path) === path && /^[a-f0-9]{64}$/.test(hash), "Invalid memory source")
     }
   }
-  const unsafe = [key, text].some(
-    (value) => credentials.test(value) || encodedSecret.test(value) || transcript.test(value),
-  )
+  const unsafe = [key, text].some(sensitive)
   return {
     key,
     revision,

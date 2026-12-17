@@ -4,11 +4,40 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-export async function memoryChecks({ home, cwd, call, newThread, send, readWorker }) {
+export async function memoryChecks({ home, cwd, call, turn, newThread, send, readWorker }) {
   const personal = join(home, "oh-my-codex", "settings.jsonc")
   const memory = { learning: "auto", auto_identity: "git", worker_recall: true }
   writeFileSync(personal, JSON.stringify({ memory }))
   const note = (action, args = {}) => call("omo_memory", { action, ...args })
+  const projectFact = {
+    key: "manifest",
+    text: "The release manifest requires Marigold531.",
+    sources: ["release.md"],
+  }
+  writeFileSync(join(cwd, "release.md"), projectFact.text)
+  await newThread("preview memory release.md")
+  const before = await note("status")
+  assert.ok((await note("readiness")).ready)
+  const preview = await note("preview", projectFact)
+  assert.deepEqual(await note("status"), before)
+  await assert.rejects(note("propose", { ...projectFact, id: preview.id }), /direct user/)
+  await turn("propose memory " + preview.id)
+  const { pending } = await note("propose", { ...projectFact, id: preview.id })
+  assert.ok(pending)
+  assert.equal((await note("status")).pending, before.pending + 1)
+  const [unapproved] = await newThread("Check the release manifest")
+  assert.ok(!unapproved.includes("Marigold531"))
+  await turn("approve memory " + pending)
+  assert.ok((await note("accept", { id: pending })).changed)
+  const [approved] = await newThread("Check the release manifest")
+  assert.ok(approved.includes("Marigold531"))
+  assert.equal((await note("rebuild")).persistent, false)
+  assert.ok(!(await note("health")).stale.includes(projectFact.key))
+  await turn("Forget the manifest note")
+  await note("forget", { key: projectFact.key })
+  process.stdout.write(
+    "Verified scoped preview, separate proposal and approval, fresh recall and memory health on Codex host\n",
+  )
   const key = "cookie-session"
   const text = "Use the SessionQuartz71 integration check for authentication."
   const secret = "LeadPrivateSlate21"

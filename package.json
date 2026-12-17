@@ -1,6 +1,6 @@
 {
   "name": "oh-my-codex",
-  "version": "0.5.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Native OMO workflows for OpenAI Codex",
   "type": "module",

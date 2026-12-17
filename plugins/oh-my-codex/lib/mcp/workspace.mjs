@@ -1,6 +1,38 @@
+import { readFileSync, realpathSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
-import { check, json, locked, safePath, sessionFile, stat, write } from "../storage.mjs"
+import {
+  check,
+  childBinding,
+  interrupted,
+  json,
+  locked,
+  safePath,
+  sessionFile,
+  stat,
+  write,
+} from "../storage.mjs"
 import { observe } from "../receipts.mjs"
+import { config } from "../config.mjs"
+import { privatePart } from "../memory/note.mjs"
+
+// Never run a project binary, including a PATH alias that points into the checkout.
+export function externalFile(root, file) {
+  if (!isAbsolute(file) || !stat(file)) return false
+  let target
+  try {
+    target = realpathSync(file)
+  } catch {
+    return false
+  }
+  return (
+    stat(target)?.isFile() &&
+    (!root ||
+      [file, target].every((path) => {
+        const rel = relative(root, path)
+        return isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep)
+      }))
+  )
+}
 
 export function inside(root, cwd, name, kind) {
   const rel = relative(root, resolve(cwd, name))
@@ -19,6 +51,20 @@ export function inside(root, cwd, name, kind) {
   return file
 }
 
+export function canRun(ctx) {
+  check(!ctx.interrupted && !ctx.hostVeto, "Thread interrupted or vetoed by the host")
+  if (!ctx.hostBound && !ctx.child) return
+  const child = ctx.child && childBinding(ctx.data, ctx.session)
+  const live = ctx.child ? child?.owner : json(ctx.data, sessionFile(ctx.session))
+  check(
+    live?.cwd === ctx.root &&
+      (ctx.child ? child?.link.turn === ctx.turn : live.session === ctx.session && live.turn === ctx.turn),
+    "Thread changed before operation",
+  )
+  check(!live.hostVeto && !interrupted(ctx.data, live), "Thread interrupted or vetoed by the host")
+  return live
+}
+
 function editable(state) {
   check(
     !state.planOnly && !["plan", "read-only"].includes(state.permission) && !state.interrupted,
@@ -30,37 +76,65 @@ function editable(state) {
 // and again inside the lock immediately before its mutation.
 export function canEdit(ctx) {
   editable(ctx)
-  check(ctx.data, "Apply requires a Codex thread. Use the CLI for previews.")
-  const live = json(ctx.data, sessionFile(ctx.session))
-  check(
-    live?.session === ctx.session && live.cwd === ctx.root && live.turn === ctx.turn,
-    "Thread changed before apply",
-  )
+  check(ctx.hostBound && !ctx.child, "Apply requires a Codex thread. Use the CLI for previews.")
+  const live = canRun(ctx)
   editable(live)
+  return live
 }
 
-// Invalidating receipts here covers MCP edits even when Codex omits a
-// PostToolUse event. A failed second pass might have edited some files.
-export function applyPaths(ctx, cwd, matches) {
-  const files = [...new Set(matches.map((match) => inside(ctx.root, cwd, match.path, "file")))]
-  const names = files.map((file) => {
-    const name = relative(ctx.root, file).split(sep).join("/")
-    check(
-      !/(^|\/)\.(git|codex|agents|oh-my-codex)(\/|$)/i.test(name) && stat(file).nlink === 1,
-      "Cannot apply to control files or hard links",
-    )
-    return name
-  })
+export function editableFile(root, path) {
+  const file = inside(root, root, path, "file")
+  check(
+    !relative(root, file)
+      .split(sep)
+      .some((part) => privatePart.test(part) || /^\.agents$/i.test(part)) && stat(file).nlink === 1,
+    "Cannot apply to control files or hard links",
+  )
+  return file
+}
+
+// Keep the authorization, receipt and writes in the same critical section.
+export function commitEdits(ctx, updates, renamePreview) {
   const file = sessionFile(ctx.session)
-  locked(ctx.data, file + ".lock", () => {
-    const state = json(ctx.data, file)
-    check(
-      state?.session === ctx.session && state.cwd === ctx.root && state.turn === ctx.turn,
-      "Thread changed before apply",
-    )
-    editable(state)
-    observe(ctx, state, {}, names)
-    write(ctx.data, file, state)
+  return locked(ctx.data, file + ".lock", () => {
+    const state = canEdit(ctx)
+    const settings = config(ctx.root, ctx.home, ctx.model)
+    check(renamePreview ? settings.lsp : settings.ast, "Disabled in Oh My Codex settings")
+    if (renamePreview) {
+      check(state.renamePreview === renamePreview, "Rename changed. Request a fresh preview.")
+    }
+    const unchanged = (path, before, mode) => {
+      const target = editableFile(ctx.root, path)
+      const info = stat(target)
+      check(
+        (info.mode & 0o777) === mode &&
+          info.size === Buffer.byteLength(before) &&
+          readFileSync(target).equals(Buffer.from(before)),
+        "Target changed. Request a fresh preview.",
+      )
+    }
+    for (const [path, { before, mode }] of updates) unchanged(path, before, mode)
+    const written = []
+    try {
+      observe(ctx, state, {}, [...updates.keys()])
+      write(ctx.data, file, state)
+      for (const [path, { before, after, mode }] of updates) {
+        unchanged(path, before, mode)
+        check(!interrupted(ctx.data, state), "Thread is interrupted")
+        write(ctx.root, path, after, mode)
+        written.push(path)
+        unchanged(path, after, mode)
+      }
+    } catch (error) {
+      for (const path of written.reverse()) {
+        const { before, after, mode } = updates.get(path)
+        const target = editableFile(ctx.root, path)
+        if ((stat(target).mode & 0o777) === mode && readFileSync(target).equals(Buffer.from(after))) {
+          write(ctx.root, path, before, mode)
+        }
+      }
+      throw error
+    }
+    return written
   })
-  return files
 }

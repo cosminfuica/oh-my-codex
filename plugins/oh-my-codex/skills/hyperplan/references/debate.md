@@ -23,7 +23,7 @@ When done, reply with your findings to the lead using your final response.
 
 ## Round 2
 
-Collect every contribution with stable finding ids and bundle them by author. Send every member the same bundle using the existing agent handle. Each member challenges only other members' claims.
+Collect every contribution with stable finding ids and bundle them by author. Send every member the same bundle through an active handle or a confirmed same-role replacement as described in [Hyperplan](../SKILL.md). Each member challenges only other members' claims.
 
 ```
 <hyperplan-round-2-task>
@@ -123,7 +123,7 @@ Use a new planning context, separate from the five debate roles. Include the ins
 ```text
 [omo:executor:ultrabrain] TASK: Produce an EXECUTABLE work plan from the hyperplan insight bundle below. This is an executable assignment, not a context handoff.
 DELIVERABLE: the executable plan, returned as your final response so the lead can present it directly; or, when the bundle's Open Questions block it, the clarifying questions instead.
-SCOPE: the insight bundle below is your input. It survived an adversarial cross-critique debate (skeptic/validator/architect/creative, plus researcher when the roster had it). Every claim here was either uncontested OR defended/refined under attack — conceded findings were already filtered out. You do NOT need to re-explore the codebase or re-derive the constraints — they are already battle-tested. Your value is plan structure, sequencing, dependency analysis, parallelization opportunities, and explicit verification criteria per task.
+SCOPE: the insight bundle below is your input. It survived an adversarial cross-critique debate (skeptic, validator, architect, creative and researcher). Every claim here was either uncontested OR defended/refined under attack — conceded findings were already filtered out. You do NOT need to re-explore the codebase or re-derive the constraints — they are already battle-tested. Your value is plan structure, sequencing, dependency analysis, parallelization opportunities, and explicit verification criteria per task.
 VERIFY: check the plan against every hard rule below before returning it.
 STOP WHEN: the plan satisfies every hard rule below, or you have returned the clarifying questions.
 

@@ -11,6 +11,7 @@ recipe. Follow every listed entry point for the feature and retain its evidence.
 | [Research audit](research.md)    | Source groups and counter-search determine readiness                                                          | `intake.txt`, `recount.txt`, `book.json`        |
 | [Hook session](hooks.md)         | Prompt context, the Stop reminder for bound work, edit feedback, the planning write guard and fail-open input | `thread.json`                                   |
 | [Codex integration](host.md)     | Hook activation, MCP tools, guarded writes, worker delivery and memory across threads                         | `host.log`                                      |
+| [Release rehearsal](upgrade.md)  | A trusted older CLI and the checkout can read paused work and recover after malformed state                   | `paused.json`, `draft.txt`                      |
 
 ## Baseline
 

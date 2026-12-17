@@ -79,7 +79,7 @@ After each refactoring step:
 
 ## 4.2: Review and Validate Plan
 
-After receiving plan from Plan agent:
+Review the local plan or the plan returned by an authorized planner.
 
 1. **Verify completeness**: All identified files addressed?
 2. **Verify safety**: Each step reversible?

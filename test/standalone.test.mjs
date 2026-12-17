@@ -1,19 +1,160 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { isBuiltin } from "node:module"
 import { dirname, join, relative, resolve } from "node:path"
 import { fixture, plugin, cli } from "./fixture.mjs"
 import { digest, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { tools } from "../plugins/oh-my-codex/lib/tools.mjs"
+import { compare, inspect } from "../scripts/verify-installed.mjs"
 
 const model = "gpt-6.3-astra"
 const isolated = ".oh-my-codex"
 const profile = "oh-my-codex/settings.jsonc"
 
-test("the distributable contains every runtime module, with no external host lookup in skills or code", () => {
-  for (const name of readdirSync(plugin, { recursive: true })) {
-    const file = join(plugin, name),
+test("release identity covers paths and bytes independently of version, location and thread", (t) => {
+  const { temp } = fixture(t)
+  const copy = join(temp, "installed copy")
+  cpSync(plugin, copy, { recursive: true })
+  const { identity, mismatches, unexpected } = compare(copy)
+  assert.deepEqual(mismatches, [])
+  assert.deepEqual(unexpected, [])
+  assert.deepEqual(identity.checkout, identity.cache)
+  assert.match(identity.checkout.digest, /^[0-9a-f]{64}$/)
+  assert.equal(
+    identity.checkout.version,
+    JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")).version,
+  )
+  assert.equal(identity.activeThread, "unknown")
+  assert.match(identity.warning, /stale.*fresh thread/)
+  const file = join(copy, "NOTICE.md")
+  const bytes = readFileSync(file)
+  bytes[0] ^= 1
+  writeFileSync(file, bytes)
+  const changed = compare(copy)
+  assert.deepEqual(changed.mismatches, ["NOTICE.md"])
+  assert.equal(changed.identity.cache.version, identity.checkout.version)
+  assert.notEqual(changed.identity.cache.digest, identity.checkout.digest)
+  renameSync(file, join(copy, "moved.md"))
+  const moved = compare(copy)
+  assert.deepEqual(moved.mismatches, ["NOTICE.md"])
+  assert.deepEqual(moved.unexpected, ["moved.md"])
+  assert.notEqual(moved.identity.cache.digest, changed.identity.cache.digest)
+  writeFileSync(join(copy, "plugin.json"), "{")
+  const corrupt = compare(copy)
+  assert.equal(corrupt.identity.cache.version, null)
+  assert.deepEqual(corrupt.mismatches, ["NOTICE.md", "plugin.json"])
+})
+
+test("installed catalogs require one enabled copy from the same profile and release", async (t) => {
+  const { home } = fixture(t)
+  const name = "oh-my-codex"
+  const pluginId = name + "@" + name
+  const json = (file) => JSON.parse(readFileSync(join(plugin, file), "utf8"))
+  const { version } = json("plugin.json")
+  const cache = join(home, "plugins/cache", name, name, version)
+  cpSync(plugin, cache, { recursive: true })
+  write(home, profile, { oh_my_codex: { ast: false, remote: false } })
+  const summary = {
+    id: pluginId,
+    installed: true,
+    enabled: true,
+    localVersion: version,
+    source: { type: "local", path: plugin },
+  }
+  const mcpServers = Object.keys(json("mcp.json").mcpServers)
+  const skills = readdirSync(join(cache, "skills"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name: s }) => ({
+      name: name + ":" + s,
+      pluginId,
+      enabled: true,
+      path: join(cache, "skills", s, "SKILL.md"),
+    }))
+  const hooks = Object.keys(json("hooks/hooks.json").hooks).map((event) => ({
+    eventName: event[0].toLowerCase() + event.slice(1),
+    pluginId,
+    enabled: true,
+    sourcePath: join(cache, "hooks/hooks.json"),
+    trustStatus: "trusted",
+  }))
+  const server = {
+    name: "oh_my_codex",
+    pluginId,
+    runtimeStatus: null,
+    serverInfo: { name, version },
+    serverCapabilities: { tools: {} },
+    tools: Object.fromEntries(tools.map((tool) => [tool.name, tool])),
+  }
+  const check = (changes = {}) =>
+    inspect(
+      { codexHome: home },
+      (method) =>
+        ({
+          "plugin/read": { plugin: { summary, mcpServers } },
+          "skills/list": { data: [{ skills }] },
+          "hooks/list": { data: [{ hooks }] },
+          "mcpServerStatus/list": { data: [server] },
+          ...changes,
+        })[method],
+      true,
+    )
+  const good = await check()
+  assert.ok(good.complete && good.trusted)
+  assert.equal(good.runtime.filter((s) => s.disabled).length, 3)
+  assert.ok(good.runtime.find((s) => s.serverName === server.name).matched)
+  const registered = (fields) =>
+    check({ "plugin/read": { plugin: { summary: { ...summary, ...fields }, mcpServers } } })
+  await assert.rejects(registered({ enabled: false }), /enable the plugin/)
+  assert.equal((await registered({ localVersion: "stale" })).complete, false)
+  assert.equal((await registered({ source: { type: "local", path: cache } })).complete, false)
+  for (const data of [
+    [server, server],
+    [],
+    [{ ...server, pluginId: "other" }],
+    [{ ...server, serverInfo: { name, version: "stale" } }],
+  ]) {
+    const report = await check({ "mcpServerStatus/list": { data } })
+    assert.equal(report.runtime.find((s) => s.serverName === server.name).matched, false)
+  }
+  for (const rows of [
+    skills.slice(1),
+    [...skills, { ...skills[0], enabled: false }],
+    [{ ...skills[0], path: join(plugin, "skills", "ast-grep", "SKILL.md") }, ...skills.slice(1)],
+  ]) {
+    assert.equal((await check({ "skills/list": { data: [{ skills: rows }] } })).complete, false)
+  }
+  hooks[0].enabled = false
+  assert.equal((await check()).trusted, false)
+  hooks[0].enabled = true
+  hooks[1].sourcePath = join(plugin, "hooks/hooks.json")
+  assert.equal((await check()).complete, false)
+  hooks[0].sourcePath = hooks[1].sourcePath
+  await assert.rejects(check(), /hook source path/)
+})
+
+function parses(source) {
+  const result = spawnSync(process.execPath, ["--check", "--input-type=module"], {
+    input: source,
+    timeout: 5000,
+  })
+  if (result.error) throw result.error
+  return result.status === 0
+}
+
+function checkDistribution(root) {
+  for (const name of readdirSync(root, { recursive: true })) {
+    const file = join(root, name),
       info = lstatSync(file)
     assert.ok(!info.isSymbolicLink(), name)
     if (!info.isFile() || !/\.(?:mjs|js|ts|py|sh|ps1|md|json)$/.test(name)) continue
@@ -31,16 +172,107 @@ test("the distributable contains every runtime module, with no external host loo
       )
     }
     if (!/^(?:bin|lib)[\\/].+\.mjs$/.test(name)) continue
-    for (const [, ref] of text.matchAll(/(?:\bfrom\s+|\b(?:import|require)\s*\(?\s*)["']([^"'\n]+)["']/g)) {
+    const references = /\b(?:from\s*|(?:import|require)\s*\(?\s*)(?=["']([^"'\n]+)["'])/g
+    for (const match of text.matchAll(references)) {
+      const ref = match[1]
       if (isBuiltin(ref)) continue
-      assert.match(ref, /^\.\.?\//, name + " imports " + ref)
-      const target = resolve(dirname(file), ref)
-      assert.ok(
-        !relative(plugin, target).startsWith("..") && lstatSync(target).isFile(),
-        name + " imports " + ref,
-      )
+      try {
+        assert.match(ref, /^\.\.?\//, name + " imports " + ref)
+        const target = resolve(dirname(file), ref)
+        assert.ok(
+          !relative(root, target).startsWith("..") && lstatSync(target).isFile(),
+          name + " imports " + ref,
+        )
+      } catch (error) {
+        // An invalid token before a real reference breaks parsing. In prose or comments it is inert.
+        const probe = text.slice(0, match.index) + "@@" + text.slice(match.index)
+        if (!parses(text) || !parses(probe)) throw error
+      }
     }
   }
+}
+
+test("the distributable contains every runtime module, with no external host lookup in skills or code", () => {
+  checkDistribution(plugin)
+})
+
+test("the package check distinguishes module references from quoted examples and labels", (t) => {
+  const { root, put } = fixture(t)
+  put("lib/local.mjs", "export const local = true")
+  put(
+    "lib/example.mjs",
+    `import"./local.mjs"
+    const action = true ? "import" : "organize"
+    const example = 'import "example" or load from "somewhere"'
+    // require("example")
+    /* import("./missing.mjs") */
+  `,
+  )
+  checkDistribution(root)
+  writeFileSync(join(root, "..", "outside.mjs"), "")
+  for (const source of [
+    'import"external"',
+    "import {\n value\n} from 'external'",
+    'export * from "external"',
+    'await import("external")',
+    'const quote = /"/; await import("external")',
+    'const quote = /"/; require("external")',
+    `const quotes = /["']/; import "external"`,
+    `const quotes = /["']/; export * from 'external'`,
+    String.raw`if (/\//.test(path)) require("external")`,
+    'import "../../outside.mjs"',
+    'const quote = /"/; import "../../outside.mjs"',
+  ]) {
+    put("lib/example.mjs", source)
+    assert.throws(() => checkDistribution(root), /imports (external|\.\.\/\.\.\/outside\.mjs)/, source)
+  }
+  put("lib/example.mjs", 'import "./missing.mjs"')
+  assert.throws(() => checkDistribution(root), { code: "ENOENT" })
+  put("lib/example.mjs", 'const quote = /"/; import "./missing.mjs"')
+  assert.throws(() => checkDistribution(root), { code: "ENOENT" })
+})
+
+test("offline prompt edits reach the worker without provenance data and broken variants fail closed", (t) => {
+  const { temp, root, input, home, data } = fixture(t)
+  const copy = join(temp, "edited plugin")
+  cpSync(plugin, copy, { recursive: true })
+  const env = { HOME: home, PATH: "", CODEX_HOME: home, PLUGIN_DATA: data, PLUGIN_ROOT: copy }
+  const fire = (hook_event_name, extra = {}) =>
+    JSON.parse(
+      execFileSync(process.execPath, [join(copy, "bin/hook.mjs")], {
+        cwd: root,
+        env,
+        encoding: "utf8",
+        timeout: 5000,
+        input: JSON.stringify({ ...input, hook_event_name, model, ...extra }),
+      }),
+    )
+  renameSync(join(copy, "prompts/source-fingerprints.json"), join(temp, "archive.json"))
+  const file = join(copy, "prompts/presets/advisory/gpt-6.3.md")
+  writeFileSync(file, readFileSync(file, "utf8") + "\nLocal prompt edit.\n")
+  assert.match(fire("SessionStart").hookSpecificOutput.additionalContext, /omo-native-preset/)
+  const spawn = () =>
+    fire("PreToolUse", {
+      tool_name: "spawn_agent",
+      tool_input: { message: "[omo:explore] Inspect", task_name: "lookup", fork_turns: "none" },
+    }).hookSpecificOutput
+  assert.equal(spawn().updatedInput.message.split("Local prompt edit.").length, 2)
+  const named = () =>
+    fire("PreToolUse", {
+      tool_name: "spawn_agent",
+      tool_use_id: "try",
+      tool_input: { message: "Inspect", task_name: "omo_explore__quick__lookup", fork_turns: "none" },
+    }).hookSpecificOutput
+  const deny = () => {
+    for (const result of [spawn(), named()]) {
+      assert.equal(result.permissionDecision, "deny")
+      assert.match(result.permissionDecisionReason, /Missing or empty Codex prompt.*advisory/)
+    }
+  }
+  writeFileSync(file, "   ")
+  deny()
+  renameSync(file, join(temp, "broken.md"))
+  deny()
 })
 
 test("a copied plugin without the checkout, a populated PATH or an upstream profile runs hooks, CLI and MCP", (t) => {

@@ -108,7 +108,11 @@ test("a bound execution checkpoint needs its own fresh independent dispatch", (t
   assert.throws(() => complete("T2", "independent"), /fresh/)
   launch("second", "gate-reviewer")
   approve("second", "<verdict>APPROVE</verdict>\nVerified the REJECT case in the fixture.")
-  assert.deepEqual(complete("T2", "second").ready, ["F1"])
+  f.put(".oh-my-codex/evidence/out", "observations")
+  assert.throws(() => complete("T2", "second"), /approval|review/i)
+  launch("fresh", "gate-reviewer")
+  approve("fresh", "<verdict>APPROVE</verdict>\nVerified the REJECT case in the fixture.")
+  assert.deepEqual(complete("T2", "fresh").ready, ["F1"])
 })
 
 test("read native structured plans, CRLF, fences, simple checklists and blocked rows", () => {
@@ -259,6 +263,7 @@ test("standard profile requires independent, real-surface and adversarial receip
     ["run-start", "claimed", "assign", "task-completed"],
   )
   assert.ok(before.at(-1).checkpoint_opened_at)
+  assert.equal(before.at(-1).reviewerSource, "reported")
   assert.deepEqual(before.at(-1).artifact, [".oh-my-codex/evidence/out"])
   put(
     ".oh-my-codex/ulw-execute/ledger.jsonl",
@@ -363,6 +368,36 @@ for (const timing of ["before retry", "before reclaim"]) {
   })
 }
 
+test("a failed checkpoint expiring before retry blocks dependents and retains its failure", (t) => {
+  for (const independent of ["", "- [ ] T4. Independent\r\n  Depends on: none\r\n"]) {
+    const f = fixture(t)
+    const source = plan.replace("## Final", independent + "## Final")
+    f.put(path, source)
+    f.workflow("execute")
+    f.task("claim", { id: "T1" })
+    const evidence = "Probe returned 37"
+    const failure = f.task("fail", { id: "T1", attempt: 1, evidence })
+    assert.equal(failure.status, independent ? "active" : "blocked")
+    expireFirstCheckpoint(f)
+    const retry = () => f.workflow("retry", { id: "T1", reason: "try again" })
+    assert.throws(retry, /expired/)
+    assert.equal(read(f.root, path), source.replaceAll(/\[ \] (T1|T2)/g, "[~] $1"))
+    assert.throws(retry, /expired/)
+    assert.throws(() => f.task("claim", { id: "T1" }), /ready/)
+    assert.deepEqual(f.status().ready, independent ? ["T4"] : ["F1"])
+    const { task, history } = f.status({ id: "T1" })
+    assert.equal(task.status, "blocked")
+    assert.equal(task.attempt, 1)
+    assert.match(task.outcome, /Four-hour.*Probe returned 37/)
+    assert.deepEqual(
+      history.map((e) => e.event),
+      ["claimed", "fail", "block"],
+    )
+    assert.equal(history[1].summary, evidence)
+    assert.equal(f.status({ id: "T2" }).task.blockedBy, "T1")
+  }
+})
+
 test("a running plan checkpoint expires at four hours even on a late success", (t) => {
   const { put, workflow, task, root, status } = fixture(t)
   put(path, plan)
@@ -374,3 +409,62 @@ test("a running plan checkpoint expires at four hours even on a late success", (
   assert.match(read(root, path), /\[~\] T1/)
   assert.throws(() => workflow("retry", { id: "T1", reason: "retry" }), /expired/)
 })
+
+test("recovery does not continue a changed plan or an expired checkpoint", (t) => {
+  for (const change of ["edited", "expired"]) {
+    const f = fixture(t)
+    f.put(path, plan)
+    f.fire("UserPromptSubmit", { prompt: "ulw-execute demo" })
+    const ctx = sessionContext(f.data, f.ctx.session)
+    f.workflow("execute", { plan: "demo" }, ctx)
+    f.task("claim", {}, ctx)
+    if (change === "edited") f.put(path, plan.replace("Ship", "Skip"))
+    else expireFirstCheckpoint(f)
+    assert.deepEqual(f.fire("Stop", { last_assistant_message: "Done" }), {})
+    assert.match(
+      f.fire("SessionStart", { source: "resume" }).hookSpecificOutput.additionalContext,
+      /changed|expired/i,
+    )
+  }
+})
+
+test("delivery flags are remembered as intent only, superseded by local steering", (t) => {
+  const f = fixture(t)
+  f.put(path, plan)
+  f.fire("UserPromptSubmit", { prompt: "ulw-execute demo --make-pr" })
+  const ctx = sessionContext(f.data, f.ctx.session)
+  f.workflow("execute", { plan: "demo" }, ctx)
+  const compact = () => f.fire("SessionStart", { source: "compact" }).hookSpecificOutput.additionalContext
+  const restore = compact()
+  assert.match(restore, /--make-pr/)
+  assert.match(restore, /no permission/)
+  f.fire("UserPromptSubmit", { prompt: "Keep it local. Do not publish." })
+  const local = compact()
+  assert.doesNotMatch(local, /--make-pr/)
+  assert.match(local, /keep local/i)
+  assert.deepEqual(f.fire("Stop", { last_assistant_message: "Done." }), {})
+})
+
+for (const profile of ["standard", "light"]) {
+  test(profile + " final verification checks earlier outputs after scoped handoff", (t) => {
+    const f = fixture(t)
+    f.put(
+      path,
+      "## TODOs\n- [ ] T1. Write\n  Writes: src\n- [ ] T2. Update\n  Writes: src/index\n## Final Verification Wave\n- [ ] F1. Review",
+    )
+    f.put(".oh-my-codex/evidence/out", "observed")
+    f.workflow("execute", { profile })
+    f.task("claim")
+    f.put("src/index", "old")
+    f.put("src/other", "stable")
+    f.task("complete", proof("T1"))
+    f.task("claim")
+    f.put("src/index", "new")
+    f.task("complete", proof("T2"))
+    const { id } = f.task("claim").assignments[0]
+    f.put("src/other", "drift")
+    assert.throws(() => f.task("complete", proof(id)), /stale output/i)
+    f.put("src/other", "stable")
+    assert.equal(f.task("complete", proof(id)).status, "completed")
+  })
+}

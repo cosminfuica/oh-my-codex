@@ -247,7 +247,7 @@ pub async fn find_user(pool: &PgPool, email: &str) -> Result<Option<User>, sqlx:
 }
 ```
 
-`query_as!` checks the SQL against the live database at compile time. To work without a live DB during builds, generate offline metadata: `cargo sqlx prepare`. Commit the resulting `.sqlx/` directory.
+`query_as!` checks the SQL against the live database at compile time. To work without a live DB during builds, generate offline metadata: `cargo sqlx prepare`. Review the resulting `.sqlx/` directory for inclusion in an authorized commit.
 
 Avoid `diesel` (sync-first, heavy DSL), raw `tokio-postgres` (loses type checks), `sea-orm` (more magic, less control).
 

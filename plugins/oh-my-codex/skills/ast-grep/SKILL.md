@@ -15,9 +15,9 @@ This skill ships a Python wrapper at `scripts/ast_grep_helper.py` and platform i
 
 ## Codex execution
 
-Discover `_ast_grep` in Codex and use `search`, `rewrite` or `scan` with workspace-relative paths. For example, call `search` with `{"language":"javascript","pattern":"console.log($$$ARGS)","paths":["src"]}`. Use a preview first and read the complete match set. Only request `apply: true` for an authorized, in-scope change. Review the diff and run the project's checks. Links and control files are excluded from mutation.
+Discover `_ast_grep` in Codex and use `search`, `rewrite` or `scan` with workspace-relative paths. For example, call `search` with `{"language":"javascript","pattern":"console.log($$$ARGS)","paths":["src"]}`. Read the complete preview. Narrow truncated results. For an authorized rewrite or scan repeat the exact request with its `revision` and `apply: true`. Without that token a fresh preview could include another person's edits. On drift inspect the new scope before trying again. Check `ok`, `applied`, the diff and the project's tests. Links and control files are excluded from MCP mutation.
 
-If needed, use the installed CLI or bundled Python wrapper under Codex shell permissions. Confirm that `sg` is ast-grep before invoking it.
+Python is optional. Without it use the MCP tools or an installed ast-grep CLI. Confirm that `sg` is ast-grep first. Shell commands lack MCP revision protection, so use a trusted disposable copy, inspect every edit and apply only the approved changes to unchanged sources. If no binary is available, locate candidates with Codex search, read their context and check a narrow manual patch with project tests. Disclose missing structural coverage. Respect disabled tools and denied actions in every fallback.
 
 ## When to use this skill
 
@@ -70,7 +70,7 @@ The helper does this automatically when you call `replace --apply`. Read `refere
 
 ## The helper script — `scripts/ast_grep_helper.py`
 
-A single-file Python 3 stdlib wrapper. Same on every OS. The agent's default entry point.
+A single-file Python 3 stdlib wrapper. Same on every OS. Optional when Python 3 is installed.
 
 ### `search` — find all matches of a pattern
 
@@ -225,7 +225,7 @@ In priority order:
 2. **Check `--lang`** — `sg` infers from extension; if you pass a `.tsx` file with `--lang ts` (not `tsx`), JSX won't parse.
 3. **Inspect the parsed pattern**: `sg run -p '<pattern>' --lang <lang> --debug-query=ast --stdin <<< '<sample>'`. If it shows `ERROR` nodes, the pattern is malformed.
 4. **Check the AST of the target code**: paste a snippet of the target file as the pattern, `sg run -p '<snippet>' --lang <lang> --debug-query=cst path/to/file 2>&1 >/dev/null | head -40` — the dump goes to stderr and shows the pattern's tree; find the `kind` you're trying to match.
-5. **Try the playground**: <https://ast-grep.github.io/playground.html> — paste code + pattern, see what's happening.
+5. Reduce to a synthetic example locally. Keep project code off third-party services.
 
 Do not blindly retry with variations. Each failure has a reason; surface it.
 
@@ -253,7 +253,7 @@ The full YAML rule schema is in `references/yaml-rules.md`. Project setup (`sgco
 - `sg run --json=compact` produces an array of match objects: `{ file, range: {start, end}, text, replacement?, lines, language, ... }`. Pipe through `jq` for further processing.
 - Without `--json`, `sg` produces human-readable colored output suitable for terminals.
 - The helper's default output is human-readable (file:line:column + match preview). Pass `--json-out` for raw JSON.
-- The helper's `replace` dry-run prints the number of matches, the number of files, and a per-location preview; `--apply` prints only the totals (`APPLIED: rewrote N match(es) across M file(s).`).
+- The helper's `replace` dry-run prints the number of matches, the number of files, and a per-location preview. Treat `--apply` totals as requested replacements until the diff confirms them.
 
 When summarizing for the user, **always include the count of files affected**, not just the count of matches. Users care about blast radius.
 
@@ -273,7 +273,7 @@ When summarizing for the user, **always include the count of files affected**, n
 
 ## Invariants (do not break)
 
-- **Validate before searching.** When emitting a pattern programmatically, call `helper validate` first. It catches the regex-misuse class of mistakes that account for ~70% of "0 matches" debug sessions.
+- **Validate before searching.** When emitting a pattern programmatically, use `helper validate` if available, otherwise test on a known example before searching the project. It catches the regex-misuse class of mistakes that account for ~70% of "0 matches" debug sessions.
 - **Dry-run before applying.** Never run `sg run -r ... --update-all` without first inspecting the matches. The helper's `replace` enforces this by default.
 - **Two-pass writes.** When using `sg` directly to both preview and apply, run two invocations — `--json` ignores `--update-all`.
 - **Single-quote patterns in shell.** `'$VAR'` not `"$VAR"`. The shell expands `$VAR` to the empty string in double quotes, breaking the pattern.

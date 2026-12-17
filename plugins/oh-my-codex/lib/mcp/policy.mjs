@@ -12,7 +12,8 @@ export function enabled(name, profile = profileRoot()) {
   } catch {
     throw new Error("Check your Oh My Codex profile settings before using MCP integrations")
   }
+  const feature = name === "_ast_grep" ? "ast" : "remote"
   return [settings, settings?.["[native]"], settings?.["[codex]"]].every(
-    (layer) => layer?.mcpServers?.[name]?.enabled !== false,
+    (layer) => layer?.mcpServers?.[name]?.enabled !== false && layer?.oh_my_codex?.[feature] !== false,
   )
 }

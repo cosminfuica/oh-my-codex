@@ -1,10 +1,11 @@
+import { readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, normalize } from "node:path"
-import { digest, read } from "./storage.mjs"
+import { check, digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
-import { grades, modelCatalog, preference, readRoute } from "./routing.mjs"
-import { defaultMemory, memorySettings } from "./memory/settings.mjs"
+import { checkModel, grades, modelCatalog, preference, readRoute } from "./routing.mjs"
+import { defaultMemory, memorySettings, withholdMemory } from "./memory/settings.mjs"
 
 const keepStrings = (token) => (token[0] === '"' ? token : " ")
 
@@ -103,20 +104,56 @@ export function settingsText(dir, base) {
   return read(dir, base + "/settings.jsonc", 131_072) ?? read(dir, base + "/settings.json", 131_072)
 }
 
+export const routingFile = ".oh-my-codex/routing.json"
+export const switches = [
+  "presets",
+  "keywords",
+  "rules",
+  "checks",
+  "continuation",
+  "advisor",
+  "diagnostics",
+  "lsp",
+  "ast",
+  "remote",
+  "skills",
+  "commands",
+  "tasks",
+  "feedback",
+  "progress",
+  "fallback",
+  "retention",
+  "reminders",
+  "profiles",
+  "handoff",
+  "attribution",
+  "decisions",
+  "comments",
+]
+
+// Keep the interactive selection separate from hand-edited JSONC, model pins and limits.
+function projectRouting(root) {
+  const raw = read(root, routingFile, 1024)
+  if (raw === null) return {}
+  const value = JSON.parse(raw)
+  check(
+    value?.version === 1 &&
+      Object.keys(value).length === 2 &&
+      ["inherit", "weighted", "reset"].includes(value.routing),
+    "Invalid project routing",
+  )
+  return { selection: value.routing, stamp: digest(raw) }
+}
+
 export function config(root, home, model) {
   const options = {
-    presets: true,
+    ...Object.fromEntries(switches.map((key) => [key, true])),
     modelRouting: false,
-    keywords: true,
     memory: true,
     memoryPolicy: defaultMemory(),
     recall: true,
-    rules: true,
-    checks: true,
-    continuation: true,
-    advisor: true,
     concurrency: 4,
-    diagnostics: true,
+    activity: false,
     claimReceiptNudge: false,
     githubReminder: true,
     disabledSkills: [],
@@ -126,6 +163,8 @@ export function config(root, home, model) {
   const routes = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
   const warnings = []
+  let activityAllowed = true
+  const layersSeen = []
   for (const [dir, base, personal] of [
     [profileRoot(home), "oh-my-codex", true],
     [root, ".oh-my-codex", false],
@@ -133,12 +172,27 @@ export function config(root, home, model) {
     if (!dir) continue
     try {
       const text = settingsText(dir, base)
-      if (!text) continue
+      layersSeen.push(text === null ? null : digest(text))
+      if (text === null) continue
       const settings = parseConfig(text)
       const layers = [settings, settings["[native]"], settings["[codex]"]]
       const bundled = layers.some((layer) => layer?.oh_my_codex?.custom_prompts === false)
       for (const layer of layers) {
-        if (!layer) continue
+        if (layer === undefined) continue
+        for (const section of [layer, layer?.oh_my_codex]) {
+          check(
+            section === undefined || (section && typeof section === "object" && !Array.isArray(section)),
+            "Invalid settings section",
+          )
+        }
+        const attribution = layer.oh_my_codex?.attribution
+        check(attribution === undefined || typeof attribution === "boolean", "Expected boolean attribution")
+        const allowed = layer.oh_my_codex?.allowed_models
+        if (allowed !== undefined) {
+          check(Array.isArray(allowed) && allowed.length, "Expected nonempty allowed_models")
+          const ids = new Set(allowed.map(checkModel))
+          options.allowedModels = options.allowedModels?.filter((id) => ids.has(id)) ?? [...ids]
+        }
         if (typeof layer.oh_my_codex?.model_routing === "boolean") {
           options.modelRouting = layer.oh_my_codex.model_routing
         }
@@ -198,17 +252,10 @@ export function config(root, home, model) {
           options.keywords = false
         }
         // A checkout cannot turn an opted-out feature back on.
-        memorySettings(options, layer.memory, personal, warnings)
-        for (const key of [
-          "presets",
-          "keywords",
-          "recall",
-          "rules",
-          "checks",
-          "continuation",
-          "advisor",
-          "diagnostics",
-        ]) {
+        memorySettings(options, layer, personal, warnings)
+        if (layer.oh_my_codex?.activity === false) activityAllowed = false
+        if (personal && layer.oh_my_codex?.activity === true) options.activity = true
+        for (const key of switches) {
           if (layer.oh_my_codex?.[key] === false) options[key] = false
         }
         const format = layer.formatOnMutation
@@ -234,20 +281,52 @@ export function config(root, home, model) {
         if (Number.isInteger(cap) && cap >= 1 && cap <= 32) options.concurrency = cap
       }
     } catch (error) {
+      // An unreadable layer could contain a restriction. Never recover by widening it.
+      options.allowedModels = []
+      options.invalid = true
+      activityAllowed = false
+      options.lsp = options.ast = options.remote = false
+      delete options.commentChecker
       warnings.push(
         `Check ${dir}/${base}/settings.json[c]: ${error instanceof SyntaxError ? "invalid JSONC" : error.message}`,
       )
-      options.recall = false
-      options.memoryPolicy = defaultMemory(options.memoryPolicy)
+      withholdMemory(options, personal)
       options.continuation = false
     }
   }
+  options.activity &&= activityAllowed
+  options.inheritedRouting = options.modelRouting
+  let stamp
+  if (root) {
+    try {
+      const selected = projectRouting(root)
+      stamp = selected.stamp
+      if (selected.selection && selected.selection !== "reset") {
+        options.projectRouting = selected.selection
+        options.modelRouting = selected.selection === "weighted"
+      }
+    } catch {
+      options.invalid = true
+      options.allowedModels = []
+      warnings.push("Invalid project routing. Repair " + routingFile + " before dispatch.")
+    }
+  }
+  if (!options.profiles) options.modelRouting = false
+  if (!options.skills) {
+    const names = readdirSync(new URL("../skills/", import.meta.url), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+    options.disabledSkills = [...new Set([...options.disabledSkills, ...names])]
+  }
+  if (!options.comments) delete options.commentChecker
   if (options.disabledSkills.includes("memory")) options.memory = false
+  const revision = digest(JSON.stringify([layersSeen, stamp]))
   return {
     ...options,
+    revision,
     efforts,
     routes,
-    catalog: modelCatalog(profileRoot(home)),
+    catalog: modelCatalog(profileRoot(home), options.allowedModels),
     personas,
     warnings,
   }

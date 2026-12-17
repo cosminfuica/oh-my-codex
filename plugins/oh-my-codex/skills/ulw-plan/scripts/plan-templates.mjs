@@ -151,6 +151,7 @@ Your next move: <fill - e.g. approve, or run a high-accuracy review>. Full execu
   What to do / Must NOT do: <...>
   Closes: GAP-<n>
   Writes: <workspace-relative paths, comma-separated, or none>
+  Recommended task executor category: <category>
   Depends on: <comma-separated task ids or none>
   Parallelization: Wave <N> | Blocked by: <...> | Blocks: <...>
   References (executor has NO interview context - be exhaustive): <src/path:lines>

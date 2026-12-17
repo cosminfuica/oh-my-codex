@@ -115,6 +115,7 @@ function buildLedger(now, args, goal, qualityGate, codexGoal, aggregateCompletio
   }
   if (codexGoal !== undefined) entry.codexGoal = codexGoal
   if (qualityGate !== undefined) entry.qualityGate = qualityGate
+  if (goal.verification !== undefined) entry.verification = goal.verification
   if (goal.blockerSignature !== undefined) entry.blockerSignature = goal.blockerSignature
   if (goal.blockerOccurrenceCount !== undefined) entry.blockerOccurrenceCount = goal.blockerOccurrenceCount
   if (goal.requiredExternalDecision !== undefined)
@@ -132,6 +133,7 @@ export async function checkpointUlwLoop(repoRoot, args, scope, dependencies) {
     let codexGoal
     let nextActions = []
     let warnings = []
+    let verification
     if (args.status === "complete") {
       const aggregate = codexGoalMode(plan) === "aggregate"
       const final = isFinalRunCompletionCandidate(plan, goal)
@@ -190,6 +192,7 @@ export async function checkpointUlwLoop(repoRoot, args, scope, dependencies) {
         }
       }
       if (codexValidationError !== undefined) throw codexValidationError
+      verification = await dependencies?.hooks?.verifyCheckpoint?.(plan, goal, qualityGate)
       goal.status = "complete"
       goal.completedAt = now
       goal.evidence = evidence
@@ -198,6 +201,8 @@ export async function checkpointUlwLoop(repoRoot, args, scope, dependencies) {
       clearGoalBlockerFields(goal)
       if (plan.activeGoalId === goal.id) delete plan.activeGoalId
     } else applyBlockedOrFailed(goal, plan, args.status, evidence, now)
+    if (verification === undefined) delete goal.verification
+    else goal.verification = verification
     goal.updatedAt = now
     if (aggregateCompletion !== undefined) plan.aggregateCompletion = aggregateCompletion
     if (aggregateCompletion !== undefined)

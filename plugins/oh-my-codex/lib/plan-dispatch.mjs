@@ -1,5 +1,6 @@
 import { buildPlanReviewPrompt } from "./native/tools/task/plan-review-contract.mjs"
 import { launchArgs } from "./dispatch-name.mjs"
+import { compatibleReport } from "./receipts.mjs"
 import { workerProfile } from "./roles.mjs"
 import { check, digest, json, locked, read, sessionFile, write } from "./storage.mjs"
 
@@ -71,9 +72,13 @@ export function observeVerdict(state, job, event) {
     : (state.reviewSpawns?.findLast(matches) ?? state.reviewStarts?.findLast(matches))
   if (!event.agent_id || !record || record.stopped || record.failure) return
   record.stopped = true
-  const reply = event.last_assistant_message?.trim() ?? ""
-  const labels = [...reply.matchAll(/\[(OKAY|REJECT|INVALID ASSIGNMENT)\]/g)]
-  if (record.delivery && !reply.endsWith("\nOMO neutral review " + record.delivery)) return
-  if (labels.length !== 1 || !/^(?:\*\*)?\[(?:OKAY|REJECT)\](?:\*\*)?(?:\s|$)/.test(reply)) return
-  record.verdict = labels[0][1] === "OKAY" ? "approved" : "changes_requested"
+  if (typeof event.last_assistant_message !== "string") return
+  const reply = event.last_assistant_message.trim()
+  const receipt = record.delivery ? "\nOMO neutral review " + record.delivery : ""
+  const header = /^(?:\*\*)?\[(OKAY|REJECT)\](?:\*\*)?(?=\s|$)/.exec(reply)
+  if (!header || !reply.endsWith(receipt)) return
+  const body = reply.slice(header[0].length, reply.length - receipt.length)
+  if (/\[(OKAY|REJECT|INVALID ASSIGNMENT)\]/.test(body)) return
+  if (header[1] === "OKAY" && !compatibleReport(body)) return
+  record.verdict = header[1] === "OKAY" ? "approved" : "changes_requested"
 }

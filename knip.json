@@ -2,11 +2,14 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     ".agents/skills/verify-oh-my-codex/verify.mjs",
+    "scripts/package.mjs",
     "plugins/oh-my-codex/bin/{format,hook,server}.mjs",
     "plugins/oh-my-codex/skills/coding-agent-sessions/scripts/sessions.mjs",
+    "plugins/oh-my-codex/skills/git/scripts/attribution.mjs",
+    "plugins/oh-my-codex/skills/ultimate-browsing/scripts/inspect.mjs",
+    "plugins/oh-my-codex/skills/x-search/scripts/search.mjs",
     "plugins/oh-my-codex/skills/init-deep/scripts/inventory.mjs",
     "plugins/oh-my-codex/skills/lsp-setup/scripts/lsp.mjs",
-    "scripts/{native-*,compare-*,capture-native}.mjs",
     "test/*.test.mjs",
     "test/benchmark/grade*.mjs"
   ],

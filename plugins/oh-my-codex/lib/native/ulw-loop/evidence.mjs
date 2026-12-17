@@ -46,7 +46,7 @@ function nonEmptyEvidence(evidence) {
   const trimmed = evidence.trim()
   return trimmed || ulwLoopFail("Evidence must be a non-empty string.", "ULW_LOOP_EVIDENCE_REQUIRED", {})
 }
-export async function recordEvidence(repoRoot, args, scope) {
+export async function recordEvidence(repoRoot, args, scope, hooks) {
   return withUlwLoopMutationLock(repoRoot, scope, async () => {
     const plan = await readUlwLoopPlan(repoRoot, scope)
     const goal = findGoal(plan, args.goalId)
@@ -62,6 +62,8 @@ export async function recordEvidence(repoRoot, args, scope) {
     if (args.notes !== undefined) criterion.notes = args.notes
     if (artifacts !== undefined) criterion.artifacts = artifacts
     else delete criterion.artifacts
+    delete criterion.proof
+    if (hooks?.captureEvidence) criterion.proof = await hooks.captureEvidence(criterion, goal, plan)
     goal.updatedAt = capturedAt
     plan.updatedAt = capturedAt
     const ledgerEntry = {
@@ -72,6 +74,7 @@ export async function recordEvidence(repoRoot, args, scope) {
       criterionStatus: args.status,
       evidence,
       capturedEvidence: evidence,
+      ...(criterion.proof === undefined ? {} : { proof: criterion.proof }),
       ...(artifacts === undefined
         ? {}
         : {
@@ -118,6 +121,7 @@ export async function markCriteriaPendingResetForGoal(repoRoot, goalId, scope) {
       delete criterion.capturedAt
       delete criterion.notes
       delete criterion.artifacts
+      delete criterion.proof
     }
     goal.updatedAt = now
     plan.updatedAt = now

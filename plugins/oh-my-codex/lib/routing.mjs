@@ -13,7 +13,7 @@ export function checkModel(value) {
 
 // Only take listed Codex ids and their effort grades from the local catalog.
 // No plugin calls a provider, looks up auth, or accepts an endpoint in a route.
-export function modelCatalog(dir) {
+export function modelCatalog(dir, allowedModels) {
   let catalog
   return () => {
     if (catalog) return catalog
@@ -21,17 +21,26 @@ export function modelCatalog(dir) {
     try {
       const raw = read(dir, "models_cache.json", 8 * 1024 * 1024)
       if (raw) {
-        const { models } = JSON.parse(raw)
+        const { models, fetched_at } = JSON.parse(raw)
+        if (allowedModels) {
+          const age = Date.now() - Date.parse(fetched_at)
+          check(typeof fetched_at === "string" && age >= 0 && age <= 300_000, "Stale catalog")
+        }
         if (Array.isArray(models)) {
+          const seen = new Set()
           for (const m of models) {
-            if (m?.visibility !== "list" || !modelSlug.test(m.slug) || typeof m.slug !== "string") continue
+            if (typeof m?.slug !== "string" || !modelSlug.test(m.slug)) continue
+            if (allowedModels) {
+              if (!allowedModels.includes(m.slug)) continue
+              check(!seen.has(m.slug), "Ambiguous catalog")
+              seen.add(m.slug)
+            }
+            if (m.visibility !== "list") continue
             const levels = Array.isArray(m.supported_reasoning_levels)
               ? m.supported_reasoning_levels.map((x) => x?.effort)
               : []
-            entries.set(
-              m.slug,
-              grades.filter((g) => levels.includes(g)),
-            )
+            const supported = grades.filter((g) => levels.includes(g))
+            if (!allowedModels || supported.length) entries.set(m.slug, supported)
           }
         }
       }
@@ -91,36 +100,6 @@ function supported(model, levels) {
   return grades.slice(0, 4)
 }
 
-function chooseModel(target, settings, parent) {
-  const { pinned, inherit, chain, role, category, warnings } = target
-  if (pinned !== undefined) {
-    checkModel(pinned)
-    const listed = settings.catalog()
-    check(
-      !listed.size || listed.has(pinned) || pinned === parent,
-      "Explicit model is unavailable in this Codex catalog",
-    )
-  }
-  if (inherit) return parent
-  if (pinned !== undefined) return pinned
-  if (chain?.length) {
-    const catalog = settings.catalog()
-    const first = chain.find((c) => catalog.has(c.model) || c.model === parent)
-    if (!first || first !== chain[0]) {
-      warnings.push(
-        first
-          ? "Preferred worker model is unavailable. Using " + first.model + "."
-          : "No configured model is available in the Codex catalog. Keeping the parent model.",
-      )
-    }
-    return first?.model ?? parent
-  }
-  if (!settings.modelRouting) return parent
-  const selected = byCategory(role, category, settings.catalog())
-  if (!selected) warnings.push("No matching Codex model family is listed. Keeping the parent model.")
-  return selected ?? parent
-}
-
 function routeGrade(item, model, otherwise) {
   if (!item) return otherwise
   const match = item.chain.find((c) => c.model === model)
@@ -134,20 +113,58 @@ export function resolveRouting(request, settings, defaults) {
   const lane = settings.routes.categories[category]
   const ordered = role === "executor" ? [lane, agent] : [agent, lane]
   const chain = ordered.find((item) => item?.chain.length)?.chain
-  const model = chooseModel(
-    { role, category, pinned: request.model, inherit: request.inherit, chain, warnings },
-    settings,
-    parent,
-  )
   const catalog = settings.catalog()
-  const legacy = !catalog.size && !model
-  const options = settings.efforts
-  const own = routeGrade(agent, model, options.agents[role]) ?? (legacy ? options.agents[role] : undefined)
-  const shared =
-    routeGrade(lane, model, options.categories[category]) ??
-    (legacy ? options.categories[category] : undefined)
-  const configured = role === "executor" ? (shared ?? own) : (own ?? native ?? shared)
-  const requested = request.reasoning_effort ?? configured ?? standard
+  const restricted = settings.allowedModels !== undefined
+  if (restricted) {
+    check(settings.allowedModels.length, "Empty or invalid allowed_models restriction. Check settings.")
+    check(catalog.size, "No allowed worker model with supported effort in a fresh Codex catalog.")
+  }
+  const pinned = request.model
+  if (pinned !== undefined) {
+    checkModel(pinned)
+    check(
+      catalog.has(pinned) || (!restricted && (!catalog.size || pinned === parent)),
+      "Explicit model is unavailable in this Codex catalog",
+    )
+  }
+  const fixed = pinned !== undefined || request.inherit
+  const weighted = !fixed && !chain && settings.modelRouting
+  let preferred = pinned ?? chain?.[0].model ?? parent
+  if (request.inherit) preferred = parent
+  if (weighted) {
+    const family = byCategory(role, category, catalog)
+    if (!family) warnings.push("No matching Codex model family is listed.")
+    preferred = family ?? parent
+  }
+  const choices = fixed
+    ? [preferred]
+    : [...(chain?.map((c) => c.model) ?? [preferred]), parent, ...(settings.allowedModels ?? [])]
+  const compatible = (id) =>
+    catalog.get(id)?.length &&
+    (request.reasoning_effort === undefined || catalog.get(id).includes(request.reasoning_effort))
+  const candidates = [...new Set(choices)].filter((id) =>
+    restricted ? compatible(id) : catalog.has(id) || id === parent || id === pinned,
+  )
+  check(candidates.length, "The model or explicit reasoning effort is not supported by any allowed route.")
+  const [model, ...alternatives] = candidates
+  if (preferred !== model) {
+    warnings.push(
+      "Preferred model or effort is unavailable. " +
+        (model === parent ? "Keeping the parent model." : "Using " + model + "."),
+    )
+  }
+
+  function requestedGrade(id) {
+    const legacy = !catalog.size && !id
+    const options = settings.efforts
+    const own = routeGrade(agent, id, options.agents[role]) ?? (legacy ? options.agents[role] : undefined)
+    const shared =
+      routeGrade(lane, id, options.categories[category]) ??
+      (legacy ? options.categories[category] : undefined)
+    const configured = role === "executor" ? (shared ?? own) : (own ?? native ?? shared)
+    return request.reasoning_effort ?? configured ?? standard
+  }
+  const requested = requestedGrade(model)
   const allowed = supported(model, catalog.get(model))
   if (request.reasoning_effort !== undefined) {
     check(
@@ -159,5 +176,11 @@ export function resolveRouting(request, settings, defaults) {
   if (effort !== requested) {
     warnings.push("Requested " + requested + " is unavailable for this worker. Using " + effort + ".")
   }
-  return { model, effort, ...(warnings.length ? { warnings } : null) }
+  const routing = {
+    requested: { model: preferred ?? null, effort: requestedGrade(preferred) },
+    selected: { model: model ?? null, effort },
+    restricted,
+    alternatives: alternatives.filter(compatible),
+  }
+  return { model, effort, routing, ...(warnings.length ? { warnings } : null) }
 }

@@ -25,10 +25,11 @@ relative to `plugins/oh-my-codex/`. Suite `x` means `test/x.test.mjs`. Run suite
 | `bin/server.mjs`, `lib/{tools,tool-catalog,tool-schema}.mjs`, `lib/mcp/` | `hooks host` | `mcp`, `local-tools`, `coverage`, `lsp`, `read` |
 | `lib/{roles,routing,agent-spawn,desktop,handoffs,dispatch-name,worker-identity}.mjs` | `host` (30-70 s) | `routing`, `dispatch`, `plan-dispatch` |
 | `lib/memory.mjs`, `lib/memory/` | `host` | every `memory-*` suite |
+| Version or stored run compatibility | [`--rev <trusted-commit> upgrade`](features/upgrade.md), then `host` | `standalone`, `workflow` |
 | `lib/{config,storage}.mjs`, manifests, bundled skills, or unsure | `cli` (~2 s), then `gate` | the full `npm test` |
 
-Run `gate` once before handing off (~1.5 min). It covers CI's static checks, the Node suite and every
-journey.
+Run `gate` once before handing off (~1.5 min). It covers CI's static checks, the Node suite and
+`all`. Rehearse a release separately with `upgrade`, which executes a trusted earlier revision.
 
 ## Launch
 

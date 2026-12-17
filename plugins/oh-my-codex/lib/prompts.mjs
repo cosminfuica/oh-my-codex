@@ -1,20 +1,18 @@
-import { readFileSync } from "node:fs"
-import {
-  resolveDeepCategoryPromptAppend,
-  resolveUltrabrainCategoryPromptAppend,
-  resolveUnspecifiedHighCategoryPromptAppend,
-} from "./native/category/selectors.mjs"
+import { fileURLToPath } from "node:url"
+import { check, read } from "./storage.mjs"
 
+const root = fileURLToPath(new URL("../", import.meta.url))
 const cache = new Map()
 function load(relative) {
   if (!cache.has(relative)) {
-    cache.set(relative, readFileSync(new URL("../" + relative, import.meta.url), "utf8").trim())
+    const body = read(root, relative, 131_072)?.trim()
+    check(body, "Missing or empty Codex prompt: " + relative)
+    cache.set(relative, body)
   }
   return cache.get(relative)
 }
 
-// The mapping follows Senpi's automatic resolver. Use the host defaults when
-// the pinned release has no preset, rather than silently changing the model.
+// Unlisted models keep the host defaults.
 export function presetFor(model) {
   if (typeof model !== "string") return
   const slug = model.toLowerCase().replaceAll(/\s+/g, "-")
@@ -28,7 +26,7 @@ export function presetFor(model) {
   return version === "gpt-5.3" ? "gpt-5.3-codex" : version
 }
 
-// Senpi's presetCoreName: a base GPT-6 Astra id renders the GPT-6.2 core under
+// A base GPT-6 Astra id renders the GPT-6.2 core under
 // the gpt-6-astra name. Other ids with that preset keep the gpt-6-astra core.
 export function presetCore(model) {
   const name = presetFor(model)
@@ -36,17 +34,19 @@ export function presetCore(model) {
   return name === "gpt-6-astra" && base.test(model.toLowerCase().replaceAll(/\s+/g, "-")) ? "gpt-6.2" : name
 }
 
-const sources = JSON.parse(load("prompts/source-fingerprints.json"))
-const variants = new Map(
-  Object.entries(sources.models).map(([id, entry]) => [entry.core ?? entry.preset, sources.workers[id]]),
-)
+// Dedicated worker cores exist for both GPT-6 lanes and early GPT-5 advisory jobs.
+function variantDirectory(core, kind) {
+  if (kind === "lead" || kind === "category") return ""
+  check(kind === "advisory" || kind === "reviewer", "Unknown Codex prompt variant")
+  if (core.startsWith("gpt-6") || (kind === "advisory" && /^gpt-5\.[234]/.test(core))) return kind + "/"
+  return ""
+}
 
 export function calibration(model, kind = "lead") {
   const name = presetFor(model)
   if (!name) return ""
   const core = presetCore(model)
-  const variant = variants.get(core)?.[kind]?.variant ?? "lead"
-  const prefix = variant === "lead" ? "" : variant + "/"
+  const prefix = variantDirectory(core, kind)
   return [
     `<omo-native-preset name="${name}">`,
     load("prompts/presets/" + prefix + core + ".md"),
@@ -72,13 +72,11 @@ export function callerGuidance() {
 }
 
 export function categoryPrompt(category, model) {
-  const name =
-    category === "deep"
-      ? resolveDeepCategoryPromptAppend(model)
-      : category === "ultrabrain"
-        ? resolveUltrabrainCategoryPromptAppend(model)
-        : category === "unspecified-high"
-          ? resolveUnspecifiedHighCategoryPromptAppend(model)
-          : category
-  return load("prompts/categories/" + name + ".md")
+  const id = model?.split("/").at(-1)?.toLowerCase() ?? ""
+  const classic =
+    !id.includes("gpt-6") &&
+    (category === "deep"
+      ? !/gpt-5[.-][56]/.test(id)
+      : category === "ultrabrain" || category === "unspecified-high")
+  return load("prompts/categories/" + category + (classic ? "-classic" : "") + ".md")
 }

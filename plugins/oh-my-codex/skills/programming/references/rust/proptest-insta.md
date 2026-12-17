@@ -238,11 +238,11 @@ When a property fails, proptest reduces the input to a minimal counter-example. 
 
 ## Regression corpus
 
-When a property test fails, proptest writes the failing input to `proptest-regressions/<test_name>.txt`. Commit this directory. Future runs replay these failing inputs first, so the bug stays fixed forever.
+When a property test fails, proptest writes the failing input to `proptest-regressions/<test_name>.txt`. Retain this directory for review. Future runs replay these failing inputs first, so the bug stays fixed forever.
 
 ```
 proptest-regressions/
-└── parse_color.txt   # commit this
+└── parse_color.txt   # retain for replay
 ```
 
 ## Insta — setup
@@ -349,7 +349,7 @@ fn with_filters() {
 
 1. Write the test, run it. First run creates `.snap.new`.
 2. `cargo insta review` → interactive UI. Show diff, accept/reject.
-3. Accepted snapshots commit to the repo.
+3. Review accepted snapshots and include them only in an authorized commit.
 4. Refactor code. Tests run; mismatches show as diffs.
 5. If the new output is correct, `cargo insta accept` (or selective `review`). If wrong, fix the code.
 
@@ -426,7 +426,7 @@ But honestly, this is rarely a fit. Proptest tests properties, insta tests outpu
     cargo nextest run --all-features --test-threads 1
 ```
 
-When a proptest finds a new failure, the regression file appears as a git diff - check it in.
+When a proptest finds a new failure, the regression file appears in the diff. Keep it for replay and review.
 
 ## What proptest cannot do
 

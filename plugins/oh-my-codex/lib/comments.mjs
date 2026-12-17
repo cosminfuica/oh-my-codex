@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process"
 import { realpathSync } from "node:fs"
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path"
+import { dirname, relative, resolve, sep } from "node:path"
 import { extractApplyPatchEdits } from "./native/comment-checker/apply-patch-edits.mjs"
+import { externalFile } from "./mcp/workspace.mjs"
+import { editStamp } from "./rules.mjs"
 import { safePath, stat } from "./storage.mjs"
 
 function changes(event) {
@@ -20,12 +22,9 @@ function changes(event) {
 
 function executable(root, path) {
   try {
+    if (!externalFile(root, path)) return
     const file = realpathSync(path)
-    for (const candidate of [path, file]) {
-      const rel = relative(root, candidate)
-      if (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep)) return
-    }
-    if (stat(file)?.isFile()) return file
+    if (stat(file)?.nlink === 1) return file
   } catch {
     /* Missing personal tool. Never search the project for a replacement. */
   }
@@ -35,19 +34,25 @@ function executable(root, path) {
 // Do not insert the checker's whole prompt or untrusted source into context.
 // Limit synchronous work to part of the five-second PostToolUse budget.
 export function commentFeedback(ctx, state, event, files, path) {
-  if (state.checkerUnavailable === path) return ""
+  const unavailable = state.checkerUnavailable === path
   const file = executable(ctx.root, path)
   const disable = () => {
     state.checkerUnavailable = path
+    if (unavailable) return ""
     return "Configured comment-checker unavailable. Check your personal binary setting. Built-in patch warnings remain active."
   }
   if (!file) return disable()
+  if (JSON.stringify(event.tool_input ?? {}).length > 262_144) {
+    return "Comment check incomplete. Review the large edit directly."
+  }
   const feedback = []
   const reported = new Set(state.commentReports)
   const deadline = Date.now() + 1200
   for (const { filePath, before, after } of changes(event)) {
     const name = relative(ctx.root, resolve(ctx.root, filePath)).split(sep).join("/")
-    if (!files.includes(name) || reported.has(name) || typeof after !== "string" || !after.trim()) continue
+    if (!files.includes(name) || typeof after !== "string" || !after.trim()) continue
+    const key = editStamp(ctx.root, name)
+    if (!key || reported.has(key)) continue
     let target
     try {
       target = safePath(ctx.root, name)
@@ -84,12 +89,13 @@ export function commentFeedback(ctx, state, event, files, path) {
       maxBuffer: 65_536,
       killSignal: "SIGKILL",
     })
-    if (result.error || ![0, 2].includes(result.status)) {
+    if (result.error || ![0, 2].includes(result.status) || (result.status === 2 && !result.stderr?.trim())) {
       feedback.push(disable())
       break
     }
-    if (result.status === 2 && result.stderr?.trim()) {
-      reported.add(name)
+    delete state.checkerUnavailable
+    if (result.status === 2) {
+      reported.add(key)
       const lines = [...result.stderr.matchAll(/<comment line-number="(\d+)"/g)]
         .map((m) => Number(m[1]))
         .slice(0, 20)

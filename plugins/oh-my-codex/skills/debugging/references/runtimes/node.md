@@ -74,7 +74,7 @@ node --inspect-brk=9229 --import tsx index.ts
 node --inspect=9229 --import tsx index.ts
 
 # If user prefers invoking tsx directly, this also works but is less explicit:
-NODE_OPTIONS='--inspect-brk=9229' npx tsx index.ts
+NODE_OPTIONS='--inspect-brk=9229' ./node_modules/.bin/tsx index.ts
 
 # ⚠️ tsx watch + inspector = inspector reloads per file change
 # Debug without watch:

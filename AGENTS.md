@@ -10,13 +10,13 @@ state and packaged skills. It runs from source on Node 22.14+ with no build step
 
 ## Structure
 
-| Path                                                                             | Responsibility                                                                      |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [.agents/plugins/marketplace.json](.agents/plugins/marketplace.json)             | Local marketplace entry pointing at the installable directory                       |
-| [plugins/oh-my-codex/](plugins/oh-my-codex/)                                     | Entire distribution, including manifests, runtime, prompts, skills and notices      |
-| [scripts/](scripts/)                                                             | Maintainer tools for source imports, comparison, installed catalogs and live probes |
-| [test/](test/)                                                                   | Node suites, disposable Codex host, captured registrations and benchmark replays    |
-| [.agents/skills/verify-oh-my-codex/](.agents/skills/verify-oh-my-codex/SKILL.md) | Checkout-only verification and feature recipes                                      |
+| Path                                                                             | Responsibility                                                                   |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [.agents/plugins/marketplace.json](.agents/plugins/marketplace.json)             | Local marketplace entry pointing at the installable directory                    |
+| [plugins/oh-my-codex/](plugins/oh-my-codex/)                                     | Entire distribution, including manifests, runtime, prompts, skills and notices   |
+| [scripts/](scripts/)                                                             | Installed file and catalog comparison, optional live MCP probe                   |
+| [test/](test/)                                                                   | Node suites, disposable Codex host, captured registrations and benchmark replays |
+| [.agents/skills/verify-oh-my-codex/](.agents/skills/verify-oh-my-codex/SKILL.md) | Checkout-only verification and feature recipes                                   |
 
 Read [plugins/AGENTS.md](plugins/AGENTS.md) before changing the distribution and
 [test/AGENTS.md](test/AGENTS.md) when working with fixtures or host tests.
@@ -53,7 +53,8 @@ server also loads its selected tool set dynamically.
 Run from the checkout root. The CLI uses the current directory as its workspace.
 Use Git for the tests and project memory. Match [CI](.github/workflows/static-checks.yml)
 with Node 24 and the locked npm dependencies. On Node 22 the development tools need
-22.18 or newer. CI runs only the three static checks after a clean dependency install.
+22.18 or newer. CI runs three static checks after a clean dependency install. Separate jobs run
+offline contracts, historical replay and CLI journeys, and a pinned Codex host with loopback replies.
 
 ```sh
 npm run omc -- doctor
@@ -71,7 +72,7 @@ npm run test:codex
 - `npm run test:codex` needs Codex on PATH and local loopback access. It uses synthetic model replies.
   The `check` script chains the Node suite and this host test. There is no separate type-check script.
 - For a configured installation, `npm run verify:installed -- --runtime --strict` checks matching files,
-  hook trust and enabled tool catalogs. It leaves trust unchanged. Start a fresh thread after an upgrade.
+  hook trust and enabled tool catalogs. It leaves trust unchanged. Follow [upgrade and rollback](docs/operations.md#upgrade-and-rollback) and verify a fresh thread.
 
 ## Conventions and pitfalls
 
@@ -79,10 +80,10 @@ npm run test:codex
   the checkout, npm packages or a separate OMO installation.
 - Follow [Biome](biome.json) for two-space indentation, double quotes and optional semicolons.
   The `format` script writes across its configured files. Use the read-only check for review.
-- [Oxlint](oxlint.config.ts) and [Knip](knip.json) treat generated inputs differently. Register new
+- [Oxlint](oxlint.config.ts) and [Knip](knip.json) treat imported modules differently. Register new
   subprocess or manifest entry points that Knip cannot follow. Preserve the recorded benchmark inputs.
-- Check [regeneration instructions](docs/native.md#reproduce-the-bundled-inputs) before editing imported
-  material. Reproduction requires the pinned inputs and overwrites files. Normal development needs neither.
+- Edit bundled prompts and policy directly. Follow [local validation](docs/native.md#reproduce-the-bundled-inputs)
+  and review the exact prompt diff. Keep the original fingerprints, registrations and licenses intact.
 - Keep personal settings, plugin data and workflow evidence out of commits. The live MCP probe sends
   public examples to external services and is separate from the local suites.
 

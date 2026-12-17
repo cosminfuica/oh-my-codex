@@ -15,9 +15,15 @@ function tree(root) {
   return result.status === 0 ? result.stdout.trim() : null
 }
 
+export function fileStamp(root, name) {
+  const info = stat(safePath(root, name))
+  return info ? [info.ino, info.ctimeMs, info.mode & 0o111].join("/") : null
+}
+
 function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
   const file = safePath(root, name)
   const info = stat(file)
+  const stamp = budget.review && info ? [info.ino, info.ctimeMs] : []
   if (!required && !info) return null
   if (!required && info?.isDirectory()) {
     const entries = readdirSync(file).sort()
@@ -32,7 +38,7 @@ function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
     // A later writer may need new directories, but only its declared files are exempt.
     if (!children.length && budget.parents?.has(name)) return null
     const contents = digest(JSON.stringify(children))
-    return ["directory", info.mode & 0o111, contents]
+    return ["directory", info.mode & 0o111, contents, ...stamp]
   }
   check(info?.isFile(), `Missing or non-file artifact: ${name}`)
   check(!required || info.size > 0, `Empty evidence file: ${name}`)
@@ -43,14 +49,17 @@ function fingerprint(root, name, required, budget = { files: 0, bytes: 0 }) {
   )
   check(info.size <= 64 * 1024 * 1024, `Use a smaller evidence file for ${name} (maximum 64 MiB)`)
   const contents = digest(readFileSync(file))
-  return required ? contents : ["file", info.mode & 0o111, contents]
+  return required
+    ? { name, sha256: contents, execute: info.mode & 0o111 }
+    : ["file", info.mode & 0o111, contents, ...stamp]
 }
 
-function snapshot(root, task, artifacts) {
+export function snapshot(root, task, artifacts = [], review = false) {
+  const budget = { files: 0, bytes: 0, review }
   return {
     tree: tree(root),
-    outputs: task.writes.map((name) => fingerprint(root, name, false)),
-    artifacts: artifacts.map((name) => ({ name, sha256: fingerprint(root, name, true) })),
+    outputs: task.writes.map((name) => fingerprint(root, name, false, budget)),
+    artifacts: artifacts.map((name) => fingerprint(root, name, true, budget)),
   }
 }
 
@@ -103,15 +112,16 @@ export function verifyOutputs(root, task, writes) {
     // A previously missing file may only resolve to an alias after the later write.
     const exclude = new Set(prior?.exclude.map((path) => spelling(root, path)))
     const owns = (path) => path === name || name.startsWith(path + "/")
-    if (targets?.some(owns) || [...exclude].some(owns)) {
-      if (writes) (task.handoffs ??= {})[i] = null
-      continue
-    }
+    if ([...exclude].some(owns)) continue
     const parents = new Set(prior?.parents.map((path) => spelling(root, path)))
     const expected = prior ? prior.output : task.proofs[0].outputs[i]
     const current = () => fingerprint(root, name, false, { files: 0, bytes: 0, exclude, parents })
     check(JSON.stringify(current()) === JSON.stringify(expected), `Stale output for ${task.id}: ${name}`)
     if (targets) {
+      if (targets.some(owns)) {
+        ;(task.handoffs ??= {})[i] = null
+        continue
+      }
       for (const target of targets) {
         for (const path of exclude) if (path.startsWith(target + "/")) exclude.delete(path)
         for (const path of parents) if (path.startsWith(target + "/")) parents.delete(path)
@@ -128,12 +138,36 @@ export function verifyOutputs(root, task, writes) {
 }
 
 export function verifyArtifacts(root, task) {
-  for (const proof of task.proofs) {
-    for (const { name, sha256 } of proof.artifacts) {
-      check(fingerprint(root, name, true) === sha256, `Changed artifact for ${task.id}: ${name}`)
+  // Checked rows imported from Markdown have no recorded attempt or proofs.
+  const completed = task.status === "completed" && task.attempt !== 0
+  if (completed) {
+    check(
+      task.criteria.length &&
+        task.proofs?.length === task.criteria.length &&
+        task.proofs.every(
+          (proof, i) =>
+            proof?.index === i + 1 &&
+            proof.result === "pass" &&
+            Array.isArray(proof.artifacts) &&
+            Array.isArray(proof.outputs) &&
+            proof.outputs.length === task.writes.length,
+        ),
+      `Stale or missing passing evidence for ${task.id}`,
+    )
+  }
+  for (const proof of task.proofs ?? []) {
+    if (!proof && ["blocked", "failed"].includes(task.status)) continue
+    for (const { name, sha256, execute } of proof.artifacts) {
+      const actual = fingerprint(root, name, true)
+      check(
+        actual.sha256 === sha256 && actual.execute === execute,
+        actual.sha256 === sha256 && execute === undefined
+          ? `Legacy artifact for ${task.id}: ${name}. The capture omitted executable bits. Recheck independently before reuse.`
+          : `Changed artifact for ${task.id}: ${name}`,
+      )
     }
   }
-  verifyOutputs(root, task)
+  if (completed) verifyOutputs(root, task)
 }
 
 export function verify(root, task) {

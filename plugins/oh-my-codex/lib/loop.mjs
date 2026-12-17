@@ -1,9 +1,27 @@
-// OMO Native uses this same toolkit and the same reviewer surface. Adapt
-// Codex's thread binding and JSON transport, not the native gate decisions.
+import { compatibleReport } from "./receipts.mjs"
+import { fileStamp, snapshot } from "./evidence.mjs"
+import { categoryAliases } from "./roles.mjs"
+import { currentLead, verifyApproval, withCompletionLock } from "./execution.mjs"
 import { readdirSync } from "node:fs"
+import { withCommitHooks } from "./native/ulw-loop/plan-commit.mjs"
+import { reconcilePlan } from "./native/ulw-loop/plan-log.mjs"
+import { isUlwLoopDone } from "./native/ulw-loop/goal-status.mjs"
 import { ULW_LOOP_MANIFEST } from "./native/ulw-loop/sdk/manifest.mjs"
 import { normalizeUlwLoopSessionId } from "./native/ulw-loop/paths.mjs"
-import { check, json, locked, safePath, sessionFile, stat, string, write } from "./storage.mjs"
+import {
+  check,
+  digest,
+  interrupted,
+  json,
+  locked,
+  read,
+  safePath,
+  sessionFile,
+  slug,
+  stat,
+  string,
+  write,
+} from "./storage.mjs"
 
 const operations = ULW_LOOP_MANIFEST.operations
 export const loopOperations = operations.map((op) => op.name)
@@ -26,7 +44,8 @@ function inspectState(ctx) {
     if (!stat(path)) continue
     for (const item of readdirSync(path, { withFileTypes: true })) {
       check(!item.isSymbolicLink(), "Refusing symlink in ULW loop state")
-      if (!item.isFile()) continue
+      if (item.isDirectory()) continue
+      check(item.isFile(), "Expected a regular loop state file")
       const info = stat(safePath(ctx.root, prefix + "/" + item.name))
       check(
         info?.nlink === 1 && info.size <= 16 * 1024 * 1024,
@@ -36,10 +55,19 @@ function inspectState(ctx) {
   }
 }
 
+function cleanup(operation, args) {
+  return (
+    (operation === "checkpoint" && args.status !== "complete") ||
+    operation === "record-review-blockers" ||
+    (operation === "record-evidence" && args.status !== "pass")
+  )
+}
+
 function validateArgs(ctx, operation, args) {
   const spec = operations.find((op) => op.name === operation)
   check(spec, "Unknown loop operation")
   const template = operation === "checkpoint" && args.printTemplate === true
+  check(ctx.permission !== "read-only" || !spec.mutating || template, "Loop is read-only")
   check(
     ctx.permission !== "plan" || !spec.mutating || template,
     "Loop mutations are disabled in Codex Plan mode",
@@ -95,13 +123,42 @@ function validateArgs(ctx, operation, args) {
       if (file) safePath(ctx.root, file)
     }
   }
+  if (spec.mutating && (ctx.hostVeto || ctx.interrupted)) {
+    // Successful checkpoints recheck the live host under the completion lock.
+    check(
+      operation === "checkpoint" || cleanup(operation, args),
+      "Host veto or interruption. Wait for a new user request before advancing the loop.",
+    )
+  }
   return spec.mutating && !template
 }
 
-export function remainingLoop(ctx) {
-  const plan = json(ctx.root, scope(ctx) + "/goals.json")
-  if (!plan?.goals || plan.aggregateCompletion?.status === "complete") return
-  return plan.goals.find((g) => !g.steeringStatus && ["pending", "in_progress"].includes(g.status))?.id
+export function loopCheckpoint(ctx) {
+  if (normalizeUlwLoopSessionId(ctx.session) !== ctx.session) return
+  const dir = safePath(ctx.root, scope(ctx))
+  if (!stat(dir)) return
+  inspectState(ctx)
+  const plan = reconcilePlan(dir)
+  if (!plan?.goals || isUlwLoopDone(plan)) return
+  const goals = plan.goals.filter((g) => !g.steeringStatus)
+  const next = goals.find((g) => g.status === "in_progress") ?? goals.find((g) => g.status === "pending")
+  const waiting = plan.goals.filter((g) => g.requiredExternalDecision || g.status === "needs_user_decision")
+  const id = next && slug(next.id, "goal")
+  check(
+    Number.isSafeInteger(plan.revision ?? 0) && (!next || Number.isSafeInteger(next.attempt)),
+    "Invalid loop checkpoint",
+  )
+  const step = next ? `goal ${id} (${next.status}, attempt ${next.attempt})` : "no runnable goal"
+  const summary =
+    `Read omo_loop status, brief and ledger at revision ${plan.revision} for ${step}.` +
+    (waiting.length
+      ? " Pending decision on " +
+        waiting
+          .slice(0, 8)
+          .map((g) => slug(g.id, "goal"))
+          .join(", ")
+      : "")
+  return { id, summary, step }
 }
 
 function bind(ctx) {
@@ -109,17 +166,96 @@ function bind(ctx) {
   const path = sessionFile(ctx.session)
   locked(ctx.data, path + ".lock", () => {
     const state = json(ctx.data, path)
-    if (!state || state.cwd !== ctx.root || state.turn !== ctx.turn || state.interrupted) return
-    state.loop = remainingLoop(ctx) ?? null
+    if (!state || state.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
+    state.loop = loopCheckpoint(ctx)?.id ?? null
     write(ctx.data, path, state)
   })
+}
+
+function revision(ctx, plan) {
+  const { root, session } = ctx
+  const writes = plan.goals.flatMap((g) => g.successCriteria.flatMap((c) => c.artifacts ?? []))
+  return digest(
+    JSON.stringify([
+      root,
+      session,
+      fileStamp(root, scope(ctx) + "/revisions"),
+      plan,
+      snapshot(root, { writes: [...new Set(writes)] }, [], true),
+    ]),
+  )
+}
+
+export function loopReviewRevision(state) {
+  const ctx = { root: state.cwd, session: state.session }
+  inspectState(ctx)
+  const plan = reconcilePlan(safePath(ctx.root, scope(ctx)))
+  if (plan?.activeGoalId && (!state.loop || plan.activeGoalId === state.loop)) return revision(ctx, plan)
+}
+
+function proofHooks(ctx, args) {
+  const captureEvidence = (criterion, goal) => ({
+    attempt: goal.attempt,
+    ...snapshot(ctx.root, { writes: [] }, criterion.artifacts),
+  })
+  function verifyCheckpoint(plan, goal, gate) {
+    const reported = !ctx.hostBound && !ctx.turn && !ctx.cliBinding
+    for (const item of gate ? plan.goals : [goal]) {
+      for (const criterion of item.successCriteria) {
+        if (criterion.status !== "pass") continue
+        if (!criterion.proof && reported) continue
+        check(
+          JSON.stringify(criterion.proof) === JSON.stringify(captureEvidence(criterion, item)),
+          "Stale loop evidence. Record the criterion again.",
+        )
+      }
+    }
+    if (!gate) return
+    const files = [gate.gateReview.reportPath, ...gate.manualQa.artifactRefs.map((a) => a.path)]
+    const proof = snapshot(ctx.root, { writes: [] }, files)
+    check(compatibleReport(read(ctx.root, gate.gateReview.reportPath)), "Conflicting gate review report")
+    if (reported) return { ...proof, reviewerSource: "reported" }
+    check(plan.activeGoalId === goal.id && goal.status === "in_progress", "Review the active goal attempt")
+    const input = JSON.parse(args.qualityGateJson)
+    const reviewer = string(
+      (input.qualityGate ?? input).gateReview.reviewer,
+      "gateReview.reviewer from a fresh gate-reviewer",
+      128,
+    )
+    const record = { reviewer, ...proof }
+    const { observation: job, consume } = verifyApproval(ctx, record, revision(ctx, plan), true)
+    const category = gate.gateReview.by.slice("category:".length)
+    check(
+      (categoryAliases[category] ?? category) === job.category,
+      "Review category differs from observed dispatch.",
+    )
+    for (const file of files) {
+      check(
+        stat(safePath(ctx.root, file)).ctimeMs <= job.approvedAt,
+        "Stale loop review file. Dispatch a fresh reviewer.",
+      )
+    }
+    consume()
+    return record
+  }
+  return {
+    captureEvidence: (criterion, goal) =>
+      criterion.status === "pass"
+        ? withCompletionLock(ctx.cliBinding ?? ctx, () => captureEvidence(criterion, goal))
+        : captureEvidence(criterion, goal),
+    verifyCheckpoint: (...params) =>
+      withCompletionLock(ctx.cliBinding ?? ctx, () => verifyCheckpoint(...params)),
+  }
 }
 
 export async function loop(ctx, { operation, ...args }) {
   const mutation = validateArgs(ctx, operation, args)
   // The Stop hook only needs the saved goal status, not the loop execution engine.
   const { createAgentToolkit } = await import("./native/ulw-loop/sdk/factory.mjs")
-  const toolkit = createAgentToolkit({ cwd: ctx.root, sessionId: ctx.session, surface: "omo-senpi" })
+  const toolkit = createAgentToolkit(
+    { cwd: ctx.root, sessionId: ctx.session, surface: "codex" },
+    { hooks: proofHooks(ctx, args) },
+  )
   if (operation !== "help") {
     inspectState(ctx)
     if (mutation) {
@@ -127,7 +263,15 @@ export async function loop(ctx, { operation, ...args }) {
       safePath(ctx.root, ".oh-my-codex/evidence/ulw/" + ctx.session)
     }
   }
-  const response = await toolkit.dispatch({ operation, args })
+  const dispatch = () => toolkit.dispatch({ operation, args })
+  const binding = ctx.cliBinding ?? ctx
+  const response = await (mutation && (binding.hostBound || binding.turn)
+    ? withCommitHooks({ beforeCommit: () => currentLead(binding, cleanup(operation, args)) }, dispatch)
+    : dispatch())
+  if (response.ok && args.printTemplate && (ctx.hostBound || ctx.turn)) {
+    response.result.guidance +=
+      " Before final completion dispatch a fresh OMO gate-reviewer (task_name suffix starting with verify_loop_) after recording evidence. Supply its exact handle in gateReview.reviewer."
+  }
   if (response.ok && mutation) bind(ctx)
   return response
 }

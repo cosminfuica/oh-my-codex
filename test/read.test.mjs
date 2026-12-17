@@ -48,8 +48,79 @@ function reader(t) {
   const state = () => json(f.data, sessionFile(f.ctx.session))
   const read = (path, params, session = f.ctx.session) =>
     f.call("read", { path, ...params }, sessionContext(f.data, session))
-  return { ...f, read, state }
+  const batch = (files, session = f.ctx.session) =>
+    f.call("read", { files }, sessionContext(f.data, session)).results
+  return { ...f, read, batch, state }
 }
+
+test("one reader call returns ordered ranges with independent revision checks and a single lookup", (t) => {
+  const f = reader(t)
+  f.put("a", "first\nsecond\nthird")
+  f.put("b", "fourth")
+  const files = [{ path: "a", offset: 2, limit: 1 }, { path: "b" }, { path: "a", limit: 1 }]
+  const pages = f.batch(files)
+  assert.deepEqual(
+    pages.map((p) => p.text),
+    ["second\n", "fourth", "first\n"],
+  )
+  assert.equal(pages[0].revision, pages[2].revision)
+  assert.equal(f.state().timeline.checks.length, 1)
+  const next = { path: "a", offset: pages[0].nextOffset, revision: pages[0].revision }
+  assert.equal(f.batch([next])[0].text, "third")
+  f.put("a", "first\nsecond\nchanged")
+  const [stale, fresh] = f.batch([next, { path: "a", offset: 3 }])
+  assert.match(stale.error, /stale/i)
+  assert.equal(fresh.text, "changed")
+})
+
+test("invalid batch shapes and denied paths never produce private text or false lookup credit", (t) => {
+  const f = reader(t)
+  f.put("ok", "safe")
+  f.put(".env", "SECRET")
+  f.put("other", "SECRET")
+  linkSync(join(f.root, "other"), join(f.root, "linked"))
+  const item = { path: "ok" }
+  const many = (length) => Array.from({ length }, () => ({ ...item }))
+  for (const files of [[], many(17), [{}], [{ ...item, root: "/" }], [{ ...item, limit: 0 }]]) {
+    assert.throws(() => f.batch(files), /items|missing|invalid|unknown/i)
+  }
+  for (const field of ["path", "revision", "offset", "limit"]) {
+    const value = field === "path" || field === "revision" ? "ok" : 1
+    assert.throws(() => f.call("read", { files: [item], [field]: value }), /files/i)
+  }
+  const invalid = [{ path: ".env" }, { path: "linked" }, { path: "../out" }, { ...item, offset: 2 }]
+  assert.throws(() => f.batch(invalid), /private/i)
+  assert.equal(f.state().timeline?.checks.length ?? 0, 0)
+  const mixed = f.batch([...invalid, item])
+  assert(mixed.slice(0, 4).every((r) => r.error && !r.text))
+  assert.match(mixed[0].error, /private/i)
+  assert.match(mixed[1].error, /link/i)
+  assert.equal(mixed[4].text, "safe")
+  assert.doesNotMatch(JSON.stringify(mixed), /SECRET/)
+  assert.equal(f.batch(many(16)).length, 16)
+})
+
+test("batch byte limits defer whole UTF-8 lines and preserve continuations", (t) => {
+  const f = reader(t)
+  f.put("a", "π".repeat(51_198))
+  f.put("b", "ok\nlast")
+  f.put("c", "π")
+  f.put("d", "!")
+  const pages = f.batch(["a", "b", "c", "d", "a"].map((path) => ({ path })))
+  assert.equal(Buffer.byteLength(pages[0].text), 102_396)
+  assert.equal(pages[1].text, "ok\n")
+  assert.equal(pages[1].nextOffset, 2)
+  assert.deepEqual(pages[2], { deferred: true })
+  assert.equal(pages[3].text, "!")
+  assert.deepEqual(pages[4], { deferred: true })
+  const rest = f.batch([{ path: "b", offset: 2, revision: pages[1].revision }, { path: "c" }])
+  assert.deepEqual(
+    rest.map((p) => p.text),
+    ["last", "π"],
+  )
+  f.put("big", "a".repeat(102_401))
+  assert.throws(() => f.batch([{ path: "big" }]), /line/i)
+})
 
 test("the workspace reader preserves text and observes writes, replacements and removal", (t) => {
   const f = reader(t)
@@ -58,7 +129,9 @@ test("the workspace reader preserves text and observes writes, replacements and 
   f.put(path, text)
   assert.deepEqual(f.read(path), { text, offset: 1, lines: 4 })
   assert.equal(f.read("./" + path).text, text)
-  assert.deepEqual(f.read(path, { offset: 2, limit: 2 }), {
+  const { revision, ...middle } = f.read(path, { offset: 2, limit: 2 })
+  assert.ok(revision)
+  assert.deepEqual(middle, {
     text: "\nπ 😀\n",
     offset: 2,
     lines: 2,
@@ -85,7 +158,7 @@ test("read pages respect line and byte budgets with no lost or duplicated UTF-8 
     const page = f.read("page.txt", { limit: 1_000_000 })
     assert.equal(page.text, prefix)
     assert.equal(page.nextOffset, count + 1)
-    const last = f.read("page.txt", { offset: page.nextOffset })
+    const last = f.read("page.txt", { offset: page.nextOffset, revision: page.revision })
     assert.equal(page.text + last.text, text)
     assert.equal(last.nextOffset, undefined)
     assert.throws(() => f.read("page.txt", { offset: count + 2 }), /past|beyond/i)
@@ -94,6 +167,50 @@ test("read pages respect line and byte budgets with no lost or duplicated UTF-8 
   assert.throws(() => f.read("single.txt"), /line/i)
   writeFileSync(join(f.root, "large.txt"), Buffer.alloc(8 * 1024 * 1024 + 1, 97))
   assert.throws(() => f.read("large.txt", { limit: 1 }), /8 MiB/)
+})
+
+test("page continuations bind every byte and path, while direct offsets remain fresh", (t) => {
+  const f = reader(t)
+  const path = "src/π.txt"
+  const text = "first\n🚀\r\nlast"
+  f.put(path, text)
+  const first = f.read(path, { limit: 1 })
+  const next = { offset: first.nextOffset, revision: first.revision }
+  const second = f.read(path, { ...next, limit: 1 })
+  assert.equal(second.revision, first.revision)
+  assert.equal(
+    first.text + second.text + f.read(path, { offset: second.nextOffset, revision: second.revision }).text,
+    text,
+  )
+  f.put("other.txt", text)
+  assert.throws(() => f.read("other.txt", next), /stale/i)
+  writeFileSync(join(f.root, path), text.replace("last", "same"))
+  assert.throws(() => f.read(path, next), /stale/i)
+  assert.equal(f.read(path, { offset: 3 }).text, "same")
+  f.put(path, text)
+  const fresh = f.read(path, { limit: 1 })
+  f.put(path, text)
+  assert.throws(() => f.read(path, { offset: 2, revision: fresh.revision }), /stale/i)
+  assert.doesNotMatch(JSON.stringify(f.state()), /π\.txt|🚀/)
+})
+
+test("consecutive lookups keep fresh receipts after edits and new turns", (t) => {
+  const f = reader(t)
+  f.put("x.js", "a")
+  f.read("x.js")
+  f.read("x.js")
+  assert.equal(f.state().timeline.checks.length, 1)
+  f.put("x.js", "b")
+  f.fire("PostToolUse", {
+    tool_name: "apply_patch",
+    tool_input: { input: "*** Begin Patch\n*** Update File: x.js\n@@\n-a\n+b\n*** End Patch" },
+  })
+  assert.equal(f.read("x.js").text, "b")
+  const { edits, checks } = f.state().timeline
+  assert.ok(checks.at(-1).at > edits.at(-1).at)
+  f.fire("UserPromptSubmit", { prompt: "Continue", turn_id: "again" })
+  f.read("x.js")
+  assert.equal(f.state().timeline.checks.at(-1).turn, "again")
 })
 
 test("a read is only a lookup and cannot supply test evidence or touch a different turn", (t) => {
@@ -142,6 +259,7 @@ test("reader rejects outside paths, links, private sources, invalid text and cal
     ".git/config",
     ".codex/config.toml",
     ".oh-my-codex/plans/task.md",
+    ".oh-my-codex/evidence/run/result.txt",
   ]) {
     f.put(path, "private fixture")
     assert.throws(() => f.read(path), /private|restricted/i)

@@ -60,6 +60,7 @@ claim **INCONCLUSIVE** unless the stated claim is explicitly limited to that rel
 
 Check only risks relevant to the mapped design:
 
+- **Selective reporting:** reconcile the planned denominator with the trial log, including timeouts, missing records, exclusions and retries. Identify any inflated claim without rerunning the study or replacing the score.
 - **Contamination:** benchmark items, answers, or near duplicates reached training, prompt design,
   retrieval, tuning, or post-hoc selection.
 - **Invalid controls:** arms differ beyond the intended treatment, allocation is biased, exposure is

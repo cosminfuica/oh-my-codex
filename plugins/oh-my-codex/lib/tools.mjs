@@ -1,7 +1,9 @@
-import { existsSync } from "node:fs"
-import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { config } from "./config.mjs"
+import { configure, controls } from "./controls.mjs"
+import { distribution } from "./distribution.mjs"
+import { overview } from "./overview.mjs"
+import { changes } from "./changes.mjs"
 import { bindRun } from "./hooks.mjs"
 import { roleGuard } from "./plan-observation.mjs"
 import { loop } from "./loop.mjs"
@@ -12,11 +14,11 @@ import { readSource } from "./mcp/read.mjs"
 import { research } from "./research.mjs"
 import { review } from "./review.mjs"
 import { callerGuidance } from "./prompts.mjs"
-import { workerProfile } from "./roles.mjs"
+import { profile, workerProfile } from "./roles.mjs"
 import { launchArgs } from "./dispatch-name.mjs"
 import { taskCategory } from "./graph.mjs"
 import { assignmentSkills } from "./skills.mjs"
-import { check } from "./storage.mjs"
+import { check, lockBusy, sessionFile } from "./storage.mjs"
 import { lock, status } from "./run-store.mjs"
 import { task } from "./tasks.mjs"
 import { workflow } from "./workflow.mjs"
@@ -34,11 +36,16 @@ function validate(value, schema, field = "arguments") {
     }
   } else if (schema.type === "array") {
     check(Array.isArray(value), `Expected array for ${field}`)
+    if (schema.minItems) check(value.length >= schema.minItems, `Too few items for ${field}`)
+    if (schema.maxItems) check(value.length <= schema.maxItems, `Too many items for ${field}`)
     for (const item of value) validate(item, schema.items, field + "[]")
   } else if (schema.type === "integer") {
     check(Number.isSafeInteger(value) && value >= schema.minimum, `Invalid number for ${field}`)
   } else {
-    check(typeof value === schema.type && (!schema.enum || schema.enum.includes(value)), `Invalid ${field}`)
+    check(
+      typeof value === schema.type && (!schema.enum || schema.enum.includes(value)),
+      `Invalid ${field}. Expected ${schema.enum?.join(" or ") ?? schema.type}.`,
+    )
   }
 }
 
@@ -48,9 +55,15 @@ export async function writerIdle(ctx, name, args, signal) {
   const writes =
     name === "omo_workflow" || name === "omo_task" || (name === "omo_research" && args?.action !== "audit")
   if (writes && ctx?.root) {
-    const path = join(ctx.root, lock)
-    const until = Date.now() + 2000
-    while (existsSync(path) && Date.now() < until) await delay(20, undefined, { signal })
+    const thread = ctx.hostBound && sessionFile(ctx.session) + ".lock"
+    const until = performance.now() + 2000
+    while ((thread && lockBusy(ctx.data, thread)) || lockBusy(ctx.root, lock)) {
+      const remaining = until - performance.now()
+      if (remaining > 0) await delay(Math.min(20, remaining), undefined, { signal })
+      check(performance.now() < until, "Busy: retry after the active writer finishes.")
+    }
+    // A competing writer can still win the lock. Never start a second wait on the stdio thread.
+    ctx.deadline = 0
   }
   signal?.throwIfAborted()
 }
@@ -59,22 +72,83 @@ export function invoke(ctx, name, args, signal) {
   const spec = tools.find((t) => t.name === name)
   check(spec, "Unknown OMO tool")
   validate(args, spec.inputSchema)
+  if (ctx?.cliBinding) {
+    const receipt =
+      (name === "omo_task" && (args.action === "assign" || args.reviewer !== undefined)) ||
+      (name === "omo_loop" && args.qualityGateJson !== undefined)
+    check(!receipt, "Use the bound Codex tools for host assignments and independent reviews")
+  }
+  if (name === "omo_status" && args.detail === "runtime") {
+    check(Object.keys(args).length === 1, "Runtime identity takes no other arguments")
+    const disk = distribution()
+    const startup = ctx?.startup && { version: ctx.startup.version, digest: ctx.startup.digest }
+    return {
+      ...disk,
+      localTools: tools.length,
+      startup,
+      stale: startup ? startup.digest !== disk.digest : null,
+    }
+  }
   if (name.startsWith("lsp_")) return language(ctx, name, args, signal)
+  if (name === "omo_role") {
+    const publicOnly = !ctx || ctx.child
+    const denial = roleGuard(ctx?.root, publicOnly ? {} : ctx, args.role)
+    check(!denial, denial)
+    if (publicOnly) {
+      check(
+        Object.keys(args).every((key) => key === "role" || key === "category"),
+        "Use a bound lead for routing or spawn settings",
+      )
+      return profile(args.role, args.category)
+    }
+  }
   const settings = config(ctx?.root, ctx?.home, ctx?.model)
   if (name === "omo_read") return readSource(ctx, args, settings)
+  if (name === "omo_status" && ["baseline", "changes"].includes(args.detail)) {
+    const fields =
+      args.detail === "baseline" ? ["detail", "paths"] : ["detail", "baseline", "cursor", "limit", "revision"]
+    check(
+      Object.keys(args).every((key) => fields.includes(key)),
+      "Unexpected change inventory field",
+    )
+    return changes(ctx, args, settings)
+  }
   if (ctx?.child) {
-    const read =
-      name === "omo_status" ||
-      name === "omo_role" ||
-      (name === "omo_plan" && args.action === "inspect") ||
-      (name === "omo_loop" && args.operation === "help") ||
-      (name === "omo_research" && args.action === "audit")
+    const read = name === "omo_status" || (name === "omo_loop" && args.operation === "help")
     check(read, "Workers may inspect the workspace. Leave workflow changes and private notes to the lead.")
+  }
+  if (name === "omo_status" && ["controls", "overview"].includes(args.detail)) {
+    check(!ctx.child, "Only the lead may inspect controls and activity. Workers cannot access this view.")
+    if (args.detail === "overview") return overview(ctx, args, settings)
+    check(Object.keys(args).length === 1, "Unexpected controls field")
+    return controls(settings)
+  }
+  if (name === "omo_status" && ["feedback", "handoff"].includes(args.detail)) {
+    check(settings[args.detail], "This report is disabled")
+  }
+  if (name === "omo_workflow" && args.action !== "configure") {
+    check(args.key !== undefined, "Missing arguments.key")
+    check(!args.configuration, "Use configure for project settings")
+    if (args.action === "retention") check(settings.retention, "Evidence retention disabled")
+    if (args.action === "request_decision") check(settings.decisions, "New decision requests disabled")
+  }
+  if (!settings.tasks) {
+    if (name === "omo_role") check(!args.task_name, "Worker dispatch disabled")
+    if (name === "omo_task") check(["note", "block", "fail"].includes(args.action), "Task changes disabled")
+    if (name === "omo_workflow") {
+      check(
+        ["configure", "pause", "cancel", "cancel_task", "retire", "retention", "delivery"].includes(
+          args.action,
+        ),
+        "Task dispatch disabled",
+      )
+    }
+  }
+  if (name === "omo_loop" && settings.disabledSkills.includes("ulw-loop")) {
+    check(["help", "status", "cancel"].includes(args.operation), "Goal loop disabled")
   }
   if (name === "omo_loop") return loop(ctx, args)
   if (name === "omo_role") {
-    const denial = roleGuard(ctx?.root, ctx ?? {}, args.role)
-    check(!denial, denial)
     check(args.role !== "plan-reviewer" || !args.task_name, "Use omo_plan launch for the one-shot reviewer.")
     const p = workerProfile(
       { ...args, category: taskCategory({ ...args, prompt: args.task }) },
@@ -100,22 +174,29 @@ export function invoke(ctx, name, args, signal) {
     (name === "omo_memory" && !memoryReads.has(args.action)) ||
     (name === "omo_research" && args.action !== "audit")
   check(!mutating || ctx.permission !== "plan", "OMO mutations are disabled in Codex Plan mode")
+  if (mutating && ctx.permission === "read-only") {
+    check(
+      name === "omo_workflow" && args.action === "configure" && !args.configuration?.apply,
+      "OMO mutations are disabled in a read-only workspace",
+    )
+  }
   check(
     !execution || !ctx.planOnly,
     "Planning only. Wait for the user to request implementation before executing tasks.",
   )
+  if (name === "omo_workflow" && args.action === "configure") return configure(ctx, args, settings)
   switch (name) {
     case "omo_plan":
       return review(ctx, args, settings)
     case "omo_status":
-      return status(ctx, args, settings)
+      return status(ctx, args, settings, signal)
     case "omo_memory":
       return memory(ctx, args, settings)
     case "omo_research":
       return research(ctx, args)
     default: {
       const result = (name === "omo_task" ? task : workflow)(ctx, args, settings)
-      if (result.key) {
+      if (result.key && args.action !== "retention") {
         try {
           bindRun(ctx, result, settings, name === "omo_task" ? args : undefined)
         } catch {

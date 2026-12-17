@@ -1,8 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, linkSync, readFileSync, writeFileSync } from "node:fs"
+import { delimiter, join } from "node:path"
+import { execFileSync } from "node:child_process"
 import { project, lesson } from "./memory-fixture.mjs"
+import { createHash } from "node:crypto"
 
 function verified(f, turn = "turn-1") {
   f.prompt("Fix authentication", turn)
@@ -73,10 +75,10 @@ test("manual, interruption, plan, skip, opt-out and no current lead all suppress
   assert.throws(() => f.memory("reflect", { ...lesson, kind: "agreement" }, ctx), /agreement|lesson/i)
   f.fire("Interrupt")
   assert.throws(() => f.memory("reflect", lesson, ctx), /active|interrupted/i)
-  f.prompt("Do not remember anything about this change.")
+  f.prompt("Do not remember anything about this change.", "private")
   f.editFile()
   f.verify()
-  assert.deepEqual(f.stop(), {})
+  assert.deepEqual(f.stop({ turn_id: "private" }), {})
   assert.throws(() => f.memory("reflect", lesson, f.bound()), /disabled|opted out/i)
   const next = verified(f, "turn-2")
   assert.equal(f.memory("reflect", {}, next).skipped, true)
@@ -165,4 +167,196 @@ test("likely contradictory lessons with different keys are checked against the s
   assert.ok(conflict.pending)
   assert.equal(f.memory("review").pending[0].target, "verify")
   assert.deepEqual(f.memory("list").keys, ["verify"])
+})
+
+const sample = {
+  key: "cache",
+  text: "Cache builds use Quartz32 on tagged releases.",
+  sources: ["guide.md"],
+  tags: ["build"],
+}
+
+test("revoking memory while Git runs prevents both disclosure and branch updates", (t) => {
+  const f = project(t)
+  f.prompt("Check the session rules")
+  const { head } = f.memory("remember", lesson)
+  const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
+  const path = process.env.PATH
+  const settings = join(f.home, ".codex/oh-my-codex/settings.jsonc")
+  process.env.PATH = f.home + delimiter + path
+  try {
+    for (const [phase, action] of [
+      ["log", "history"],
+      ["commit-tree", "remember"],
+    ]) {
+      writeFileSync(
+        join(f.home, "git"),
+        '#!/bin/sh\ncase " $* " in *" ' +
+          phase +
+          ' "*) echo \'{"memory":false}\' > "' +
+          settings +
+          '" ;; esac\nexec "' +
+          git +
+          '" "$@"\n',
+        { mode: 0o755 },
+      )
+      assert.throws(() => f.memory(action, { key: "other", text: "A new rule." }, f.bound()), /disabled/i)
+      f.configure({})
+      assert.equal(f.memory("list").head, head)
+    }
+  } finally {
+    process.env.PATH = path
+  }
+})
+
+test("only an explicitly selected source can reach a pending import and a separately approved note", (t) => {
+  const f = project(t)
+  const run = (action, args = {}) => f.memory(action, args, f.bound())
+  f.put("guide.md", sample.text)
+  f.put("other.md", sample.text)
+  f.prompt("Check readiness")
+  assert.equal(run("readiness").ready, true)
+  assert.throws(() => run("preview", sample), /select/i)
+  f.prompt("preview memory guide.md", "scope")
+  assert.throws(() => run("preview", { ...sample, sources: ["other.md"] }), /select/i)
+  assert.throws(() => run("preview", { ...sample, sources: ["guide.md", "other.md"] }), /one|select/i)
+  const preview = run("preview", sample)
+  assert.equal(preview.operation, "import")
+  assert.deepEqual(preview.candidate.sources, [
+    { path: "guide.md", hash: createHash("sha256").update(sample.text).digest("hex") },
+  ])
+  assert.deepEqual(preview.candidate.workers, [])
+  const proposal = { ...sample, id: preview.id }
+  assert.throws(() => run("propose", proposal), /user/i)
+  assert.throws(() => run("remember", sample), /user|preview/i)
+  assert.ok(!existsSync(join(f.data, "memory")))
+  f.prompt("propose memory " + preview.id, "create")
+  for (const fields of [
+    { text: "changed" },
+    { pinned: true },
+    { tags: ["deployment"] },
+    { workers: ["explore"] },
+    { ttlDays: 9 },
+    { key: "other" },
+    { sources: ["other.md"] },
+  ]) {
+    assert.throws(() => run("propose", { ...proposal, ...fields }), /preview|select/i)
+  }
+  f.put("guide.md", "changed")
+  assert.throws(() => run("propose", proposal), /preview/i)
+  f.put("guide.md", sample.text)
+  const { pending } = run("propose", proposal)
+  assert.ok(pending)
+  assert.deepEqual(run("list").keys, [])
+  assert.equal(run("review").pending[0].candidate.text, sample.text)
+  assert.throws(() => run("accept", { id: pending }), /user/i)
+  f.prompt("approve memory " + pending, "apply")
+  f.put("guide.md", "changed again")
+  assert.throws(() => run("accept", { id: pending }), /stale/i)
+  f.put("guide.md", sample.text)
+  assert.ok(run("accept", { id: pending }).changed)
+  assert.equal(run("read", { key: sample.key }).origin, "approved")
+  assert.throws(() => run("accept", { id: pending }), /pending|stale|user/i)
+  assert.equal(run("history").changes.length, 1)
+})
+
+test("an import shows conflicts and rejection leaves the original intact", (t) => {
+  const f = project(t)
+  const run = (action, args = {}) => f.memory(action, args, f.bound())
+  const previous = { ...sample, text: "Cache builds use Quartz08 on tagged releases.", pinned: true }
+  f.put("guide.md", sample.text)
+  const before = f.memory("remember", previous)
+  f.prompt("preview memory guide.md")
+  const preview = run("preview", sample)
+  assert.equal(preview.current.text, previous.text)
+  assert.equal(preview.candidate.pinned, true)
+  assert.ok(preview.conflicts.includes(sample.key))
+  f.prompt("propose memory " + preview.id, "stage")
+  const { pending } = run("propose", { ...sample, id: preview.id })
+  f.prompt("reject memory " + pending, "reject")
+  assert.ok(run("reject", { id: pending }).rejected)
+  assert.equal(run("list").head, before.head)
+  assert.equal(run("review").pending.length, 0)
+  f.prompt("approve memory " + pending, "late")
+  assert.throws(() => run("accept", { id: pending }), /stale|pending/i)
+})
+
+test("organization and consolidation preserve scope, require separate approval and retire a key atomically", (t) => {
+  const f = project(t, { worker_recall: true })
+  f.put("guide.md", sample.text)
+  f.memory("remember", { ...sample, workers: ["explore"] })
+  f.memory("remember", {
+    key: "verify",
+    text: "Test cache builds before a release.",
+    kind: "agreement",
+    pinned: true,
+  })
+  f.prompt("Organize cache notes")
+  const run = (action, args = {}) => f.memory(action, args, f.bound())
+  const tag = { key: sample.key, tags: ["cache", "build"] }
+  const merge = { key: sample.key, mergeFrom: "verify", text: sample.text + " Verify before release." }
+  const before = run("list").head
+  const a = run("preview", tag)
+  const b = run("preview", merge)
+  assert.equal(a.operation, "organize")
+  assert.equal(b.operation, "consolidate")
+  assert.equal(run("list").head, before)
+  f.prompt("propose memory " + a.id, "tag")
+  assert.throws(() => run("propose", { ...merge, id: a.id }), /preview/i)
+  const first = run("propose", { ...tag, id: a.id })
+  f.prompt("approve memory " + first.pending, "accept-tag")
+  run("accept", { id: first.pending })
+  assert.deepEqual(run("read", { key: tag.key }).tags, ["build", "cache"])
+  f.prompt("propose memory " + b.id, "merge")
+  assert.throws(() => run("propose", { ...merge, id: b.id }), /preview/i)
+  const updated = run("preview", merge)
+  f.prompt("propose memory " + updated.id, "revised")
+  const next = run("propose", { ...merge, id: updated.id })
+  assert.equal(run("list").keys.length, 2)
+  f.prompt("approve memory " + next.pending, "accept-merge")
+  run("accept", { id: next.pending })
+  assert.deepEqual(run("list").keys, [tag.key])
+  const current = run("read", { key: tag.key })
+  assert.equal(current.text, merge.text)
+  assert.equal(current.kind, "agreement")
+  assert.equal(current.pinned, true)
+  assert.deepEqual(current.workers, [])
+  assert.equal(run("history").changes.length, 4)
+  const head = run("list").head
+  assert.equal(run("rebuild").indexed, 1)
+  f.put("guide.md", "outdated")
+  assert.deepEqual(run("health").stale, [tag.key])
+  assert.equal(run("rebuild").indexed, 0)
+  assert.equal(run("list").head, head)
+})
+
+test("only safe, unlinked project facts can be imported", (t) => {
+  const f = project(t)
+  f.prompt("preview memory guide.md")
+  for (const text of [
+    '"password": "dummy_secret"',
+    '{"role":"assistant","content":"not a fact"}',
+    "api_key = sensitivevalue",
+    "document\0binary",
+  ]) {
+    f.put("guide.md", text)
+    assert.throws(() => f.memory("preview", sample, f.bound()), /credential|transcript|UTF-8|private/i)
+  }
+  f.put("guide.md", sample.text)
+  linkSync(join(f.root, "guide.md"), join(f.home, "outside"))
+  assert.throws(() => f.memory("preview", sample, f.bound()), /link|regular/i)
+  assert.ok(!existsSync(join(f.data, "memory")))
+})
+
+test("selection does not authorize an import after interruption or veto", (t) => {
+  for (const event of ["Interrupt", "Stop"]) {
+    const f = project(t)
+    f.put("guide.md", sample.text)
+    f.prompt("preview memory guide.md")
+    const { id } = f.memory("preview", sample, f.bound())
+    f.fire(event, { denied: true })
+    f.prompt("propose memory " + id, "later")
+    assert.throws(() => f.memory("propose", { ...sample, id }, f.bound()), /select|interrupt|disabled/i)
+    assert.equal(f.memory("status").pending, 0)
+  }
 })

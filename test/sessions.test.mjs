@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { linkSync, symlinkSync } from "node:fs"
+import { linkSync, symlinkSync, truncateSync } from "node:fs"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { write } from "../plugins/oh-my-codex/lib/storage.mjs"
@@ -66,6 +66,7 @@ test("OMO sessions ignore tool output, hidden fields, malformed and oversized re
     msg("assistant", [
       { type: "text", text: "Found a gap." },
       { type: "thinking", text: "not returned" },
+      { type: "text", text: "not returned", channel: "analysis" },
       { type: "toolCall", text: "not returned" },
     ]),
     "corrupt",
@@ -74,11 +75,87 @@ test("OMO sessions ignore tool output, hidden fields, malformed and oversized re
   ])
   const row = read("omo", "read", "--path", "session.jsonl")
   assert.equal(row.skipped, 2)
+  assert.equal(row.partial, true)
   assert.equal(row.messages.length, 3)
   assert.equal(row.messages[0].text, "Check parser α")
   assert.equal(row.messages[1].text, "Found a gap.")
   assert.equal(row.messages[2].text, "Last visible message 🙂")
   assert.equal(read("omo", "search", "--query", "not returned").results.length, 0)
+})
+
+test("no path or first match escapes a later change of workspace or host", (t) => {
+  const { root, home, put, read, run } = store(t)
+  const codex = { type: "session_meta", payload: { id: "local", cwd: root } }
+  const omo = { type: "session", cwd: root, id: "local" }
+  const user = { type: "event_msg", payload: { type: "user_message", message: "Match" } }
+  const text = { type: "message", message: { role: "user", content: "Match" } }
+  const foreign = { type: "turn_context", payload: { cwd: home } }
+  put("mixed.jsonl", [codex, user, foreign])
+  put("large.jsonl", [codex, user, { ...foreign, padding: "x".repeat(2_200_000) }])
+  put("overflow.jsonl", [codex, user, { type: "response_item", padding: "x".repeat(4_200_000) }])
+  put("thread.jsonl", [codex, user, { ...user, thread_id: "different" }])
+  put("damaged.jsonl", [codex, user, '{"type":"session_meta"'])
+  put("child.jsonl", [{ ...codex, payload: { ...codex.payload, source: { subagent: {} } } }, user])
+  put("header.jsonl", [omo, text, { ...omo, cwd: home }])
+  put("host.jsonl", [omo, text, user])
+  for (const source of ["codex", "omo"]) {
+    assert.deepEqual(read(source, "list"), { results: [], partial: true })
+    assert.deepEqual(read(source, "search", "--query", "Match"), { results: [], partial: true })
+  }
+  for (const file of ["mixed", "large", "overflow", "thread", "damaged", "child"]) {
+    const result = run("read", "--source", "codex", "--root", home, "--path", file + ".jsonl")
+    assert.equal(result.status, 1, file)
+    assert.equal(result.stdout, "")
+  }
+})
+
+test("handoff excludes embedded secrets, private context and hidden text before matching or clipping", (t) => {
+  const { root, put, read } = store(t)
+  const message = (message, extra) => ({
+    type: "event_msg",
+    payload: { type: "user_message", message, ...extra },
+  })
+  put("chosen.jsonl", [
+    { type: "session_meta", payload: { id: "local", cwd: root } },
+    { type: "turn_context", payload: { cwd: root } },
+    message("Keep the pagination fix."),
+    message("omitted " + "x".repeat(2200) + " https://user:dummy@example.invalid"),
+    message("See https://omitted@example.invalid/"),
+    message("-----BEGIN TEST_V2 PRIVATE KEY----- omitted"),
+    message('Example "api_key" = "omitted"'),
+    message("<environment_context>omitted</environment_context>"),
+    message("/Users/omitted/project"),
+    message("omitted", { hidden: true }),
+    message("omitted", { visible: "false" }),
+    message("omitted", { channel: "analysis" }),
+    message("omitted", { visibility: "private" }),
+    message("omitted", { message: ["omitted"] }),
+    message("omitted", { role: "developer" }),
+    { ...message("omitted"), role: "system" },
+  ])
+  const row = read("codex", "read", "--path", "chosen.jsonl")
+  assert.deepEqual(
+    row.messages.map((m) => m.text),
+    ["Keep the pagination fix."],
+  )
+  assert.deepEqual(read("codex", "search", "--query", "omitted"), { results: [], partial: true })
+})
+
+test("a chosen file cannot be redirected, and oversized input is reported without a prefix match", (t) => {
+  const { home, put, read, run, root } = store(t)
+  put("chosen/session.jsonl", [{ type: "session", cwd: root, id: "demo" }])
+  symlinkSync(home, join(root, "alias"))
+  const args = ["read", "--source", "omo", "--path", "session.jsonl", "--root"]
+  const chosen = join(home, "chosen")
+  const alias = join(root, "alias", "chosen")
+  for (const extra of [[alias], [home, "--root", chosen], [chosen, "--path", "session.jsonl"]]) {
+    const result = run(...args, ...extra)
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, "")
+    assert.ok(!result.stderr.includes(home))
+  }
+  truncateSync(join(chosen, "session.jsonl"), 128 * 1024 * 1024 + 1)
+  assert.deepEqual(read("omo", "list"), { results: [], partial: true })
 })
 
 test("session handoff requires an explicit source and directory and rejects links, traversal and foreign workspaces", (t) => {

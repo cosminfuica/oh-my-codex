@@ -1,12 +1,36 @@
 import { str, many, oneOf, bool, number, tool } from "../tool-schema.mjs"
 
-export const memoryReads = new Set(["status", "audit", "review", "search", "list", "read", "history"])
+export const memoryReads = new Set([
+  "readiness",
+  "onboarding",
+  "browse",
+  "export",
+  "preview",
+  "health",
+  "rebuild",
+  "status",
+  "audit",
+  "review",
+  "search",
+  "list",
+  "read",
+  "history",
+])
 
 export const memoryTool = tool(
   "memory",
-  "Private project notes. Search or list topics before writing. Use remember for explicit requests and reflect only after verified work (action alone skips). Review pending changes and wait for the user's exact approve memory <id> or reject memory <id> before accept or reject. Never save private data, transcripts or logs. Forget retains Git history.",
+  "Private project notes. Check readiness, use onboarding for walkthrough status and onboard only on a direct choice. Use browse for the local collection. Export one selected key after export memory <key>. For preview transfer <checksum> <source array> supply its bundle to preview. After the user's preview memory <file> use preview with one source and a short fact. Preview tags or mergeFrom for existing notes. Only propose identical fields after propose memory <preview id>. Review pending changes and wait for the user's exact approve memory <id> or reject memory <id> before accept or reject. Use remember only for explicit notes and reflect only after verified work (action alone skips). Never save private data, transcripts or logs. Forget retains Git history.",
   {
     action: oneOf(
+      "readiness",
+      "onboarding",
+      "browse",
+      "export",
+      "onboard",
+      "preview",
+      "propose",
+      "health",
+      "rebuild",
       "list",
       "read",
       "remember",
@@ -20,10 +44,15 @@ export const memoryTool = tool(
       "accept",
       "reject",
     ),
+    step: oneOf("start", "next", "skip", "stop", "resume", "complete", "reset", "restart"),
+    bundle: str(
+      "Exact JSON string returned by export. Only for preview and propose after direct transfer selection.",
+    ),
     key: str("Note slug"),
     text: str("Durable project fact and check. One paragraph up to 900 characters for reflection."),
     query: str("Search terms"),
-    id: str("Pending review id"),
+    id: str("Preview id for propose or pending review id for accept/reject"),
+    mergeFrom: str("Consolidate this existing topic into key and retire it on approval"),
     kind: oneOf("fact", "lesson", "decision", "agreement"),
     tags: many("Up to 12 related terms or aliases for local retrieval"),
     workers: many(

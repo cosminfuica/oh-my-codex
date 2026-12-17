@@ -1,5 +1,11 @@
-import { check, json, list, locked, now, slug, string, write } from "./storage.mjs"
-import { buildNodes, reset, retry, settle } from "./graph.mjs"
+import { check, json, list, now, slug, string, write } from "./storage.mjs"
+import { retention } from "./retention.mjs"
+import { cancelTask, recordCancellation, retire } from "./team.mjs"
+import { checkCurrentAttempts, checkWorkerResult, recordTransfer, requestDecision } from "./decisions.mjs"
+import { checkDelivery, checkDeliverySession, deliveryView, recordDelivery } from "./delivery.mjs"
+import { snapshot } from "./evidence.mjs"
+import { availableRoutes } from "./worker-lifecycle.mjs"
+import { buildNodes, overlaps, reset, retry, settle } from "./graph.mjs"
 import { loadPlan } from "./plans.mjs"
 import { executionNodes, expired, expireCheckpoints } from "./execution.mjs"
 import {
@@ -9,7 +15,7 @@ import {
   findNode,
   getRun,
   library,
-  lock,
+  withRunWriter,
   log,
   planDir,
 } from "./run-store.mjs"
@@ -45,7 +51,7 @@ function objective(args, tasks) {
   }
 }
 
-function create(ctx, args, old, personas) {
+function create(ctx, args, old, personas, authorize) {
   const { key } = args
   let { name, nodes, mode = "graph", plan } = args
   let planHash, planRevision, profile
@@ -75,6 +81,8 @@ function create(ctx, args, old, personas) {
   } else {
     check(["loop", "graph", "ulw"].includes(mode) && !plan, "Use execute for a Markdown plan")
   }
+  check(!args.pool || mode === "graph", "Pools require graph mode")
+  check(args.capacity === undefined || args.pool, "Capacity requires a pool")
   const tasks = buildNodes(nodes, mode, [], personas)
   const goal = mode === "ulw" ? objective(args, tasks) : undefined
   name = string(name ?? key, "name", 256)
@@ -82,6 +90,7 @@ function create(ctx, args, old, personas) {
     check(
       old.session === ctx.session &&
         old.mode === mode &&
+        Boolean(old.pool) === Boolean(args.pool) &&
         old.profile === profile &&
         old.name === name &&
         old.planHash === planHash &&
@@ -106,31 +115,131 @@ function create(ctx, args, old, personas) {
     createdAt: now(),
     status: "active",
     nodes: tasks,
+    pool: args.pool ? { closed: false, capacity: args.capacity ?? 32 } : undefined,
     ledger: [],
   }
   log(run, "started")
   settle(run)
-  commit(ctx, run)
+  commit(ctx, run, false, authorize)
   return run
 }
 
-export function workflow(ctx, args, settings) {
-  return locked(ctx.root, lock, () => {
+// An older capture has no executable mode. Preserve the original events and
+// reopen only an isolated producer for a fresh read-only verification.
+function legacyCaptures(run, node) {
+  const events = run.ledger.filter((e) => e.id === node.id && e.attempt === node.attempt)
+  const completion = events.at(-1)
+  const captures = node.proofs.flatMap((p) => p?.artifacts ?? [])
+  const paths = [...node.writes, ...captures.map((a) => a.name)]
+  const isolated = !run.nodes.some(
+    (n) => n !== node && n.attempt && n.writes.some((p) => paths.some((q) => overlaps(p, q))),
+  )
+  check(
+    node.attempt > 0 &&
+      !run.pool &&
+      !node.worker &&
+      !node.launch &&
+      !node.handoffs &&
+      !node.gate &&
+      isolated &&
+      node.resultHash === undefined &&
+      completion?.resultHash === undefined &&
+      events[0]?.event === "claimed" &&
+      node.dispatchName &&
+      events[0].dispatch === node.dispatchName &&
+      events[0].session === completion.session &&
+      events.slice(1, -1).every((e) => ["evidence", "note"].includes(e.event)) &&
+      !events[0].dependencyHash &&
+      completion?.event === "complete" &&
+      completion.status === "completed" &&
+      completion.summary === node.outcome &&
+      node.proofs.length === node.criteria.length &&
+      node.proofs.every(
+        (proof, i) =>
+          proof?.index === i + 1 &&
+          proof.result === "pass" &&
+          JSON.stringify(events.findLast((e) => e.proof?.index === i + 1)?.proof) === JSON.stringify(proof),
+      ) &&
+      captures.length &&
+      captures.every((a) => !Object.hasOwn(a, "execute")),
+    "Only isolated legacy completions can be rechecked. Inspect dependent work and use a fresh run.",
+  )
+  return captures
+}
+
+function inspectRetry(ctx, run, node, args, settings) {
+  const legacy = node.status === "completed" && legacyCaptures(run, node)
+  check(!node.inspection?.recapture, "Legacy inspection already recorded. Claim it or use a fresh run.")
+  const launch = node.launch
+  if (launch) {
+    check(launch.terminal, "Wait for the host worker to stop before retrying")
+    check(
+      !launch.interrupted && !["denied", "interrupted"].includes(launch.status),
+      "Cannot retry a denial or interrupt",
+    )
+    check(
+      (launch.status === "stopped" && launch.confirmed) || launch.technical,
+      "Unverified failure. Do not retry",
+    )
+  }
+  if (!legacy && (launch || node.status !== "pending")) checkWorkerResult(ctx, run, node, "retry")
+  if (!legacy && !launch && !node.inspection) return
+  check(args.attempt === node.attempt, "Inspect the current attempt before retry")
+  const inspection = string(args.inspection, "Inspect partial effects and supply inspection")
+  if (launch?.technical) node.recovery = availableRoutes(node, launch.alternatives, settings)
+  const files = legacy ? legacy.map((a) => a.name) : []
+  const proof = { index: 1, result: "pass", text: inspection, at: now(), ...snapshot(ctx.root, node, files) }
+  if (legacy) {
+    check(
+      node.proofs.every((p) => JSON.stringify(p.outputs) === JSON.stringify(proof.outputs)) &&
+        legacy.every((a, i) => a.sha256 === proof.artifacts[i].sha256),
+      "Legacy outputs or captures changed. Inspect the changes and use a fresh run.",
+    )
+    proof.recapture = node.proofs.map((p) => p.artifacts.map((a) => a.name))
+  }
+  node.inspection = proof
+  return proof
+}
+
+export function workflow(request, args, settings) {
+  const operation = args.action === "cancel_task" ? "cancel" : args.action
+  return withRunWriter(request, operation, (ctx, authorize) => {
     const key = slug(args.key)
+    if (args.action === "retention") return retention(ctx, args)
     const run = getRun(ctx.root, key)
     const { action } = args
+    check(!run?.retiredAt || action === "save", "Team retired. Use a new run key.")
+    if (run && !["pause", "cancel", "save"].includes(action)) checkCurrentAttempts(ctx, run)
+    check(action === "delivery" || !args.delivery, "Use the delivery action")
+    if (action === "delivery") {
+      check(run, "Unknown run")
+      check(Object.keys(args).length === 3, "Use only action, key and delivery")
+      const turnStartedAt = checkDeliverySession(ctx, args.delivery?.stage)
+      const delivery = recordDelivery(ctx, run, args.delivery)
+      if (delivery.stage === "intent" || delivery.stage === "pending") {
+        for (const other of list(ctx.root, ".oh-my-codex/runs", ".json")) {
+          checkDelivery(other === key ? run : getRun(ctx.root, other), delivery, turnStartedAt)
+        }
+      }
+      run.delivery = delivery
+      log(run, "delivery", { delivery })
+      commit(ctx, run, false, () => checkDeliverySession(ctx, delivery.stage))
+      return { ...details(run, settings.concurrency, ctx), delivery: deliveryView(ctx, run) }
+    }
     if (["start", "execute", "run_saved"].includes(action)) {
-      return details(create(ctx, args, run, settings.personas), settings.concurrency)
+      return details(create(ctx, args, run, settings.personas, authorize), settings.concurrency)
     }
     check(run, "Unknown run")
+    if (action === "retire") return retire(ctx, run, settings.concurrency, authorize)
     if (action === "sync") {
       check(run.plan && run.session === ctx.session, "Sync requires an owned plan run")
-      commit(ctx, run, true)
+      commit(ctx, run, true, authorize)
       return details(run, settings.concurrency)
     }
     if (action === "save") {
       const file = `${library}/${slug(args.template ?? key, "template")}.json`
       check(!json(ctx.root, file), "Saved template already exists")
+      authorize()
       write(ctx.root, file, { name: run.name, nodes: definition(run.nodes) })
       return { file }
     }
@@ -142,20 +251,45 @@ export function workflow(ctx, args, settings) {
       "Run belongs to another thread. Pause it there before resuming here.",
     )
     const fields = {}
+    let decision
+    if (action === "cancel_task") return cancelTask(ctx, run, args, settings.concurrency, authorize)
     if (action === "resume") {
+      if (args.capacity !== undefined) {
+        check(run.pool, "Capacity requires a pool")
+        run.pool.capacity = fields.capacity = args.capacity
+      }
       run.status = "active"
       expireCheckpoints(run)
       if (run.session !== ctx.session) {
         fields.previous = run.session
         run.session = ctx.session
-        for (const n of run.nodes) if (n.status === "running") reset(n)
+        for (const n of run.nodes) {
+          if (n.launch) n.launch.revoked = true
+          else if (n.status === "running") reset(n)
+        }
       }
     } else if (action === "pause" || action === "cancel") {
       run.status = action === "pause" ? "paused" : "cancelled"
+      for (const node of run.nodes) if (node.launch) node.launch.revoked = true
+      if (run.pool && action === "cancel") {
+        run.pool.closed = true
+        for (const node of run.nodes) {
+          if (!["pending", "running"].includes(node.status)) continue
+          // A whole-run cancellation revokes work immediately. The host
+          // terminal observation will yield any outstanding assignment.
+          if ((node.launch || node.worker) && !node.launch?.terminal) continue
+          recordCancellation(run, node)
+          if (node.status === "pending") node.status = "cancelled"
+        }
+      }
       if (args.reason) fields.reason = string(args.reason, "reason")
     } else {
       check(run.status !== "paused", "Resume this run first")
-      if (action === "upgrade") {
+      if (action === "request_decision") {
+        decision = requestDecision(ctx, run, args)
+        fields.id = args.id
+        fields.revision = decision.revision
+      } else if (action === "upgrade") {
         check(run.mode === "ulw" && run.goal.tier === "light", "Only light Ultrawork can upgrade to heavy")
         if (args.nodes?.length) run.nodes = buildNodes(args.nodes, run.mode, run.nodes, settings.personas)
         run.goal = fields.goal = objective(
@@ -167,15 +301,21 @@ export function workflow(ctx, args, settings) {
           },
           run.nodes,
         )
+      } else if (action === "close") {
+        check(run.pool, "Close requires a pool")
+        run.pool.closed = true
       } else if (action === "add") {
+        check(!run.pool?.closed, "Pool input is closed")
         check(!run.plan, "Start a new run for changes to a saved Markdown plan")
         run.nodes = buildNodes(args.nodes, run.mode, run.nodes, settings.personas)
         fields.added = args.nodes.map((n) => n.id)
       } else if (action === "retry" || action === "amend") {
         const node = findNode(run, args.id)
+        check(!node.cancelling, "Finish task cancellation first")
         fields.id = node.id
         if (action === "amend") {
           check(node.status === "pending", "Amend a pending node, or retry it first")
+          if (node.gate) node.gate.status = "stale"
           node.steering = fields.reason = string(args.reason, "new task instructions")
         } else {
           fields.reason = string(args.reason, "retry reason")
@@ -183,15 +323,19 @@ export function workflow(ctx, args, settings) {
           if (run.plan && expired(node)) {
             throw new Error("Checkpoint expired. Report the gap and start fresh work only when requested.")
           }
-          retry(run, node)
-          node.steering = fields.reason
+          fields.inspection = inspectRetry(ctx, run, node, args, settings)
+          if (node.status !== "pending" || !fields.inspection) retry(run, node)
+          if (!node.recovery) node.steering = fields.reason
         }
       } else throw new Error("Unknown workflow action")
     }
     expireCheckpoints(run)
     settle(run)
     log(run, action, fields)
-    commit(ctx, run)
-    return details(run, settings.concurrency, ctx)
+    commit(ctx, run, false, () => {
+      authorize()
+      if (fields.previous) recordTransfer(ctx, run)
+    })
+    return { ...details(run, settings.concurrency, ctx), decision }
   })
 }

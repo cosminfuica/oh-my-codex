@@ -67,7 +67,7 @@ OUTPUT FORMAT:
 
 ## Phase 3. Collect the result
 
-Wait for the verdict. One focused follow-up can recover an incomplete reply. A missing, unsupported or inconclusive result cannot pass. Release owned resources after collecting evidence. Never discard changes in a shared checkout.
+Wait for the verdict. When a bound gate has no conclusive verdict, request a fresh permitted reviewer after confirming the captured evidence is current. A missing, unsupported or inconclusive result cannot pass. Release owned resources after collecting evidence. Never discard changes in a shared checkout.
 
 ## Phase 4: Deliver Verdict
 
@@ -75,7 +75,7 @@ Wait for the verdict. One focused follow-up can recover an incomplete reply. A m
 
 QA matrix has no FAIL row AND the reviewer returned APPROVE → **REVIEW PASSED**
 Any QA row FAIL OR the reviewer returned REJECT → **REVIEW FAILED - criteria not met**
-Reviewer INCONCLUSIVE and nothing failed → **REVIEW INCONCLUSIVE - not approved**
+Reviewer missing, stale or INCONCLUSIVE and nothing failed → **REVIEW INCONCLUSIVE - not approved**
 
 </verdict_logic>
 

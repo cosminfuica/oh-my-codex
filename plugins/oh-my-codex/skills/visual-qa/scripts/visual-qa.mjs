@@ -2,7 +2,8 @@ import { createRequire } from "node:module"
 var __require = /* @__PURE__ */ createRequire(import.meta.url)
 
 // packages/shared-skills/skills/visual-qa/scripts/cli.ts
-import { readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
+import { stripVTControlCharacters } from "node:util"
 
 // packages/shared-skills/skills/visual-qa/scripts/image-diff.ts
 var GRID_SIZE = 8
@@ -44,8 +45,9 @@ function buildHotspots(cellDiff, cellTotal, cols, rows, overlapWidth, overlapHei
   return hotspots
 }
 function buildSummary(similarityScore, diffPixels, totalPixels, dimensionsMatch, hotspotCount) {
-  const parts = [`${similarityScore}/100 similarity`, `${diffPixels}/${totalPixels} pixels differ`]
-  if (!dimensionsMatch) parts.push("dimensions differ")
+  const parts = dimensionsMatch
+    ? [`${similarityScore}/100 similarity`, `${diffPixels}/${totalPixels} pixels differ`]
+    : ["dimensions differ, similarity unavailable", `${diffPixels}/${totalPixels} overlapping pixels differ`]
   if (hotspotCount > 0) parts.push(`${hotspotCount} hotspot region(s)`)
   return `${parts.join("; ")}.`
 }
@@ -73,9 +75,9 @@ function diffImages(reference, actual) {
     }
   }
   const diffRatio = totalPixels === 0 ? 0 : diffPixels / totalPixels
-  const similarityScore = Math.round((1 - diffRatio) * 100)
   const hotspots = buildHotspots(cellDiff, cellTotal, cols, rows, overlapWidth, overlapHeight)
   const dimensionsMatch = reference.width === actual.width && reference.height === actual.height
+  const similarityScore = dimensionsMatch ? Math.round((1 - diffRatio) * 100) : null
   const alphaChannelIntact = !(reference.hasTransparentPixels && !actual.hasTransparentPixels)
   return {
     command: "image-diff",
@@ -94,23 +96,11 @@ function diffImages(reference, actual) {
 
 // packages/shared-skills/skills/visual-qa/scripts/png-decode.ts
 import { Buffer as Buffer2 } from "node:buffer"
-import { inflateSync } from "node:zlib"
+import { crc32, inflateSync } from "node:zlib"
 
 // packages/shared-skills/skills/visual-qa/scripts/png-crc.ts
 import { Buffer } from "node:buffer"
 var PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-function buildCrcTable() {
-  const table = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) === 1 ? 3988292384 ^ (c >>> 1) : c >>> 1
-    }
-    table[n] = c >>> 0
-  }
-  return table
-}
-var CRC_TABLE = buildCrcTable()
 
 // packages/shared-skills/skills/visual-qa/scripts/png-decode.ts
 class PngDecodeError extends Error {
@@ -119,16 +109,48 @@ class PngDecodeError extends Error {
 function readChunks(buffer) {
   const chunks = []
   let offset = 8
-  while (offset + 8 <= buffer.length) {
+  let sawPalette = false
+  let sawData = false
+  while (offset + 12 <= buffer.length) {
     const length = buffer.readUInt32BE(offset)
-    const type = buffer.toString("ascii", offset + 4, offset + 8)
+    const type = buffer.toString("latin1", offset + 4, offset + 8)
     const dataStart = offset + 8
     const dataEnd = dataStart + length
     if (dataEnd + 4 > buffer.length) break
+    if (crc32(buffer.subarray(offset + 4, dataEnd)) !== buffer.readUInt32BE(dataEnd)) {
+      throw new PngDecodeError("invalid PNG chunk CRC")
+    }
+    if (chunks.length >= 8192) throw new PngDecodeError("too many PNG chunks")
+    if ((offset === 8) !== (type === "IHDR")) throw new PngDecodeError("expected one initial IHDR")
+    if (type === "IEND") {
+      if (length || dataEnd + 4 !== buffer.length) throw new PngDecodeError("invalid PNG end")
+      return chunks
+    }
+    if (type === "IDAT") {
+      if (sawData && chunks.at(-1).type !== "IDAT") throw new PngDecodeError("nonconsecutive IDAT")
+      sawData = true
+    } else if (type === "PLTE") {
+      if (
+        sawData ||
+        sawPalette ||
+        !length ||
+        length > 768 ||
+        length % 3 ||
+        ![2, 6].includes(chunks[0].data[9])
+      ) {
+        throw new PngDecodeError("invalid PLTE")
+      }
+      sawPalette = true
+    } else if (
+      type !== "IHDR" &&
+      (!/^[a-z][A-Za-z][A-Z][A-Za-z]$/.test(type) || ["tRNS", "acTL", "fcTL", "fdAT"].includes(type))
+    ) {
+      throw new PngDecodeError("unsupported PNG chunk")
+    }
     chunks.push({ type, data: buffer.subarray(dataStart, dataEnd) })
     offset = dataEnd + 4
   }
-  return chunks
+  throw new PngDecodeError("truncated PNG or missing IEND")
 }
 function channelsForColorType(colorType) {
   switch (colorType) {
@@ -145,10 +167,11 @@ function channelsForColorType(colorType) {
   }
 }
 function parseHeader(data) {
-  if (data.length < 13) {
+  if (data.length !== 13) {
     throw new PngDecodeError("invalid IHDR chunk length")
   }
-  const colorType = data[9] ?? 0
+  if (data[10] || data[11] || data[12]) throw new PngDecodeError("unsupported PNG encoding or interlace")
+  const colorType = data[9]
   return {
     width: data.readUInt32BE(0),
     height: data.readUInt32BE(4),
@@ -196,10 +219,14 @@ function unfilterRow(filterType, row, prev, bpp) {
   return out
 }
 function decodePixels(idat, width, height, bpp) {
-  const inflated = inflateSync(idat)
+  if (!width || !height || width * height > 32 * 1024 * 1024) {
+    throw new PngDecodeError("invalid or oversized PNG dimensions")
+  }
   const rowBytes = width * bpp
-  if (inflated.length < height * (rowBytes + 1)) {
-    throw new PngDecodeError("truncated image data")
+  const expected = height * (rowBytes + 1)
+  const { buffer: inflated, engine } = inflateSync(idat, { maxOutputLength: expected, info: true })
+  if (inflated.length !== expected || engine.bytesWritten !== idat.length) {
+    throw new PngDecodeError("invalid image data length")
   }
   const pixels = Buffer2.alloc(width * height * bpp)
   let prev = null
@@ -265,11 +292,7 @@ function decodePng(buffer) {
     throw new PngDecodeError("not a PNG file (bad signature)")
   }
   const chunks = readChunks(buffer)
-  const ihdr = chunks.find((chunk) => chunk.type === "IHDR")
-  if (ihdr === undefined) {
-    throw new PngDecodeError("missing IHDR chunk")
-  }
-  const header = parseHeader(ihdr.data)
+  const header = parseHeader(chunks[0].data)
   if (header.bitDepth !== 8) {
     throw new PngDecodeError(`unsupported bit depth ${header.bitDepth}`)
   }
@@ -287,20 +310,6 @@ function decodePng(buffer) {
     hasAlphaChannel: header.colorType === 4 || header.colorType === 6,
     hasTransparentPixels: normalized.hasTransparent,
   }
-}
-
-// packages/shared-skills/skills/visual-qa/scripts/ansi.ts
-var ESC = String.fromCharCode(27)
-var CSI = String.fromCharCode(155)
-var ANSI_PATTERN = new RegExp(
-  `[${ESC}${CSI}][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`,
-  "g",
-)
-function stripAnsi(input) {
-  return input.replace(ANSI_PATTERN, "")
-}
-function hasAnsi(input) {
-  return stripAnsi(input) !== input
 }
 
 // packages/shared-skills/skills/visual-qa/scripts/east-asian-width.ts
@@ -356,16 +365,21 @@ function charWidth(codePoint) {
   if (inRanges(codePoint, WIDE_RANGES)) return 2
   return 1
 }
-function stringWidth(text) {
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" })
+function stringWidth(text, wideColumns) {
   let total = 0
-  for (const char of text) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint === undefined) continue
-    total += charWidth(codePoint)
+  for (const { segment } of graphemes.segment(text)) {
+    if (segment === "\t") {
+      total += 8 - (total % 8)
+      continue
+    }
+    if (/^[\p{Mark}\p{Cf}]+$/u.test(segment)) continue
+    const width = /\p{RGI_Emoji}/v.test(segment) ? 2 : charWidth(segment.codePointAt(0))
+    if (width === 2 && wideColumns.size < MAX_WIDE_COLUMNS) wideColumns.add(total)
+    total += width
   }
   return total
 }
-
 // packages/shared-skills/skills/visual-qa/scripts/tui-grid.ts
 var BOX_DRAWING_START = 9472
 var BOX_DRAWING_END = 9599
@@ -384,18 +398,6 @@ function isFrameLine(plain) {
   }
   return false
 }
-function wideStartColumns(plain) {
-  const columns = []
-  let column = 0
-  for (const char of plain) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint === undefined) continue
-    const width = charWidth(codePoint)
-    if (width === 2) columns.push(column)
-    column += width
-  }
-  return columns
-}
 function summarize(lineCount, maxWidth, expectedColumns, overflowCount, borderMisaligned, containsAnsi) {
   const parts = [`${lineCount} line(s)`, `max width ${maxWidth}/${expectedColumns}`]
   if (overflowCount > 0) parts.push(`${overflowCount} overflow line(s)`)
@@ -409,21 +411,20 @@ function checkTui(text, expectedColumns) {
   const overflowLines = []
   const wideColumns = new Set()
   const frameWidths = new Set()
+  let containsAnsi = false
   for (let index = 0; index < lines.length; index++) {
-    const plain = stripAnsi(lines[index] ?? "")
-    const width = stringWidth(plain)
+    const plain = stripVTControlCharacters(lines[index])
+    containsAnsi ||= plain !== lines[index]
+    const width = stringWidth(plain, wideColumns)
     lineWidths.push(width)
     if (expectedColumns > 0 && width > expectedColumns) {
       overflowLines.push({ line: index + 1, width })
     }
     if (isFrameLine(plain)) frameWidths.add(width)
-    for (const column of wideStartColumns(plain)) {
-      if (wideColumns.size < MAX_WIDE_COLUMNS) wideColumns.add(column)
-    }
   }
   const maxWidth = lineWidths.reduce((max, width) => (width > max ? width : max), 0)
   const borderMisaligned = frameWidths.size > 1
-  const containsAnsi = hasAnsi(text)
+  const uncertain = /[^\x20-\x7e\t\r\n]|\r(?!\n)/u.test(text)
   return {
     command: "tui-check",
     expectedColumns,
@@ -434,6 +435,7 @@ function checkTui(text, expectedColumns) {
     borderMisaligned,
     wideCharColumns: [...wideColumns].sort((a, b) => a - b),
     hasAnsi: containsAnsi,
+    uncertain,
     summary: summarize(
       lines.length,
       maxWidth,
@@ -451,43 +453,44 @@ class CliError extends Error {
 }
 var DEFAULT_COLUMNS = 80
 var COLS_FLAG = "--cols"
+function capture(path, maxBytes) {
+  const file = statSync(path)
+  if (!file.isFile() || file.size > maxBytes) throw new CliError("expected a bounded regular capture file")
+  return readFileSync(path)
+}
 function runImageDiff(args) {
   const referencePath = args[0]
   const actualPath = args[1]
-  if (referencePath === undefined || actualPath === undefined) {
+  if (args.length !== 2 || referencePath === undefined || actualPath === undefined) {
     throw new CliError("usage: image-diff <reference.png> <actual.png>")
   }
-  const reference = decodePng(readFileSync(referencePath))
-  const actual = decodePng(readFileSync(actualPath))
+  const reference = decodePng(capture(referencePath, 128 * 1024 * 1024))
+  const actual = decodePng(capture(actualPath, 128 * 1024 * 1024))
   return diffImages(reference, actual)
 }
 function parseColumns(args) {
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index] ?? ""
-    if (arg === COLS_FLAG) {
-      const parsed = Number(args[index + 1])
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CliError(`${COLS_FLAG} requires a positive integer`)
-      }
-      return parsed
-    }
-    if (arg.startsWith(`${COLS_FLAG}=`)) {
-      const parsed = Number(arg.slice(COLS_FLAG.length + 1))
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CliError(`${COLS_FLAG} requires a positive integer`)
-      }
-      return parsed
-    }
+  if (!args.length) return DEFAULT_COLUMNS
+  const [flag, value] = args
+  const raw =
+    flag === COLS_FLAG && args.length === 2
+      ? value
+      : args.length === 1 && flag.startsWith("--cols=")
+        ? flag.slice(7)
+        : ""
+  const columns = Number(raw)
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(columns) || columns < 1) {
+    throw new CliError("--cols requires a single positive integer")
   }
-  return DEFAULT_COLUMNS
+  return columns
 }
 function runTuiCheck(args) {
   const capturePath = args[0]
   if (capturePath === undefined || capturePath.startsWith("--")) {
     throw new CliError("usage: tui-check <capture.txt> [--cols N]")
   }
-  const text = readFileSync(capturePath, "utf8")
-  return checkTui(text, parseColumns(args.slice(1)))
+  const columns = parseColumns(args.slice(1))
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(capture(capturePath, 1024 * 1024))
+  return checkTui(text, columns)
 }
 function run(argv) {
   const command = argv[0]

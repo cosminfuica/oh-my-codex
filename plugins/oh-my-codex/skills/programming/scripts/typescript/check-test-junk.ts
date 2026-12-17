@@ -37,9 +37,9 @@ import {
   RULE_IDS,
   SELF_COMPARE,
   type RuleId,
-} from "./check-test-junk-rules"
+} from "./check-test-junk-rules.ts"
 
-export type { RuleId } from "./check-test-junk-rules"
+export type { RuleId } from "./check-test-junk-rules.ts"
 
 export type Finding = {
   readonly file: string
@@ -133,7 +133,7 @@ function main(argv: readonly string[]): number {
   const json = argv.includes("--json")
   const paths = argv.filter((arg) => arg !== "--json")
   if (paths.length === 0) {
-    console.error(`usage: ${basename(import.meta.path)} [--json] <file-or-dir>...`)
+    console.error(`usage: ${basename(import.meta.filename)} [--json] <file-or-dir>...`)
     return 2
   }
   for (const path of paths) {
@@ -156,4 +156,4 @@ function main(argv: readonly string[]): number {
   return findings.length === 0 ? 0 : 1
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)))
+if (import.meta.main ?? (process.argv[1] === import.meta.filename)) process.exitCode = main(process.argv.slice(2))

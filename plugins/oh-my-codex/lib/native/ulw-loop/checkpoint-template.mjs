@@ -59,7 +59,7 @@ function gateTemplate(surface, base) {
   const common = {
     manualQa,
     gateReview: {
-      by: surface === "omo-senpi" ? "category:deep" : "main-session",
+      by: surface === "codex" ? "category:deep" : "main-session",
       recommendation: "APPROVE",
       reportPath: artifactPath(base, "gate-review.md"),
       evidence: "<replace:gate review evidence>",
@@ -85,7 +85,7 @@ function gateTemplate(surface, base) {
 }
 export async function checkpointTemplate(repoRoot, scope, goalId, dependencies) {
   const plan = await readUlwLoopPlan(repoRoot, scope)
-  const surface = dependencies?.surface ?? resolveToolkitSurface()
+  const surface = resolveToolkitSurface(dependencies?.surface)
   const targetId = goalId ?? plan.activeGoalId
   const active = plan.goals.find((goal) => goal.id === targetId)
   if (goalId !== undefined && active === undefined)

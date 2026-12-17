@@ -44,9 +44,9 @@ Look for `DESIGN.md`, `design-system.md`, or `design-tokens.md` at the project r
 
 ## Phase 0.5: React Dev Tooling Gate (React projects)
 
-If `react` is in `package.json`, three dev-only tools are installed before any UI implementation, a small change included; the user opts out, not in. Grep the entry file (`app/layout.tsx`, `pages/_document.tsx`, `src/main.tsx`, `src/index.tsx`, `app/root.tsx`) for `react-grab` and `react-scan`, and `package.json` plus the skills directory for `react-doctor`.
+If `react` is in `package.json`, check which optional dev tools the project uses. Grep the entry file (`app/layout.tsx`, `pages/_document.tsx`, `src/main.tsx`, `src/index.tsx`, `app/root.tsx`) for `react-grab` and `react-scan`, and `package.json` plus the skills directory for `react-doctor`.
 
-Missing: run from the project root, then read `react-dev-tooling-skill.md` for per-framework manual snippets, the `*_DISABLE_REACT_DEVTOOLS` flag pattern, and the production-leak check.
+If missing, use the project's existing tests and browser checks, and disclose unmeasured render counts. Only for explicitly authorized installation, run the applicable commands from the project root and read `react-dev-tooling-skill.md` for per-framework manual snippets, the `*_DISABLE_REACT_DEVTOOLS` flag pattern, and the production-leak check.
 
 ```bash
 npx grab@latest init                    # react-grab: UI element -> AI source context
@@ -54,7 +54,7 @@ npx react-doctor@latest install         # react-doctor: agent-skill install + st
 npx react-scan@latest init              # react-scan: render highlighter
 ```
 
-Present: open the entry file and confirm each tool sits behind `NODE_ENV === 'development'` or `import.meta.env.DEV`; fix the gate before proceeding. Skip only when the project is not React, the user said "no extra dev dependencies", or it is a React library with no entry file (react-doctor's static scan still applies).
+Present: open the entry file and confirm each tool sits behind `NODE_ENV === 'development'` or `import.meta.env.DEV`; flag any production leak and fix it when in scope.
 
 ## Routing: pick the style skill
 

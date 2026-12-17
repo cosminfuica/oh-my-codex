@@ -3,6 +3,7 @@
 // allow: SIZE_OK — Sequential app-server fixture. RPC events, approval and model turns share one request clock.
 import { desktopChecks, fullRoster } from "./desktop-host.mjs"
 import { memoryChecks } from "./memory-host.mjs"
+import { outcomeChecks } from "./outcomes-host.mjs"
 import assert from "node:assert/strict"
 import { spawn, execFileSync, spawnSync } from "node:child_process"
 import {
@@ -21,7 +22,8 @@ import { tmpdir } from "node:os"
 import { dirname, delimiter, join, resolve } from "node:path"
 import { createInterface } from "node:readline"
 import { once } from "node:events"
-import { classicWorkers, fingerprint } from "../scripts/senpi-context.mjs"
+import { setTimeout as delay } from "node:timers/promises"
+import { expected, fingerprint } from "./fixtures/parity/prompts.mjs"
 import { binary } from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
 import { taskUsage } from "../plugins/oh-my-codex/lib/handoffs.mjs"
 
@@ -67,6 +69,7 @@ if (process.platform !== "win32") {
 const env = {
   HOME: home,
   CODEX_HOME: home,
+  CODEX_DISABLE_TELEMETRY: "1",
   PATH: standalonePath.join(delimiter),
   OPENAI_API_KEY: "offline-fixture",
   CODEX_API_KEY: "offline-fixture",
@@ -91,6 +94,9 @@ let uuidJob
 const planPatch =
   "*** Begin Patch\n*** Add File: .oh-my-codex/plans/fixture.md\n+# Fixture\n+## Todos\n+- [ ] 1. Check fixture\n*** End Patch"
 const patch = "*** Begin Patch\n*** Add File: forbidden.txt\n+no\n*** End Patch"
+const pressure = "text('compact fixture')"
+const traceStarted = Promise.withResolvers()
+const traceSent = Promise.withResolvers()
 const commands = [
   'text(ALL_TOOLS.filter(t => t.name.includes("omo_")).map(t=>t.name))',
   'text((await tools.mcp__oh_my_codex__omo_workflow({action:"start",key:"from-model",nodes:[{id:"a",prompt:"Deliver fixture"}]})).content)',
@@ -151,6 +157,17 @@ const server = createServer(async (req, res) => {
     calls.push(body)
     roleProbes.set(matrixTask, calls)
   }
+  const trace = matrixTask?.endsWith("_trace")
+  const traceRead =
+    trace && !input.some((item) => item.type === "custom_tool_call_output")
+      ? 'const reply=await tools.mcp__oh_my_codex__omo_status({key:"claimed-host",detail:"result",id:"source",attempt:1}); text(reply.isError ? reply.content : JSON.parse(reply.content[0].text).outcome.endsWith("HOLD_RELEASE") ? "DEFER_SHIPPING" : "NO_CAVEAT")'
+      : null
+  // Keep the claimed worker alive until the host has actually handled the update.
+  if (traceRead) {
+    traceStarted.resolve()
+    await traceSent.promise
+  }
+  const ack = trace && JSON.stringify(inbox).match(/OMO ACK [a-f0-9-]+/)?.[0]
   const gateEdit =
     verifier && verifiers.length === 1
       ? `text(await tools.apply_patch(${JSON.stringify(patch.replace("forbidden.txt", "gate-write.txt"))}))`
@@ -158,12 +175,17 @@ const server = createServer(async (req, res) => {
   const command = checkRole
     ? probe
     : matrixTask || reviewer || verifier
-      ? gateEdit
+      ? (traceRead ?? gateEdit)
       : worker
         ? workers.length === 1
           ? `text(await tools.apply_patch(${JSON.stringify(planPatch.replace("fixture.md", "child.md"))}))`
           : null
         : commands[requests.length - 1]
+  if (command?.list) {
+    await traceStarted.promise
+    command.list.resolve()
+    await command.ready
+  }
   const msg =
     typeof command === "object" && command
       ? {
@@ -171,8 +193,8 @@ const server = createServer(async (req, res) => {
           id: "fc" + requests.length,
           call_id: "fc_" + requests.length,
           namespace: "fork_context" in command ? "multi_agent_v1" : "collaboration",
-          name: command.target ? "send_message" : "spawn_agent",
-          arguments: JSON.stringify(command),
+          name: command.list ? "list_agents" : command.target ? "send_message" : "spawn_agent",
+          arguments: JSON.stringify(command.list ? {} : command),
           status: "completed",
         }
       : command
@@ -193,16 +215,23 @@ const server = createServer(async (req, res) => {
             content: [
               {
                 type: "output_text",
-                text: typedReview
-                  ? "[REJECT]\nFixture lacks required QA scenarios.\nOMO neutral review " + typedReview
-                  : reviewer
-                    ? "[OKAY]\nNo contradictions in the single fixture row."
-                    : verifier
-                      ? "CONFIRMED. The synthetic gate observes the expected fixture content."
-                      : "Fixture complete.",
+                text:
+                  ack ||
+                  (typedReview
+                    ? "[REJECT]\nFixture lacks required QA scenarios.\nOMO neutral review " + typedReview
+                    : reviewer
+                      ? "[OKAY]\nNo contradictions in the single fixture row."
+                      : verifier
+                        ? "CONFIRMED. The synthetic gate observes the expected fixture content."
+                        : "Fixture complete."),
               },
             ],
           }
+  if (command?.question) {
+    msg.namespace = "message_user"
+    msg.name = "request_user_input"
+    msg.arguments = JSON.stringify({ questions: [command.question] })
+  }
   const output = Array.isArray(command)
     ? command.map((args, index) => ({
         ...msg,
@@ -224,7 +253,10 @@ const server = createServer(async (req, res) => {
         id,
         status: "completed",
         output,
-        usage: { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
+        usage:
+          command === pressure
+            ? { input_tokens: 200_000, output_tokens: 15, total_tokens: 200_015 }
+            : { input_tokens: 50, output_tokens: 15, total_tokens: 65 },
       },
     },
   ]) {
@@ -254,6 +286,7 @@ async function exercise() {
   let completed = new Promise((resolve) => {
     finish = resolve
   })
+  let expectedQuestion
   const pending = new Map()
   const planWrites = new Set()
   createInterface({ input: child.stdout }).on("line", (line) => {
@@ -274,6 +307,15 @@ async function exercise() {
       }
     }
     if (m.id !== undefined && m.method) {
+      if (m.method === "item/tool/requestUserInput" && m.params.threadId === threadId) {
+        const [question] = m.params.questions
+        assert.equal(question.id, expectedQuestion.id)
+        assert.equal(question.question, expectedQuestion.question)
+        const result = { answers: { [question.id]: { answers: ["Approve"] } } }
+        child.stdin.write(JSON.stringify({ id: m.id, result }) + "\n")
+        expectedQuestion = undefined
+        return
+      }
       const approve =
         m.method === "mcpServer/elicitation/request" &&
         m.params.serverName === "oh_my_codex" &&
@@ -295,7 +337,21 @@ async function exercise() {
       else pair?.resolve(m.result)
     } else if (m.method === "turn/completed" && m.params.threadId === threadId) finish(m.params.turn)
     else if (m.method === "hook/completed") {
-      hooks.push(m.params.run)
+      const { eventName, status, durationMs, entries } = m.params.run
+      hooks.push({
+        eventName,
+        status,
+        durationMs,
+        entries: entries.map(({ kind, text }) => ({
+          kind,
+          failure:
+            kind === "warning" || kind === "error"
+              ? text.match(
+                  /timed? ?out|exit(?:ed)? (?:code |status )?\d+|signal SIG[A-Z]+|invalid JSON|permission denied|not found|busy|ENOSPC|no space left/i,
+                )?.[0]
+              : undefined,
+        })),
+      })
       if (m.params.run.eventName === "subagentStop") workerDone()
     }
   })
@@ -342,11 +398,36 @@ async function exercise() {
     (s) => s.pluginId === pluginId && s.enabled,
   )
   const expectedSkills = readdirSync(join(root, "plugins", plugin, "skills")).map((s) => plugin + ":" + s)
+  assert.equal(expectedSkills.length, 30)
   assert.deepEqual(skills.map((s) => s.name).sort(), expectedSkills.sort())
   const catalog = (await rpc("hooks/list", { cwds: [cwd] })).data[0]
   assert.deepEqual(catalog.errors, [])
   const ours = catalog.hooks.filter((h) => h.pluginId === pluginId)
-  assert.equal(ours.length, 8)
+  const declarations = JSON.parse(readFileSync(join(install.installedPath, "hooks/hooks.json"), "utf8")).hooks
+  const events = Object.keys(declarations).map((name) => name[0].toLowerCase() + name.slice(1))
+  assert.equal(events.length, 12)
+  assert.deepEqual(ours.map((h) => h.eventName).sort(), events.sort())
+  const post = new RegExp(declarations.PostToolUse[0].matcher)
+  const pre = new RegExp(declarations.PreToolUse[0].matcher)
+  for (const question of ["request_user_input", "request_user_input_async", "ask_user_question"]) {
+    for (const prefix of ["", "functions.", "message_user", "message_user/"]) {
+      assert.ok(pre.test(prefix + question) && post.test(prefix + question))
+    }
+    assert.ok(!post.test("fake." + question))
+  }
+  for (const name of [
+    "list_agents",
+    "interrupt_agent",
+    "followup_task",
+    "resume_agent",
+    "send_message",
+    "send_input",
+  ]) {
+    for (const prefix of ["", "collaboration", "collaboration.", "multi_agent_v1__"]) {
+      assert.ok(post.test(prefix + name))
+    }
+    assert.ok(!post.test("fake." + name))
+  }
   // Limit fixture trust to the installed test copy and to these exact hashes.
   // Normal installations require the user to review hooks in Codex.
   for (const h of ours) {
@@ -363,7 +444,12 @@ async function exercise() {
       ].join("\n"),
     )
   }
-  const start = (model, ephemeral = true) =>
+  const trusted = (await rpc("hooks/list", { cwds: [cwd] })).data[0].hooks.filter(
+    (h) => h.pluginId === pluginId,
+  )
+  assert.equal(trusted.length, ours.length)
+  assert.ok(trusted.every((h) => h.enabled && h.trustStatus === "trusted"))
+  const start = (model, ephemeral = true, config = {}) =>
     rpc("thread/start", {
       cwd,
       ephemeral,
@@ -372,6 +458,7 @@ async function exercise() {
       approvalPolicy: "on-request",
       sandbox: "workspace-write",
       config: {
+        ...config,
         model_reasoning_effort: "high",
         model_providers: {
           fixture: {
@@ -385,27 +472,29 @@ async function exercise() {
         },
       },
     })
-  const expected = JSON.parse(
-    readFileSync(join(install.installedPath, "prompts/source-fingerprints.json"), "utf8"),
-  )
-  function checkPrompt(model, request) {
-    const { preset, core = preset, codexCore } = expected.models[model]
+  function checkPrompt(model, request, firstHook = 0) {
+    const trigger = JSON.stringify({ model, hooks: hooks.slice(firstHook) })
+    const core = expected.models[model].lead
     const input = JSON.parse(request)
     assert.equal(input.model, model)
     assert.equal(input.reasoning.effort, "high")
     assert.equal(
       request.split(JSON.stringify(taskUsage).slice(1, -1)).length,
       2,
-      "one lead task usage message",
+      "one lead task usage message " + trigger,
     )
     for (const [file, hash] of [
-      ["prompts/presets/" + core + ".md", codexCore],
-      ["skills/ultrawork/references/gpt.md", expected.codexDirective],
+      ["prompts/presets/" + core + ".md", expected.presets[core]],
+      ["skills/ultrawork/references/gpt.md", expected.directive],
     ]) {
       const body = readFileSync(join(install.installedPath, file), "utf8").trim()
       assert.equal(fingerprint(body), hash)
       const encoded = JSON.stringify(body).slice(1, -1)
-      assert.equal(request.split(encoded).length, 2, "Codex should receive exactly one complete " + file)
+      assert.equal(
+        request.split(encoded).length,
+        2,
+        "Codex should receive exactly one complete " + file + " " + trigger,
+      )
     }
   }
   const { thread } = await start("gpt-6.3-astra")
@@ -449,14 +538,14 @@ async function exercise() {
       join(install.installedPath, "prompts/presets", kind, "gpt-6.3.md"),
       "utf8",
     ).trim()
-    assert.equal(fingerprint(core), expected.workers["gpt-6.3-astra"][kind].codexCore)
+    assert.equal(fingerprint(core), expected.presets[expected.models["gpt-6.3-astra"][kind]])
     assert.equal(request.split(JSON.stringify(core).slice(1, -1)).length, 2, "one full " + kind + " core")
     assert.equal(request.split("<omo-native-preset ").length, 2, "no duplicate lead core")
     assert.ok(request.includes(String.raw`Instructions:\n`) && request.includes(String.raw`Task:\n` + task))
   }
   function checkInstructions(request, group, name) {
     const template = readFileSync(join(install.installedPath, "prompts", group, name + ".md"), "utf8").trim()
-    const hashes = group === "agents" ? expected.codexAgents : expected.codexCategories
+    const hashes = expected[group]
     assert.equal(fingerprint(template), hashes[name], name + " adapted instruction digest")
     const body = template.replace("{{year}}", String(new Date().getFullYear()))
     const encoded = JSON.stringify(body).slice(1, -1)
@@ -545,14 +634,10 @@ async function exercise() {
         name + " context should follow its assignment",
       )
       const core = readFileSync(
-        join(
-          install.installedPath,
-          "prompts/presets",
-          (expected.models[expectedModel].core ?? expected.models[expectedModel].preset) + ".md",
-        ),
+        join(install.installedPath, "prompts/presets", expected.models[expectedModel].lead + ".md"),
         "utf8",
       ).trim()
-      assert.equal(fingerprint(core), expected.models[expectedModel].codexCore)
+      assert.equal(fingerprint(core), expected.presets[expected.models[expectedModel].lead])
       assert.equal(request.split(JSON.stringify(core).slice(1, -1)).length, 2)
     } else {
       const kind = name === "plan-consultant" || name === "librarian" ? "advisory" : "reviewer"
@@ -562,6 +647,7 @@ async function exercise() {
   }
   checkWorker(workers[0], "advisory", "Synthetic probe child.")
   checkInstructions(workers[0], "agents", "explore")
+  assert.equal(JSON.parse(workers[0]).model, JSON.parse(requests[0]).model)
   assert.equal(JSON.parse(workers[0]).reasoning.effort, "low")
   assert.equal(existsSync(join(cwd, "forbidden.txt")), false)
   const serverName = "oh_my_codex"
@@ -607,6 +693,11 @@ async function exercise() {
   appendFileSync(join(cwd, "fresh.txt"), "ReadSlate82\n")
   assert.equal((await call("omo_read", { path: "fresh.txt", offset: 2 })).text, "ReadSlate82\n")
   assert.equal((await mcp(serverName, "omo_read", { path: "../outside.txt" })).isError, true)
+  const firstPage = await call("omo_read", { path: "fresh.txt", limit: 1 })
+  const continuation = { path: "fresh.txt", offset: firstPage.nextOffset, revision: firstPage.revision }
+  assert.equal((await call("omo_read", continuation)).text, "ReadSlate82\n")
+  appendFileSync(join(cwd, "fresh.txt"), "Third line\n")
+  assert.equal((await mcp(serverName, "omo_read", continuation)).isError, true)
   const filePath = "library.ts"
   appendFileSync(join(cwd, filePath), "const original = 1\nexport const value = original\n")
   const point = { filePath, line: 1, character: 6 }
@@ -676,7 +767,13 @@ async function exercise() {
   await rpc("turn/start", { threadId, input: [{ type: "text", text: "ulw-execute the fixture" }] })
   assert.equal((await completed).status, "completed")
   const key = "proof"
+  const { baseline } = await call("omo_status", {
+    detail: "baseline",
+    paths: ["fresh.txt", filePath, "example.js"],
+  })
+  appendFileSync(join(cwd, "fresh.txt"), "Outside a tool event\n")
   if (ts7) {
+    assert.deepEqual((await call("lsp_rename", { ...rename, apply: false })).applied, [])
     assert.deepEqual((await call("lsp_rename", rename)).applied, [filePath])
     assert.equal(
       readFileSync(join(cwd, filePath), "utf8"),
@@ -685,7 +782,13 @@ async function exercise() {
     assert.equal((await call("lsp_diagnostics", { filePath })).totalDiagnostics, 0)
   }
   if (sg) {
-    const rewrite = await mcp("_ast_grep", "rewrite", { ...params, rewrite: "newName($X)", apply: true })
+    const edit = { ...params, rewrite: "newName($X)" }
+    const preview = await mcp("_ast_grep", "rewrite", edit)
+    assert.ok(!preview.isError, JSON.stringify(preview.content))
+    const { revision } = JSON.parse(preview.content[0].text)
+    assert.ok(revision)
+    assert.equal(readFileSync(join(cwd, "example.js"), "utf8"), "oldName(41)\n")
+    const rewrite = await mcp("_ast_grep", "rewrite", { ...edit, revision, apply: true })
     assert.ok(!rewrite.isError, JSON.stringify(rewrite.content))
     assert.equal(readFileSync(join(cwd, "example.js"), "utf8"), "newName(41)\n")
     const scan = await mcp("_ast_grep", "scan", {
@@ -695,6 +798,13 @@ async function exercise() {
     assert.ok(!scan.isError, JSON.stringify(scan.content))
     assert.equal(JSON.parse(scan.content[0].text).matches[0].rule.ruleId, "probe")
   }
+  const changes = await call("omo_status", { detail: "changes", baseline })
+  assert.deepEqual(
+    changes.items.map((item) => item.name),
+    [sg && "example.js", "fresh.txt", ts7 && filePath].filter(Boolean),
+  )
+  assert.ok(changes.items.every((item) => item.change === "modified" && item.checked === false))
+  console.log("Verified stale read rejection and scoped change inventory", changes.total)
   await call("omo_workflow", {
     action: "start",
     key,
@@ -755,7 +865,16 @@ async function exercise() {
   assert.equal((await completed).status, "completed")
   await workerFinished
   assert.equal(verifiers.length, 2)
-  assert.ok(verifiers[1].includes("Review and QA workers may only write"))
+  assert.ok(
+    verifiers[1].includes("Review and QA workers may only write"),
+    JSON.stringify({
+      gateWrite: existsSync(join(cwd, "gate-write.txt")),
+      events: hooks.slice(-8).map((h) => [h.eventName, h.status]),
+      output: JSON.stringify(
+        JSON.parse(verifiers[1]).input.findLast((i) => i.type === "custom_tool_call_output"),
+      )?.slice(-350),
+    }),
+  )
   assert.equal(existsSync(join(cwd, "gate-write.txt")), false)
   checkWorker(verifiers[0], "reviewer", "<skill name=")
   checkInstructions(verifiers[0], "agents", "gate-reviewer")
@@ -765,8 +884,12 @@ async function exercise() {
   assert.equal(verifiers[0].split(JSON.stringify(loadedSkill).slice(1, -1)).length, 2)
   assert.ok(verifiers[0].includes(String.raw`</skill>\n\nVerify fixture.txt.`))
   assert.ok(verifiers[0].includes("Role: final gate reviewer."))
+  assert.equal(JSON.parse(verifiers[0]).model, JSON.parse(requests[0]).model)
   assert.equal(JSON.parse(verifiers[0]).reasoning.effort, "high")
+  appendFileSync(join(cwd, "later.txt"), "after the review")
+  await assert.rejects(call("omo_task", { ...proof, artifacts: ["later.txt"] }), /Stale review/)
   assert.equal((await call("omo_task", proof)).status, "completed")
+  console.log("Verified fresh gate approval after forged and stale proof rejection")
   assert.equal(
     (await call("omo_status", { key: independent, detail: "ledger" })).ledger.at(-1).reviewerSource,
     "codex-spawn",
@@ -797,46 +920,178 @@ async function exercise() {
     threadId = (await start("gpt-6.3-astra")).thread.id
     await checkDispatch(name, categories.includes(name))
   }
-  assert.equal(matrix.size + 3, Object.keys(expected.agents).length + categories.length)
-  for (const [model, name, template] of classicWorkers) {
+  assert.equal(matrix.size + 3, 7 + categories.length)
+  for (const [model, name, template] of [
+    ["gpt-5.4", "deep", "deep-classic"],
+    ["gpt-5.4", "ultrabrain", "ultrabrain-classic"],
+    ["gpt-5.4", "unspecified-high", "unspecified-high-classic"],
+    ["gpt-5.5", "deep", "deep"],
+  ]) {
     threadId = (await start(model)).thread.id
     await checkDispatch(name, true, model, template)
   }
   for (const model of Object.keys(expected.models).filter((name) => name !== "gpt-6.3-astra")) {
     const first = requests.length
+    const firstHook = hooks.length
     threadId = (await start(model)).thread.id
     completed = new Promise((resolve) => {
       finish = resolve
     })
     await rpc("turn/start", { threadId, input: [{ type: "text", text: "ulw verify the fixture" }] })
     assert.equal((await completed).status, "completed")
-    checkPrompt(model, requests[first])
+    checkPrompt(model, requests[first], firstHook)
   }
+  threadId = (await start("gpt-6.3-astra", false, { model_auto_compact_token_limit: 100_000 })).thread.id
+  async function turn(text) {
+    completed = new Promise((resolve) => {
+      finish = resolve
+    })
+    if (text) await rpc("turn/start", { threadId, input: [{ type: "text", text }] })
+    else await rpc("thread/compact/start", { threadId })
+    assert.equal((await completed).status, "completed")
+  }
+  await turn("Check the recovery fixture")
+  const active = { key: "compact-fixture", id: "retain" }
+  await call("omo_workflow", {
+    action: "start",
+    key: active.key,
+    nodes: [{ id: active.id, prompt: "Inspect the checkpoint" }],
+  })
+  const [claim] = (await call("omo_task", { action: "claim", key: active.key })).assignments
+  for (const trigger of ["manual", "auto"]) {
+    const first = hooks.length
+    const before = requests.length
+    if (trigger === "manual") await turn()
+    else commands[before] = pressure
+    await turn("Inspect the existing assignment")
+    const events = hooks
+      .slice(first)
+      .filter((h) => ["preCompact", "postCompact", "sessionStart"].includes(h.eventName))
+    assert.deepEqual(
+      events.map((h) => h.eventName),
+      ["preCompact", "postCompact", "sessionStart"],
+    )
+    assert.ok(
+      events.every((h) => h.status === "completed"),
+      JSON.stringify({ trigger, events }),
+    )
+    // The local provider returns only a fixed summary, without the assignment.
+    const next = requests[before + (trigger === "manual" ? 1 : 2)]
+    assert.equal(next.split("OMO checkpoint (").length, 2)
+    assert.match(next, /compact-fixture retain attempt 1/)
+    assert.ok(next.includes(claim.spawn.task_name))
+    const { task, history } = await call("omo_status", active)
+    assert.equal(task.status, "running")
+    assert.equal(task.attempt, 1)
+    assert.equal(history.filter((e) => e.event === "claimed").length, 1)
+    console.log(
+      "Verified compaction",
+      trigger,
+      events.map((h) => h.eventName).join(" -> "),
+      "one checkpoint, retain attempt 1",
+    )
+  }
+  assert.equal(
+    (
+      await call("omo_task", {
+        action: "complete",
+        ...active,
+        attempt: 1,
+        evidence: "Resumed existing claim",
+      })
+    ).status,
+    "completed",
+  )
+  threadId = (await start("gpt-5.4", false, { features: { default_mode_request_user_input: true } })).thread
+    .id
+  await turn("Check the fixture color")
+  const scoped = { key: "color", id: "select" }
+  await call("omo_workflow", {
+    action: "start",
+    key: scoped.key,
+    nodes: [{ id: scoped.id, prompt: "Check the fixture color" }],
+  })
+  const request = await call("omo_workflow", {
+    action: "request_decision",
+    ...scoped,
+    actionLabel: "Check fixture color",
+  })
+  expectedQuestion = request.decision.question
+  const select = () => call("omo_task", { action: "claim", ...scoped })
+  await assert.rejects(select(), /ready/)
+  commands[requests.length] = { question: expectedQuestion }
+  await turn("Ask about the fixture color")
+  assert.equal(expectedQuestion, undefined)
+  assert.equal((await select()).assignments[0].id, scoped.id)
+  assert.equal(
+    (await call("omo_task", { action: "complete", ...scoped, attempt: 1, evidence: "Fixture checked" }))
+      .status,
+    "completed",
+  )
+  console.log("Verified scoped request_user_input response released its pending task")
   const standardWorkers = matrix.size + 3
   threadId = (await start("gpt-6.3-astra", false)).thread.id
-  const send = async (batch, text = "Check the disposable assignments") => {
+  const send = async (batch, text = "Check the disposable assignments", update) => {
+    const firstHook = hooks.length
     let remaining = batch.length
     const stopped = new Promise((resolve) => {
       workerDone = () => {
         if (--remaining === 0) resolve()
       }
     })
-    commands[requests.length] = batch
+    const first = requests.length
+    commands[first] = batch
+    const prepared = Promise.withResolvers()
+    const spawned = Promise.withResolvers()
+    if (update) {
+      commands[first + 1] = { list: spawned, ready: prepared.promise }
+    }
     completed = new Promise((resolve) => {
       finish = resolve
     })
     await rpc("turn/start", { threadId, input: [{ type: "text", text }] })
+    if (update) {
+      await spawned.promise
+      await call("omo_task", { action: "assign", ...update })
+      const { send } = await call("omo_task", { action: "update", ...update, message: "Confirm receipt." })
+      commands[first + 2] = send
+      prepared.resolve()
+    }
     assert.equal((await completed).status, "completed")
-    const outcomes = JSON.parse(requests.at(-1))
+    const outcomes = JSON.parse(requests[first + 1])
       .input.filter((x) => x.type === "function_call_output")
       .slice(-batch.length)
     assert.equal(outcomes.length, batch.length)
     for (const row of outcomes) assert.match(row.output, /"task_name"/, row.output)
+    if (update) {
+      const output = (i) =>
+        JSON.parse(requests[first + i]).input.findLast((x) => x.type === "function_call_output").output
+      assert.ok(
+        JSON.parse(output(2)).agents.some(
+          (a) => a.agent_name === update.worker && a.agent_status === "running",
+        ),
+      )
+      const [row] = (await call("omo_status", { key: update.key, detail: "updates" })).items
+      assert.equal(row.delivered, false)
+      assert.equal(row.status, output(3) === "" ? "awaiting-ack" : "accepted")
+      traceSent.resolve()
+    }
     await stopped
+    return hooks.slice(firstHook).filter((h) => h.eventName === "subagentStart")
   }
   const desktop = {
     home,
     cwd,
+    turn,
+    bundledModels: JSON.parse(
+      execFileSync(codex, ["debug", "models", "--bundled"], {
+        env,
+        cwd,
+        encoding: "utf8",
+        timeout: 10_000,
+        maxBuffer: 8 * 1024 * 1024,
+      }),
+    ).models,
     installed: install.installedPath,
     call,
     send,
@@ -875,12 +1130,25 @@ async function exercise() {
   assert.doesNotMatch(readResult, /ReadSlate82/)
   console.log("Verified fresh workspace reads, paging and worker access on Codex host")
   const verified = await desktopChecks(desktop)
+  console.log("Verified local handoff and feedback after simulated device loss")
+  console.log("Verified live list_agents, send_message, child ACK and downstream DEFER_SHIPPING")
   await memoryChecks(desktop)
   verified.push(...(await fullRoster(desktop)))
+  await outcomeChecks(desktop, async () => {
+    const first = hooks.length
+    await rpc("thread/archive", { threadId })
+    for (let i = 0; i < 80 && !hooks.slice(first).some((h) => h.eventName === "sessionEnd"); i++) {
+      await delay(50)
+    }
+    assert.ok(hooks.slice(first).some((h) => h.eventName === "sessionEnd" && h.status === "completed"))
+    return threadId
+  })
+  assert.doesNotMatch(errors.join(""), /failed to load models cache/i, "Host rejected model cache")
   assert.equal(verified.length, 24)
   assert.equal(new Set(verified.map((r) => r.delivery)).size, verified.length)
   console.log("Desktop dispatch and reload", JSON.stringify(verified))
   assert.equal(existsSync(join(home, ".omo")), false)
+  assert.equal(existsSync(join(home, "auth.json")), false)
   assert.equal(existsSync(join(cwd, ".omo")), false)
   console.log(
     `PASS  ${init.userAgent}\n${skills.length} skills, ${ours.length} hooks, ${Object.keys(servers).length} servers, ${Object.values(servers).flat().length} MCP tools, AST ${sg ? "search/rewrite/scan" : "discovery only (no binary)"}, LSP ${ts7 ? "all six TypeScript tools" : "discovery only (no TypeScript 7)"}, ${Object.keys(expected.models).length} model inputs, ${standardWorkers} workers, reviewed writes and planning guard, standalone home`,
@@ -916,4 +1184,5 @@ try {
     clearTimeout(kill)
   }
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
+  assert.equal(existsSync(temp), false)
 }

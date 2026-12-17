@@ -1,12 +1,27 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
-import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, rmdirSync, symlinkSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  statSync,
+  symlinkSync,
+} from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { ast, binary } from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
-import { remoteCall, remotes } from "../plugins/oh-my-codex/lib/mcp/remote.mjs"
-import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { liveCatalog, remoteCall, remotes } from "../plugins/oh-my-codex/lib/mcp/remote.mjs"
+import {
+  interruptFile,
+  json,
+  sessionContext,
+  sessionFile,
+  write,
+} from "../plugins/oh-my-codex/lib/storage.mjs"
 import { fixture, plugin } from "./fixture.mjs"
 
 const query = { pattern: "oldName($X)", language: "javascript", paths: ["src"] }
@@ -26,7 +41,7 @@ function project(t, prompt = "ulw update") {
   return { ...f, ctx, read, state }
 }
 const message = (id, method, params = {}) => ({ jsonrpc: "2.0", id, method, params })
-function stdio(f, server, packets) {
+function stdio(f, server, packets, env = {}) {
   const policy = "globalThis.fetch=()=>process.exit(97);"
   const noNetwork = "data:text/javascript," + encodeURIComponent(policy)
   const output = execFileSync(
@@ -40,6 +55,7 @@ function stdio(f, server, packets) {
         CODEX_HOME: join(f.home, ".codex"),
         PLUGIN_DATA: f.data,
         PATH: "",
+        ...env,
       },
       timeout: 10_000,
       encoding: "utf8",
@@ -85,6 +101,36 @@ test("all three Native catalogs, invalid calls and disabled integrations work wi
     assert.deepEqual(empty.result.tools, [])
     assert.match(disabled.result.content[0].text, /Disabled/)
   }
+})
+
+test("bound calls honor workspace opt-outs, invalid settings and host denials before any network or binary", (t) => {
+  const f = project(t)
+  const calls = [
+    ["_ast_grep", "search", query],
+    ["_ast_grep", "rewrite", rewrite],
+    ["_ast_grep", "scan", scan],
+    ["context7", "query-docs", { query: "test", libraryId: "/repo" }],
+    ["grep_app", "searchGitHub", { query: "test" }],
+  ]
+  function invoke([server, name, args]) {
+    const [reply] = stdio(f, server, [
+      message(1, "tools/call", { name, arguments: args, _meta: { threadId: f.ctx.session } }),
+    ])
+    assert.equal(reply.result.isError, true)
+    return reply.result.content[0].text
+  }
+  for (const entry of calls) {
+    f.put(".oh-my-codex/settings.jsonc", {})
+    if (entry[0] === "_ast_grep") assert.match(invoke(entry), /BINARY_NOT_FOUND/)
+    f.put(".oh-my-codex/settings.jsonc", { oh_my_codex: { ast: false, remote: false } })
+    assert.match(invoke(entry), /Disabled/)
+  }
+  f.put(".oh-my-codex/settings.jsonc", "{")
+  assert.match(invoke(calls.at(-1)), /Disabled/)
+  f.put(".oh-my-codex/settings.jsonc", {})
+  write(f.data, sessionFile(f.ctx.session), { ...f.state(), hostVeto: true })
+  assert.match(invoke(calls.at(-1)), /veto/i)
+  for (const entry of calls.slice(0, 3)) assert.match(invoke(entry), /veto/i)
 })
 
 test("a local write waiting for another writer still answers ping and honors cancellation", {
@@ -242,7 +288,34 @@ test("Context7 uses optional bearer authentication only and returns service erro
   }
 })
 test("remote calls reject malformed or oversized replies, unrelated ids and transport failures", async () => {
+  const content = [{ type: "text", text: "success" }]
   for (const [reply, reason] of [
+    [
+      () => Response.json({ id: 2, jsonrpc: "2.0", result: { content, isError: "true" } }),
+      /Invalid MCP error/,
+    ],
+    [
+      () =>
+        Response.json({
+          id: 2,
+          jsonrpc: "2.0",
+          result: { content: [...content, { type: "text", text: 42 }] },
+        }),
+      /Invalid MCP result/,
+    ],
+    [() => Response.json({ id: 2, jsonrpc: "2.0", result: { content }, error: false }), /rejected tools/],
+    [
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("private"))
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        ),
+      /^Error: MCP response stream failed$/,
+    ],
     [() => Response.json({ id: 9, jsonrpc: "2.0", result: {} }), /Unexpected/],
     [() => Response.json({ id: 2, jsonrpc: "2.0", error: { message: "private" } }), /rejected tools/],
     [() => new Response("bad", { headers: { "content-type": "application/json" } }), /Invalid JSON/],
@@ -268,6 +341,32 @@ test("remote calls reject malformed or oversized replies, unrelated ids and tran
     assert.equal(calls.at(-1).settings.method, "DELETE")
   }
   assert.equal(remotes.size, 2)
+})
+
+test("remote catalog drift and a stalled stream are errors, while fresh local replies still work", async () => {
+  const rpc = (result) => Response.json({ id: 2, jsonrpc: "2.0", result })
+  await assert.rejects(
+    liveCatalog("context7", service(() => rpc({ tools: [{ name: "new" }] })).options),
+    /Invalid MCP catalog/,
+  )
+  const call = (options) =>
+    remoteCall("context7", "query-docs", { query: "test", libraryId: "/repo" }, options)
+  const controller = new AbortController()
+  const stopped = service(
+    () =>
+      new Response(
+        new ReadableStream({
+          start() {
+            setImmediate(() => controller.abort())
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  )
+  await assert.rejects(call({ ...stopped.options, signal: controller.signal }), /cancelled/)
+  assert.equal(stopped.calls.at(-1).settings.method, "DELETE")
+  const result = await call(service(() => rpc({ content: [{ type: "text", text: "docs" }] })).options)
+  assert.equal(result.content[0].text, "docs")
 })
 
 test("AST scope, validation and planning errors occur before binary lookup", async (t) => {
@@ -403,3 +502,109 @@ test(
     assert.equal((await ast(ctx, "search", query, AbortSignal.abort())).error.code, "ABORTED")
   },
 )
+
+test("AST cancellation, timeout, malformed records and a lying second pass cannot write", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const f = project(t)
+  const old = f.read()
+  const file = join(f.home, "ast-grep")
+  const run = async (script, name, args, signal) => {
+    write(f.home, "ast-grep", "#!" + process.execPath + "\n" + script)
+    chmodSync(file, 0o700)
+    return ast(f.ctx, name, args, signal, () => file)
+  }
+  const stalled = "setInterval(()=>{},1000)"
+  const timed = await run(stalled, "search", { ...query, timeoutMs: 1000 })
+  assert.equal(timed.error.code, "TIMEOUT")
+  const controller = new AbortController()
+  const running = run(stalled, "scan", scan, controller.signal)
+  controller.abort()
+  assert.equal((await running).error.code, "ABORTED")
+  assert.equal((await run('console.log("not JSON")', "search", query)).error.code, "OUTPUT_PARSE_FAILED")
+  const record = {
+    text: "oldName(41)",
+    file: "src/test file.js",
+    replacement: "newName(41)",
+    replacementOffsets: { start: 0, end: 11 },
+    range: { byteOffset: { start: 0, end: 11 }, start: { line: 0, column: 0 }, end: { line: 0, column: 11 } },
+  }
+  const liar =
+    'if(!process.argv.includes("--update-all"))console.log(' + JSON.stringify(JSON.stringify(record)) + ")"
+  const result = await run(liar, "rewrite", { ...rewrite, apply: true })
+  assert.match(result.error.message, /differs from preview/)
+  write(f.data, interruptFile(f.state()), "")
+  assert.match((await run(liar, "rewrite", { ...rewrite, apply: true })).error.message, /interrupted/)
+  assert.equal(f.read(), old)
+  assert.equal(f.state().timeline?.edits.length ?? 0, 0)
+})
+
+for (const [name, args] of [
+  ["rewrite", rewrite],
+  ["scan", scan],
+]) {
+  test("stdio " + name + " binds preview to contents, options and file mode", optional, (t) => {
+    const f = project(t)
+    const source = join(f.root, "src/test file.js")
+    const old = f.read()
+    const invoke = (extra = {}) => {
+      const [reply] = stdio(
+        f,
+        "_ast_grep",
+        [
+          message(1, "tools/call", {
+            name,
+            arguments: { ...args, ...extra },
+            _meta: { threadId: f.ctx.session },
+          }),
+        ],
+        { OH_MY_CODEX_AST_GREP_SG_PATH: installed, TMPDIR: f.temp },
+      )
+      return JSON.parse(reply.result.content[0].text)
+    }
+    const { revision } = invoke()
+    assert.ok(revision)
+    const apply = { apply: true, revision }
+    const changed =
+      name === "scan"
+        ? { inlineRules: scan.inlineRules.replace("nextName", "other") }
+        : { rewrite: "other($X)" }
+    assert.match(invoke({ ...apply, ...changed }).error.message, /stale/i)
+    f.put("src/test file.js", old + "// new change\n")
+    assert.match(invoke(apply).error.message, /stale/i)
+    assert.equal(f.read(), old + "// new change\n")
+    f.put("src/test file.js", old)
+    const mask = process.umask(0o077)
+    try {
+      if (process.platform !== "win32") {
+        chmodSync(source, 0o755)
+        assert.match(invoke(apply).error.message, /stale/i)
+      }
+      assert.equal(f.read(), old)
+      const result = invoke({ apply: true, revision: invoke().revision })
+      assert.equal(result.applied, true, JSON.stringify(result))
+      assert.equal(f.read(), old.replaceAll("oldName", name === "scan" ? "nextName" : "newName"))
+      if (process.platform !== "win32") assert.equal(statSync(source).mode & 0o777, 0o755)
+    } finally {
+      process.umask(mask)
+    }
+  })
+}
+
+test("concurrent AST approvals cannot overwrite a newer result", optional, async (t) => {
+  const f = project(t)
+  const old = f.read()
+  const apply = async (args) => {
+    const { revision } = await ast(f.ctx, "rewrite", args)
+    assert.ok(revision)
+    return { ...args, apply: true, revision }
+  }
+  const first = await apply(rewrite)
+  const second = await apply({ ...rewrite, rewrite: "other($X)" })
+  const results = await Promise.all([first, second].map((args) => ast(f.ctx, "rewrite", args)))
+  const winner = results.findIndex((result) => result.applied)
+  assert.ok(winner >= 0)
+  assert.match(results[1 - winner].error.message, /stale|changed/i)
+  assert.equal(f.read(), old.replaceAll("oldName", winner === 0 ? "newName" : "other"))
+  assert.equal(f.state().timeline.edits.length, 1)
+})

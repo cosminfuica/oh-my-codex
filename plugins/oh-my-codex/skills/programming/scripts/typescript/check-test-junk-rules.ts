@@ -107,7 +107,7 @@ export const LINE_RULES: readonly LineRule[] = [
 ]
 
 export const SELF_COMPARE: Readonly<Record<Language, RegExp>> = {
-  typescript: /\bexpect\s*\(\s*([^()]+?)\s*\)\s*\.(toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/,
+  typescript: /\bexpect\s*\(\s*([^()]+?)\s*\)\s*\.(toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|\bassert\.(?:strictEqual|equal|deepEqual|deepStrictEqual)\(\s*([\w$]+(?:\.[\w$]+)*)\s*,\s*\3\s*[,)]/,
   python: /\bassert\s+([A-Za-z_][\w.]*)\s*==\s*\1\s*(#|$)/,
   rust: /\bassert_eq!\s*\(\s*([^,()]+?)\s*,\s*\1\s*\)/,
   go: /\b(Equal|Exactly)\s*\(\s*t\s*,\s*([^,()]+?)\s*,\s*\2\s*\)/,

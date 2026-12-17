@@ -40,6 +40,7 @@ function words(text) {
     .normalize("NFKD")
     .toLowerCase()
     .replaceAll(/\p{M}/gu, "")
+    .replaceAll(/\b(sign|log)[ _-]in\b/g, "$1in")
   const out = []
   for (const [word] of normalized.matchAll(/[\p{L}\d]+/gu)) {
     if (/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(word)) {
@@ -118,6 +119,20 @@ function document(note) {
   add(note.tags.join(" "), 3)
   add(note.text, 1)
   return { note, terms, length: Math.max(1, terms.size) }
+}
+
+// Search rebuilds its term weights in memory. An explicit rebuild also
+// checks every source, including notes that no recent query matched.
+export function rebuild(ctx, all) {
+  const cache = new Map()
+  const terms = new Set()
+  let indexed = 0
+  for (const note of all) {
+    if (stale(ctx.root, note, cache)) continue
+    for (const term of document(note).terms.keys()) terms.add(term)
+    indexed++
+  }
+  return { indexed, stale: all.length - indexed, terms: terms.size, persistent: false }
 }
 
 // BM25 over the committed corpus, with extra weight on topic and aliases.

@@ -1,6 +1,6 @@
 # Oh My Codex
 
-A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.1.132](https://github.com/code-yeongyu/oh-my-openagent/tree/8917105d166d7290ae9d0faa288b307af469d183/packages/omo-senpi) to OpenAI models. It packages the Senpi GPT instructions, agent prompts, planning and execution skills, native goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
+The Oh My Codex **0.7.2 candidate** adapts **OMO Native** workflows from [oh-my-openagent 5.1.132](https://github.com/code-yeongyu/oh-my-openagent/tree/8917105d166d7290ae9d0faa288b307af469d183/packages/omo-senpi) for OpenAI models. It packages locally maintained GPT presets, agent prompts, planning and execution skills, a goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
 
 **Standalone since 0.2.0.** The [plugin directory](plugins/oh-my-codex) includes the complete runtime. It never launches OMO, reads its settings or checks for upstream updates. Installing, updating or removing OMO leaves Oh My Codex unchanged. Fresh installations work with built-in defaults. Optional personal settings live in `~/.codex/oh-my-codex/settings.jsonc` and project files live under `.oh-my-codex/`.
 
@@ -8,7 +8,9 @@ A Codex plugin that brings the **OMO Native** workflows from [oh-my-openagent 5.
 
 ## Install from this checkout
 
-Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. Tested on macOS with Codex CLI 0.177.4, the desktop app’s 0.178.0-alpha.5 executable and Node 22.14.0, 24.12.0 and 26.15.0. No package installation, OMO runtime or additional model credentials are required.
+Use a disposable Codex profile while 0.7.2 is under review. The 0.6.1 candidate failed [authorization checks](docs/operations.md#decisions-and-evidence-retention). In 0.6.2, restoring an old run could revive a [stale worker assignment](docs/operations.md#upgrade-and-rollback), and [filtered Node tests](docs/coverage.md#reading-the-evidence) could produce misleading receipts.
+
+Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. No package installation, OMO runtime or additional model credentials are required. If you have an earlier installation, [pause and back up your work before upgrading](docs/operations.md#upgrade-and-rollback).
 
 From the root of this repository, run
 
@@ -19,8 +21,8 @@ codex plugin add oh-my-codex@oh-my-codex
 npm run verify:installed
 ```
 
-1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect and trust the plugin hooks you want to use. Codex skips unreviewed hooks. Review changed hooks again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks). Rerun `npm run verify:installed` to check that the cached plugin matches the checkout and all eight hooks are trusted.
-2. Start a fresh thread in the project you want to work on. Select your preferred OpenAI model and reasoning effort in Codex. Ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match the project. The terminal doctor checks the local files and configuration. It cannot verify trust inside a running thread.
+1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect the [hook commands](plugins/oh-my-codex/hooks/hooks.json) before trusting them. Codex skips unreviewed hooks. Review changes again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks). Run `npm run verify:installed -- --runtime --strict` to check the cached files, all twelve enabled and trusted hooks and the enabled server catalogs. This leaves trust unchanged.
+2. Start a fresh thread in the project you want to work on. Select your preferred OpenAI model and reasoning effort in Codex. Ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match the project. The terminal doctor checks the local files and configuration. It cannot verify trust inside a running thread. Ask for `omo_status` detail `runtime` to compare the responding MCP server’s startup and current digests with the checked release.
 3. Use a normal prompt with a keyword below or select a plugin skill from Codex. Allow the requested local MCP writes if you want durable checkpoints. If your client denies writes, the model may still implement a change, but cannot certify it through the denied tool.
 
 ## Choose worker settings
@@ -29,7 +31,7 @@ A fresh specialist can use its own prompt, listed Codex model and reasoning effo
 
 ## Remember project decisions
 
-Ask “What does Oh My Codex remember about how we run tests? Verify it against this checkout.” Private Git-backed notes survive new chats. The [project memory guide](docs/memory.md) shows how to enable automatic learning from verified work, review corrections, share a clone's linked worktrees and send relevant excerpts to selected workers. Fresh installs use explicit writes and lead-only recall. Codex's own memory can stay enabled.
+Ask “What does Oh My Codex remember about how we run tests? Verify it against this checkout.” Private Git-backed notes survive new chats. The [project memory guide](docs/memory.md) shows how to enable automatic learning from verified work, review corrections, share a clone's linked worktrees and send relevant excerpts to selected workers. Fresh installs use explicit writes and lead-only recall. Codex's own memory can stay enabled. Use the [walkthrough](docs/memory.md#save-or-resume-a-walkthrough) for setup or browse by topic. The Lead can transfer one explicitly selected, approved note after checking the destination and current sources.
 
 ## Included tools
 
@@ -42,11 +44,15 @@ The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 21 
 | `context7`    | Resolve a library ID and look up its documentation                    | An explicit tool call sends the query to Context7.                                        |
 | `grep_app`    | Find code examples on public GitHub repositories                      | An explicit tool call sends the query to grep.app.                                        |
 
-For repeated reads, [`omo_read`](docs/operations.md#workspace-text) opens workspace text in the running local server. It reads the current file each time and returns a line offset for the next page. Shell commands still run their normal hooks.
+For known files or ranges, send one [`omo_read`](docs/operations.md#workspace-text) request with `files`. It reads fresh text, checks each continuation against the previous version and keeps private workflow files outside this reader.
 
 Keep private code, personal data and credentials out of remote queries. See [settings and opt-outs](docs/operations.md#mcp-servers) for endpoints, local requirements and limits.
 
+The 30 [packaged skills](plugins/oh-my-codex/skills) include [chat handoff](plugins/oh-my-codex/skills/omo-relay/SKILL.md), [browser verification](plugins/oh-my-codex/skills/ultimate-browsing/SKILL.md) and [public post research](plugins/oh-my-codex/skills/x-search/SKILL.md). Their local helpers work offline. Connected actions depend on Codex tools, permissions and verified results.
+
 ## Choose a workflow
+
+[Monitor a team](docs/operations.md#monitor-a-team) with `omo_status` detail `overview`, `team`, `dag` or `wait`. For an offline filterable snapshot of a run owned by the current CLI session use `npm run --silent omc -- dashboard run-export --html > progress.html`. Replace `run-export` with the actual run key.
 
 | Try this prompt                                                                | Expected behavior                                                                                     |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
@@ -65,7 +71,7 @@ Use `stop` or `pause` to disarm continuation. For a durable handoff, ask the lea
 
 The [implementation map](docs/native.md) identifies source modules, Codex adaptations and limits. It includes the [agent dispatch contract](plugins/oh-my-codex/skills/ultrawork/references/agents.md), [workflow protocol](plugins/oh-my-codex/skills/ultrawork/references/runs.md) and [goal loop](plugins/oh-my-codex/skills/ulw-loop/SKILL.md). The [settings and state guide](docs/operations.md) covers private role settings, opt-outs, project files, permissions and recovery. The `omo_*` tool names and `[omo:role]` markers refer to this plugin's own handlers.
 
-Two earlier paired coding tasks using the `gpt-6.3-astra` label at `high` passed **33 of 33 checks on each client**. These recorded single-agent runs predate the current MCP integrations. The first Codex run had two denied checkpoint writes. The second completed the workflow. The upstream model snapshot behind the Native proxy was unverified. See [the comparison, source patches and caveats](test/benchmark/README.md).
+**Current output comparison is inconclusive.** The [0.6.0 diagnostic](docs/coverage.md#reading-the-evidence) covered only a staged Codex workflow. Comparative quality for 0.7.2 remains unmeasured. Two earlier single-agent tasks against Native 5.1.118 using the `gpt-6.3-astra` label at `high` passed 33 of 33 checks on each client. The first Codex run had two denied checkpoint writes. The second completed the workflow. The upstream model snapshot behind the Native proxy was unverified. See [the historical comparison, source patches and caveats](test/benchmark/README.md).
 
 ## Verify the checkout
 
@@ -77,7 +83,9 @@ npm run benchmark:replay
 
 The first command runs local tests, including the [Native registration audit](test/coverage.test.mjs). The second installs the plugin in a disposable Codex home, drives a real app server against local synthetic responses and verifies hook, MCP and child-agent behavior. The last replays the recorded solutions against independent graders. None uses model quota. `npm run check` runs the first two. Tests report whether ast-grep and TypeScript 7 could run locally. `npm run test:mcp:live` is separate and sends fixed public examples to both external services.
 
-The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The Codex test checks nine model inputs across eight presets, 20 marker cases and 24 named worker launches. The separate [upstream input comparison](docs/native.md#input-comparison) is for maintainers who want to inspect a particular release. All normal checks run without upstream sources or binaries.
+The [standalone tests](test/standalone.test.mjs) run a copy of the plugin with an empty executable search path, compare hook and worker messages with an absent, present, changed and removed external installation, and resume work after its removal. The [Codex host checks](docs/native.md#input-comparison) exercise prompt delivery, worker launches and compaction with synthetic replies. They cannot establish signed-in behavior or model quality. All normal checks run without upstream sources or binaries.
+
+To package a reviewed checkout offline run `node scripts/package.mjs`. The command produces a reproducible local marketplace archive under `.oh-my-codex/dist`, including the entire plugin, licenses and marketplace entry. It prints the plugin and archive digests and refuses to replace a different archive of the same version. Review every file under the plugin directory before packaging. The installed plugin needs no packaging script or checkout.
 
 ## Development checks
 
@@ -94,7 +102,7 @@ npm run knip
 - [Oxlint](oxlint.config.ts) uses the Cloudflare preset with type-aware rules. Short inline guards are allowed. Commands can print results and errors, input validators can match control characters, and test fixtures can define local helpers.
 - [Knip](knip.json) checks for unused files, exports and dependencies. Register new commands launched through manifests, skill instructions or subprocesses as entry points when Knip cannot discover them. Codex, mise and the optional TypeScript language server come from the host.
 
-Both checks focus on maintained code. They exclude imported skill bundles and recorded benchmark inputs. Oxlint skips the [generated Native modules](docs/native.md#reproduce-the-bundled-inputs). Knip follows their imports but allows unused upstream exports.
+Both checks exclude selected skill bundles and recorded benchmark inputs. Oxlint skips `lib/native` in the plugin. Knip follows its imports but allows unused exports there. [Maintain the bundled inputs locally](docs/native.md#reproduce-the-bundled-inputs).
 
 ## Attribution
 

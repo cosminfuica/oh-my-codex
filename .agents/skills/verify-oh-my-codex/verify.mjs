@@ -15,6 +15,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -23,11 +24,12 @@ import { tmpdir } from "node:os"
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-const journeys = { workflow, plan, loop, research, hooks, host }
+const journeys = { workflow, plan, loop, research, hooks, host, upgrade }
 const groups = { cli: ["workflow", "plan", "loop", "research", "hooks"] }
 groups.all = [...groups.cli, "host"]
 const usage = `Usage: verify.mjs [--keep] [--rev <commit>] <target>...  or  verify.mjs gate
-Targets: ${Object.keys(journeys).join(", ")}, cli (all but host), all, or a repro module path ending in .mjs`
+Targets: ${Object.keys(journeys).join(", ")}, cli, all (cli and host), or a repro module path ending in .mjs
+The release rehearsal requires --rev <trusted previous commit> upgrade.`
 
 const root = resolve(import.meta.dirname, "../../..")
 const state = ".oh-my-codex"
@@ -60,6 +62,7 @@ if (!gating && (!targets.length || unknown.length || (flags.includes("--rev") &&
   throw new Error((unknown.length ? "Unknown target " + unknown.join(", ") + "\n" : "") + usage)
 }
 assert(!rev || !targets.includes("host"), "The host journey installs the checkout. Run it without --rev.")
+assert(rev || !targets.includes("upgrade"), "Supply --rev <trusted previous commit> for upgrade.")
 
 // Set by single() for the journey or repro that this process drives.
 let output, scratch, cwd, home, subject, plugin, cli, env, report
@@ -186,6 +189,9 @@ function explain(error, repro) {
 // Journeys assert the digests themselves. Dispatch names hash the run's creation time.
 // shortcut: JSON-escaped Windows paths stay as they are; normalize them too if transcripts are diffed on Windows.
 function normal(text) {
+  if (report.feature === "upgrade") {
+    text = text.replaceAll(/("(?:head|revision)":\s*")[a-f0-9]{40}"/g, '$1<git>"')
+  }
   return text
     .replaceAll(process.execPath, "node")
     .replaceAll(plugin, "<plugin>")
@@ -266,7 +272,7 @@ async function batch() {
   if (!results.every(Boolean)) process.exitCode = 1
 }
 
-// The pre-push gate: CI's static checks, the Node suite and every journey, one log per step.
+// The pre-push gate covers static checks, the Node suite and the standard journeys.
 function gate() {
   const dir = evidenceDir("gate")
   const npm = process.platform === "win32" ? "npm.cmd" : "npm"
@@ -424,6 +430,60 @@ function workflow() {
   assert.equal(saved.status, "completed")
 }
 
+function upgrade() {
+  const key = "weekly"
+  const note = "Group weekday reports by owner."
+  const file = state + "/runs/weekly.json"
+  const previous = omc("doctor").plugin
+  omc("memory", { action: "remember", key, text: note })
+  const saved = omc("memory", { action: "read", key })
+  assert.equal(saved.text, note)
+  omc("workflow", { action: "start", key, nodes: [{ id: "count", prompt: "Count rows" }] })
+  const [{ id, attempt }] = omc("task", { action: "claim", key }).assignments
+  put("proof.log", "Eight rows\n")
+  put("draft.txt", "My draft\n")
+  omc("task", { action: "evidence", key, id, attempt, evidence: "Eight rows", artifacts: ["proof.log"] })
+  assert.equal(omc("workflow", { action: "pause", key }).status, "paused")
+  const paused = capture(file, "paused.json")
+  const stores = [join(cwd, state), env.PLUGIN_DATA]
+  for (const dir of stores) cpSync(dir, join(scratch, "backup", basename(dir)), { recursive: true })
+  function resume() {
+    const restored = omc("memory", { action: "read", key })
+    assert.equal(restored.text, note)
+    assert.equal(restored.revision, saved.revision)
+    assert.equal(omc("status", { key }).status, "paused")
+    assert.equal(read(file), paused)
+    assert.equal(omc("workflow", { action: "resume", key }).status, "active")
+    const { task } = omc("status", { key, id })
+    assert.equal(task.status, "running")
+    assert.equal(task.attempt, attempt)
+    assert.equal(task.proofs[0].artifacts[0].sha256, sha256("Eight rows\n"))
+    assert.equal(read("proof.log"), "Eight rows\n")
+  }
+  env.PLUGIN_ROOT = join(root, "plugins/oh-my-codex")
+  cli = join(env.PLUGIN_ROOT, "bin/omc.mjs")
+  assert.notEqual(omc("doctor").plugin, previous, "Upgrade requires a distinct checkout version")
+  resume()
+  assert.equal(omc("workflow", { action: "pause", key }).status, "paused")
+  appendFileSync("draft.txt", "My follow-up\n")
+  put(file, "{incomplete")
+  assert.match(run([cli, "workflow", JSON.stringify({ action: "resume", key })], undefined, 1), /json/i)
+  assert.equal(read(file), "{incomplete")
+  for (const dir of stores) {
+    renameSync(dir, join(scratch, "damaged-" + basename(dir)))
+    cpSync(join(scratch, "backup", basename(dir)), dir, { recursive: true })
+  }
+  env.PLUGIN_ROOT = plugin
+  cli = join(plugin, "bin/omc.mjs")
+  assert.equal(omc("doctor").plugin, previous)
+  resume()
+  assert.equal(
+    omc("task", { action: "complete", key, id, attempt, evidence: "Checked rows" }).status,
+    "completed",
+  )
+  assert.equal(capture("draft.txt", "draft.txt"), "My draft\nMy follow-up\n")
+}
+
 function plan() {
   const scaffold = [join(plugin, "skills/ulw-plan/scripts/scaffold-plan.mjs"), "sample", "--clear"]
   const file = state + "/plans/sample.md"
@@ -542,6 +602,10 @@ function host() {
   const log = run([join(root, "test/codex-smoke.mjs")])
   writeFileSync(join(output, "host.log"), log)
   assert.match(log, /^PASS\s+/m)
+  assert.match(log, /^Verified compaction manual /m)
+  assert.match(log, /^Verified compaction auto /m)
+  assert.match(log, /^Verified live list_agents, send_message, child ACK and downstream DEFER_SHIPPING$/m)
+  assert.match(log, /^Verified local handoff and feedback after simulated device loss$/m)
   assert.match(log, /^Desktop dispatch and reload /m)
   assert(!readdirSync(scratch).some((name) => name.startsWith("omo-codex-")))
 }

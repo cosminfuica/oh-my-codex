@@ -1,8 +1,11 @@
 import { interactionPolicyForAgent } from "./native/agents/interaction-policy.mjs"
 import { matchGate } from "./native/question-gates/gate-rule.mjs"
+import { observeDecision } from "./decisions.mjs"
 import { profile, roles, verifierRoles } from "./roles.mjs"
-import { liveClaim } from "./worker-claim.mjs"
-import { safePath } from "./storage.mjs"
+import { targetJob } from "./worker-lifecycle.mjs"
+import { claimedJob, liveClaim } from "./worker-claim.mjs"
+import { childIdentity } from "./worker-identity.mjs"
+import { guardedChild, pinnedChild, retain, safePath } from "./storage.mjs"
 import { dispatchKey, spawn } from "./dispatch-name.mjs"
 import { normalized, patchHeader } from "./plan-observation.mjs"
 import { agentType, deny, prepareSpawn } from "./agent-spawn.mjs"
@@ -18,6 +21,37 @@ const directEdit = (name, input) =>
     /^(?:mcp__)?(?:_?ast_grep(?:__|[.:/])(?:rewrite|scan)|(?:oh_my_codex(?:__|[.:/]))?lsp_rename)$/.test(
       name,
     ))
+
+export function workerAction(event) {
+  return (
+    event?.hook_event_name === "PreToolUse" &&
+    (spawn.test(event.tool_name) ||
+      message.test(event.tool_name) ||
+      (event.agent_id && directEdit(event.tool_name, event.tool_input ?? {})))
+  )
+}
+
+// A child may reach PreToolUse before SubagentStart joins its UUID to a
+// named launch. A late header may restore a restriction, never grant rights.
+function unboundScope(ctx, state, event) {
+  const group = state.launchGroup
+  const { name } = childIdentity(event, ctx.home)
+  const matches = (entry) => !name || entry.name === name
+  if (!name && state.children?.includes(event.agent_id)) {
+    // A started child in an all-restricted batch may still lack its scope
+    // until the host confirms every launch. Never include a mixed native batch.
+    if (group?.children.includes(event.agent_id) && group.calls.every((call) => call.scope)) return "pending"
+  } else if (
+    group?.calls.some((call) => call.scope && matches(call)) ||
+    state.workerStarts?.some(matches) ||
+    state.dispatches?.some((job) => !job.worker && !job.terminal && matches(job))
+  ) {
+    return "pending"
+  }
+  if (!name) return
+  const entries = state.workerRoles?.filter((item) => item.worker === "/root/" + name)
+  if (entries?.length === 1) return access(entries[0].role)
+}
 
 const access = (role) => {
   if (!role || !Object.hasOwn(roles, role)) return
@@ -83,10 +117,9 @@ export function correlateLaunch(state, event) {
   ) {
     return
   }
-  state.childScopes = [
-    ...(state.childScopes ?? []),
-    ...group.children.map((worker) => ({ worker, scope })),
-  ].slice(-256)
+  for (const worker of group.children) {
+    state.childScopes = retain(state.childScopes, { worker, scope }, (s) => pinnedChild(state, s.worker))
+  }
 }
 
 function scopedEdit(root, name, input, allowed) {
@@ -122,11 +155,33 @@ function scopedEdit(root, name, input, allowed) {
   )
 }
 
+function missingAssignment(ctx, state, target) {
+  return (
+    typeof target === "string" &&
+    (/^(?:\/root\/)?omo_\w+__g_[a-f0-9]{12}_/.test(target) ||
+      state.childScopes?.some((item) => item.worker === target && item.marker) ||
+      state.claims?.some((c) => c.worker === target || c.name === target || "/root/" + c.name === target) ||
+      guardedChild(ctx, target))
+  )
+}
+
 export function preTool(ctx, state, event, settings) {
   const name = event.tool_name
   const input = event.tool_input ?? {}
   if (message.test(name)) {
     const target = input.target ?? input.id ?? input.agent_id
+    const job =
+      targetJob(state, target) ?? state.dispatches?.findLast((j) => !j.marker && target === "/root/" + j.name)
+    if ((!job || !claimedJob(job)) && missingAssignment(ctx, state, target)) {
+      return deny("Wait for Codex to confirm the OMO worker assignment.")
+    }
+    if (job && state.hostVeto) return deny("Host veto. Wait for a new request before contacting this worker.")
+    if (
+      job &&
+      (job.terminal || job.failure || job.revoked || (claimedJob(job) && !liveClaim(ctx, state, job.name)))
+    ) {
+      return deny("Worker assignment ended. Use a fresh authorized attempt.")
+    }
     if (
       typeof target === "string" &&
       state.reviewTargets?.some((t) => target === t || target === "/root/" + t)
@@ -136,14 +191,24 @@ export function preTool(ctx, state, event, settings) {
   }
   const childRole =
     agentType(event.agent_type) ?? state.workerRoles?.findLast((item) => item.worker === event.agent_id)?.role
-  const scope = childRole
+  let scope = childRole
     ? access(childRole)
     : state.childScopes?.findLast((item) => item.worker === event.agent_id)?.scope
   if (event.agent_id && (directEdit(name, input) || spawn.test(name))) {
     const job = state.dispatches?.findLast((j) => j.worker === event.agent_id)
-    if (job?.failure || (job && spawn.test(name))) return deny("Stop this assignment and return to the lead.")
-    if (job?.claimed) {
-      const claim = liveClaim(state, job.name)
+    if ((!job || !claimedJob(job)) && missingAssignment(ctx, state, event.agent_id)) {
+      return deny("Missing worker assignment.")
+    }
+    if (job) scope = access(job.template ?? job.role) ?? scope
+    if (!job && !childRole && !scope) scope = unboundScope(ctx, state, event)
+    if (scope === "pending") {
+      return deny("Wait for Codex to confirm the OMO worker assignment before editing or delegating.")
+    }
+    if (job?.terminal || job?.revoked || job?.failure || (job && spawn.test(name))) {
+      return deny("Stop this assignment and return to the lead.")
+    }
+    if (job && claimedJob(job)) {
+      const claim = liveClaim(ctx, state, job.name)
       if (!claim?.active || input.apply === true || !scopedEdit(ctx.root, name, input, claim.writes ?? [])) {
         return deny("This edit is outside the active OMO assignment. Return to the lead.")
       }
@@ -173,9 +238,11 @@ export function preTool(ctx, state, event, settings) {
     )
   }
   if (
-    /^(?:(?:functions|message_user)[.:/]?)?(?:request_user_input(?:_async)?|ask_user_question)$/.test(name) &&
-    matchGate(input)
+    /^(?:(?:functions|message_user)[.:/]?)?(?:request_user_input(?:_async)?|ask_user_question)$/.test(name)
   ) {
+    if (!event.agent_id && state.planning && event.turn_id === state.turn) state.reviewQuestion = true
+    if (!matchGate(input)) return {}
+    observeDecision(ctx, state, event)
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { dirname, extname } from "node:path"
 import { json, read, safePath, stat, write } from "./storage.mjs"
+import { gitExecutable } from "./memory/store.mjs"
 import {
   CANDIDATE_MAX_DEPTH,
   CANDIDATE_MIN_FILES,
@@ -21,6 +22,8 @@ const source = (path) => SOURCE_EXTENSIONS.has(extname(path)) || /\.(?:[cm]js|[c
 // inspection must never claim a coverage gap or change workspace instructions.
 function inspect(root) {
   const end = performance.now() + 550
+  const executable = gitExecutable(root)
+  if (!executable) throw new Error("No external Git")
   let bytes = 0
   function remaining() {
     const ms = Math.floor(end - performance.now())
@@ -28,15 +31,20 @@ function inspect(root) {
     return ms
   }
   function git(...args) {
-    return execFileSync("git", ["--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", ...args], {
-      cwd: root,
-      encoding: "utf8",
-      timeout: remaining(),
-      maxBuffer: 1024 * 1024,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
-    })
+    return execFileSync(
+      executable,
+      ["--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
+      {
+        cwd: root,
+        encoding: "utf8",
+        timeout: remaining(),
+        killSignal: "SIGKILL",
+        maxBuffer: 1024 * 1024,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+      },
+    )
   }
   function files() {
     const files = git("ls-files", "-z").split("\0").filter(Boolean)

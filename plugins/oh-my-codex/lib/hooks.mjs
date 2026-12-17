@@ -2,7 +2,10 @@ import { join } from "node:path"
 import { mkdirSync, unlinkSync } from "node:fs"
 import {
   bindChild,
+  check,
+  childConflict,
   context,
+  digest,
   interrupted,
   interruptFile,
   json,
@@ -10,28 +13,44 @@ import {
   safePath,
   sessionFile,
   stat,
+  vetoFile,
   write,
 } from "./storage.mjs"
 import { config } from "./config.mjs"
+import { hostTurn, leadInput, projectSession, staleInput } from "./turns.mjs"
 import { calibration, presetCore } from "./prompts.mjs"
 import { correlateLaunch, preTool, trackLaunch, workerStop } from "./guards.mjs"
-import { agentType } from "./agent-spawn.mjs"
+import { agentType, deny } from "./agent-spawn.mjs"
+import { observePlanRevision } from "./review.mjs"
 import { observePlanning } from "./plan-observation.mjs"
-import { completedResult, observe, observeVerifier } from "./receipts.mjs"
+import { bindVerifier, completedResult, observe, observeVerifier } from "./receipts.mjs"
+import { observeDecision, publishDenial } from "./decisions.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
 import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
-import { patchInfo, projectRules } from "./rules.mjs"
+import { editStamp, patchInfo, projectRules } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
 import { commentFeedback } from "./comments.mjs"
 import { graphCheck, readGuidance } from "./handoffs.mjs"
-import { clearPending, desktopResult, startWorker } from "./desktop.mjs"
-import { syncClaims } from "./worker-claim.mjs"
+import { checkStartupSettings, clearPending, desktopResult, startWorker } from "./desktop.mjs"
+import { childIdentity } from "./worker-identity.mjs"
+import {
+  deliverLaunch,
+  observeLaunch,
+  observeStop,
+  reconcile,
+  targetJob,
+  hostFailure,
+  rejectReview,
+} from "./worker-lifecycle.mjs"
+import { observeUpdate } from "./pool.mjs"
+import { liveClaim, syncClaims } from "./worker-claim.mjs"
 import { observeVerdict } from "./plan-dispatch.mjs"
 import { observeCheck, observeCompletion } from "./memory/learning.mjs"
-import { matchWorker, workerRecall } from "./memory/recall.mjs"
+import { matchWorker, prepareWorker, workerRecall } from "./memory/recall.mjs"
 import { reference, currentRun, sessionGuidance } from "./session-guidance.mjs"
 import { stop } from "./stop.mjs"
+import { fallbackHint, progressHint, recordActivity } from "./overview.mjs"
 
 const threadLock = (id) => sessionFile(id) + ".lock"
 const noAction = {}
@@ -45,21 +64,62 @@ function extra(event, fragments) {
 // A repository's boulder file or a different thread can never arm the hook.
 export function bindRun(ctx, result, settings, args) {
   if (!ctx.data || (!ctx.turn && !ctx.hostBound)) return
-  locked(ctx.data, threadLock(ctx.session), () => {
-    const file = sessionFile(ctx.session)
-    const state = json(ctx.data, file)
-    if (state?.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
-    if (ctx.turn) {
-      const keys = new Set(state.active ?? [])
-      if (result.status === "active") keys.add(result.key)
-      else keys.delete(result.key)
-      state.active = [...keys]
-      state.key = state.active.at(-1) ?? result.key
+  locked(
+    ctx.data,
+    threadLock(ctx.session),
+    () => {
+      const file = sessionFile(ctx.session)
+      const state = json(ctx.data, file)
+      if (state?.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
+      if (ctx.turn) {
+        const keys = new Set(state.active ?? [])
+        keys.delete(result.key)
+        if (result.status === "active") keys.add(result.key)
+        state.active = [...keys]
+        state.key = state.active.at(-1) ?? result.key
+        if (state.delivery && !state.deliveryKeys?.includes(result.key)) {
+          state.deliveryKeys = [...(state.deliveryKeys ?? []), result.key]
+        }
+      }
+      syncClaims(state, result)
+      observeCompletion({ ctx, state, settings }, result, args)
+      write(ctx.data, file, state)
+    },
+    ctx.deadline,
+  )
+}
+
+const partial =
+  "Partial edit coverage. Hooks inspect up to 32 paths and show 10. Reconcile all paths via omo_status detail changes with your pre-edit baseline. Pass nextCursor as cursor with revision until absent. Without a baseline review the full diff and untracked files, separating prior work."
+
+function editInfo(root, input = {}) {
+  const text = input.command ?? input.patch ?? input.input ?? input.patchText
+  return patchInfo(root, typeof text === "string" ? text : "", input)
+}
+
+function matchingRules(ctx, state, files, agent) {
+  if (!files.length) return ""
+  const budget = {}
+  const seen = new Set(state.rules)
+  const fresh = []
+  for (const rule of projectRules(ctx.root, files, budget)) {
+    const key = digest(JSON.stringify([agent, rule]))
+    if (seen.has(key)) continue
+    if (JSON.stringify([...fresh, rule]).length > 4800) {
+      budget.incomplete = true
+      break
     }
-    syncClaims(state, result)
-    observeCompletion({ ctx, state, settings }, result, args)
-    write(ctx.data, file, state)
-  })
+    fresh.push(rule)
+    seen.add(key)
+  }
+  state.rules = [...seen].slice(-100)
+  return [
+    reference("Matching OMO rules", fresh),
+    budget.incomplete &&
+      "Rule coverage incomplete. Inspect applicable CONTEXT.md and .oh-my-codex/rules files directly.",
+  ]
+    .filter(Boolean)
+    .join("\n")
 }
 
 function editFeedback(ctx, state, event, settings, plugin) {
@@ -83,6 +143,7 @@ function editFeedback(ctx, state, event, settings, plugin) {
   }
   if (event.tool_name === "update_plan") {
     if (
+      !settings.reminders ||
       !state.armed ||
       state.sized ||
       !event.tool_input?.plan?.length ||
@@ -93,10 +154,14 @@ function editFeedback(ctx, state, event, settings, plugin) {
     state.sized = true
     return [TODO_FANOUT_REMINDER, "Delegate only when the host and user allow it."]
   }
-  if (!event.agent_id) observePlanning(ctx, state, event)
-  const command = event.tool_input?.command ?? event.tool_input?.patch ?? event.tool_input?.input ?? ""
-  if (typeof command !== "string") return []
+  if (!event.agent_id) {
+    const before = state.planClock
+    observePlanning(ctx, state, event)
+    if (state.planClock !== before) observePlanRevision(ctx, state, before ?? 0)
+  }
   if (event.tool_name === "Bash") {
+    const command = event.tool_input?.command
+    if (typeof command !== "string") return []
     if (settings.checks && !event.agent_id) observe(ctx, state, event)
     const hint = !event.agent_id && observeCheck(ctx, state, event, settings)
     if (
@@ -105,6 +170,9 @@ function editFeedback(ctx, state, event, settings, plugin) {
       !settings.disabledSkills.includes("github") &&
       !state.githubHint &&
       !event.agent_id &&
+      !state.interrupted &&
+      !state.hostVeto &&
+      (!event.turn_id || state.turn === event.turn_id) &&
       /\bgh\b/i.test(command) &&
       lineRunsGh(command.slice(0, 32_768))
     ) {
@@ -117,92 +185,271 @@ function editFeedback(ctx, state, event, settings, plugin) {
     return [hint]
   }
   if (completedResult(event.tool_response).failed) return []
-  const { files, warnings } = patchInfo(ctx.root, command, event.tool_input)
-  if (!files.length) return []
-  if (settings.checks) observe(ctx, state, event, files)
-  const rules = settings.rules ? projectRules(ctx.root, files) : []
-  const seen = new Set(state.rules ?? [])
-  const fresh = rules.filter((rule) => !seen.has(rule.file))
-  state.rules = [...seen, ...fresh.map((rule) => rule.file)].slice(-100)
-  const notified = new Set(state.postEdit ?? [])
-  const changed = files.filter((path) => !notified.has(path))
-  const postEdit =
-    settings.checks && changed.length && !state.planOnly
-      ? postEditHint(ctx.root, changed, settings, plugin)
-      : ""
-  if (postEdit) state.postEdit = [...notified, ...changed].slice(-100)
+  const { files, warnings, incomplete } = editInfo(ctx.root, event.tool_input)
+  if (!files.length && !incomplete) return []
+  if (settings.checks) observe(ctx, state, { ...event, incompleteEdit: incomplete }, files)
+  const rules = settings.rules && matchingRules(ctx, state, files, event.agent_id)
+  if (!settings.checks || state.planOnly) return [rules]
+  const notified = new Set(state.postEdit)
+  const changed = files.filter((path) => {
+    const key = editStamp(ctx.root, path)
+    if (!key) return true
+    if (notified.has(key)) return false
+    notified.add(key)
+    return true
+  })
+  const postEdit = changed.length && postEditHint(ctx.root, changed, settings, plugin)
+  if (postEdit) state.postEdit = [...notified].slice(-100)
   const comments =
-    settings.checks &&
+    files.length &&
     settings.commentChecker &&
-    !state.planOnly &&
     commentFeedback(ctx, state, event, files, settings.commentChecker)
-  return [reference("Matching OMO rules", fresh), postEdit, comments, ...(settings.checks ? warnings : [])]
+  return [
+    (incomplete || changed.length > 10 || changed.some((name) => name.length > 256)) && partial,
+    rules,
+    postEdit,
+    comments,
+    ...warnings,
+  ]
 }
 
-export function hook(event, { data, plugin, home }) {
+function recordUpdate(ctx, state, event) {
+  if (state.hostVeto) return
+  const target = event.hook_event_name === "SubagentStop" ? event.agent_id : event.tool_input?.target
+  const job = targetJob(state, target)
+  if (!job?.claimed || !liveClaim(ctx, state, job.name)) return
+  observeUpdate(state, event)
+}
+
+export function hook(event, { data, plugin, home, startedAt = performance.now() }) {
   const type = event.hook_event_name
   if (!event.session_id || !event.cwd || !data || !plugin) return noAction
+  const leadEvent = type === "SessionStart" || type === "UserPromptSubmit"
+  const ending = type === "SessionEnd"
+  const modelEvent = type === "PostModelRequest"
+  if (event.agent_id && (leadEvent || type === "Interrupt" || ending || modelEvent)) return noAction
   const ctx = { ...context(event.cwd, event.session_id, data), home }
   mkdirSync(data, { recursive: true, mode: 0o700 })
   const file = sessionFile(ctx.session)
-  // The host can kill Interrupt before a contended thread lock times out.
+  // The host can kill a hook before a contended thread lock times out.
   // Publish cancellation first; the next lock holder can finish revocation.
-  if (type === "Interrupt") {
+  const veto = type === "Stop" && !event.agent_id && event.turn_id && hostFailure(event)
+  let endingTurn
+  if (type === "Interrupt" || ending || veto) {
     const bound = json(data, file)
-    if (bound?.cwd !== ctx.root || (event.turn_id && event.turn_id !== bound.turn)) return noAction
-    write(data, interruptFile(bound), "")
-    if (stat(safePath(data, threadLock(ctx.session)))) return noAction
-  }
-  return locked(data, threadLock(ctx.session), () => {
-    const old = json(data, file)
     if (
-      old &&
-      old.cwd !== ctx.root &&
-      (event.agent_id || !["SessionStart", "UserPromptSubmit"].includes(type))
+      bound?.cwd !== ctx.root ||
+      bound.session !== ctx.session ||
+      (event.turn_id && event.turn_id !== hostTurn(bound)) ||
+      (ending && bound.ended)
     ) {
       return noAction
     }
+    if (ending) endingTurn = hostTurn(bound)
+    write(data, veto ? vetoFile(bound) : interruptFile(bound), "")
+    if (!veto && !ending && stat(safePath(data, threadLock(ctx.session)))) return noAction
+  } else if (type === "UserPromptSubmit" || (type === "PostToolUse" && event.tool_input?.questions)) {
+    const bound = json(data, file)
+    if (type === "UserPromptSubmit" && staleInput(bound, event)) return noAction
+    publishDenial(ctx, bound, event)
+  }
+  // Leave time in the host budget for persisting the receipt and flushing stdout.
+  const starting = type === "SubagentStart"
+  const deadline = startedAt + (ending ? 2600 : 4700)
+  ctx.deadline = deadline - 100
+  const prepared = starting && prepareWorker(ctx, json(data, file), event)
+  const handle = () => {
+    const old = json(data, file)
+    if (leadEvent && staleInput(old, event)) return noAction
+    if (old && (old.cwd !== ctx.root || old.session !== ctx.session) && !leadEvent) {
+      if (type === "PreToolUse" && event.agent_id) {
+        return deny("The worker workspace has changed. Return to the lead.")
+      }
+      return noAction
+    }
     const before = JSON.stringify(old)
-    const state = old?.cwd === ctx.root ? old : { cwd: ctx.root, session: ctx.session }
+    const state = projectSession(old, ctx)
+    if (leadEvent) leadInput(state, event)
+    if (modelEvent) {
+      if (!old || state.ended || state.interrupted || !state.turn || state.turn !== event.turn_id) {
+        return noAction
+      }
+      recordActivity(state, config(ctx.root, home), event)
+      if (before !== JSON.stringify(state)) write(data, file, state)
+      return noAction
+    }
     const marker = safePath(data, interruptFile(state))
     const pending = stat(marker)
+    if (ending && hostTurn(state) !== endingTurn) return noAction
+    // Two shutdown processes can publish the same marker before either gets the lock.
+    if (ending && state.ended) {
+      if (pending) unlinkSync(marker)
+      return noAction
+    }
+    const vetoMarker = safePath(data, vetoFile(state))
+    const vetoed = stat(vetoMarker)
+    if (state.startTurn && (pending || vetoed)) state.startHeld = true
     if (pending) {
+      delete state.reviewContinuation
+      observeDecision(ctx, state, { hook_event_name: "Interrupt" })
       clearPending(state)
       state.children = []
       state.interrupted = true
+      state.memoryTurn = { disabled: true }
       state.armed = false
       state.active = []
     }
+    if (vetoed) {
+      state.hostVeto = true
+      state.hold = veto?.reason ?? "Host denied this turn"
+      state.memoryTurn = { disabled: true }
+      rejectReview(state, () => true)
+      for (const job of state.dispatches ?? []) {
+        if (job.review || job.checkpointAt) job.revoked = true
+      }
+      observeDecision(ctx, state, { hook_event_name: "Interrupt" })
+    } else if (!pending && type !== "UserPromptSubmit" && type !== "PostToolUse") {
+      observeDecision(ctx, state)
+    }
     const previousPreset = presetCore(state.model)
-    if (event.model && ["SessionStart", "UserPromptSubmit"].includes(type)) state.model = event.model
+    if (event.model && leadEvent) state.model = event.model
     const settings = config(ctx.root, home, event.tool_input?.model ?? event.model ?? state.model)
     let output = noAction
-    if (type === "SessionStart" || type === "UserPromptSubmit") {
+    if (leadEvent) {
+      const compact = type === "SessionStart" && event.source === "compact"
       output = extra(type, sessionGuidance({ ctx, state, settings, plugin, previousPreset }, event))
+      if (compact) {
+        if (!pending && stat(marker)) return noAction
+        const signature = digest(JSON.stringify(output))
+        if (state.compactSignature === signature) output = noAction
+        state.compactSignature = signature
+      } else delete state.compactSignature
+    } else if (ending) {
+      state.ended = true
+      for (const field of [
+        "githubHint",
+        "claimReceipts",
+        "rules",
+        "postEdit",
+        "sized",
+        "nudged",
+        "progressLine",
+        "commentReports",
+        "taskGuidance",
+      ]) {
+        delete state[field]
+      }
+    } else if (type === "PreCompact" || type === "PostCompact") {
+      // Codex accepts context only on SessionStart(compact).
+      if (type === "PreCompact" && !event.agent_id && (!event.turn_id || state.turn === event.turn_id)) {
+        delete state.compactSignature
+      }
     } else if (type === "Stop") {
       output = stop(ctx, state, event, settings)
       if (output.decision && stat(marker)) return noAction
-      if (output.decision) state.continued = true
+      if (output.decision) state.continued = digest(output.reason)
     } else if (type === "PreToolUse") {
       output = preTool(ctx, state, event, settings)
+      if (output.hookSpecificOutput?.permissionDecision !== "deny") {
+        if (
+          settings.rules &&
+          (["Edit", "Write", "apply_patch"].includes(event.tool_name) || event.tool_input?.apply === true)
+        ) {
+          const { files, incomplete } = editInfo(ctx.root, event.tool_input)
+          output = extra(type, [incomplete && partial, matchingRules(ctx, state, files, event.agent_id)])
+        }
+        recordUpdate(ctx, state, event)
+        const hint = bindVerifier(state, event)
+        if (hint && output.hookSpecificOutput) {
+          const result = output.hookSpecificOutput
+          result.additionalContext = [result.additionalContext, hint].filter(Boolean).join("\n")
+        }
+      }
       trackLaunch(state, event, output.hookSpecificOutput)
       matchWorker(ctx, state, event, settings)
     } else if (type === "PostToolUse") {
-      desktopResult(state, event)
+      desktopResult(ctx, state, event)
+      recordUpdate(ctx, state, event)
+      reconcile(state, event)
       correlateLaunch(state, event)
-      output = extra(type, editFeedback(ctx, state, event, settings, plugin))
+      output = extra(type, [
+        observeDecision(ctx, state, event),
+        ...editFeedback(ctx, state, event, settings, plugin),
+        progressHint(ctx, state, event, settings),
+        fallbackHint(state, event, settings),
+      ])
     } else if (type === "SubagentStop") {
-      output = settings.continuation ? workerStop(state, event) : noAction
+      const job = event.agent_id && state.dispatches?.findLast((j) => j.worker === event.agent_id)
+      const failure = state.interrupted
+        ? { status: "interrupted", reason: "Parent interrupted" }
+        : hostFailure(event)
+      output =
+        settings.continuation && !job?.terminal && !job?.revoked && !event.status && !failure
+          ? workerStop(state, event)
+          : noAction
       if (!output.decision && event.agent_id) {
         if (state.children) state.children = state.children.filter((id) => id !== event.agent_id)
-        const job = state.dispatches?.findLast((j) => j.worker === event.agent_id)
-        observeVerdict(state, job, event)
-        observeVerifier(state, job, event)
-        if (job) job.stopped = true
+        if (!failure && !job?.terminal && !job?.revoked) {
+          recordUpdate(ctx, state, event)
+          observeVerdict(state, job, event)
+          observeVerifier(state, job, event)
+        }
+        const early = observeStop(state, job, event.agent_id, failure)
+        if (early && !failure) {
+          // Project both possible verdicts without retaining the reply or
+          // attributing it to a reviewer before the host returns the UUID.
+          const role = state.verifierStarts?.[0]?.role
+          if (role) {
+            const verifier = { role }
+            observeVerifier(state, verifier, event)
+            early.approved = verifier.approved
+            early.approvedAt = verifier.approvedAt
+          }
+          if (state.reviewStarts?.length) {
+            const plan = { review: true }
+            observeVerdict(state, plan, event)
+            early.verdict = plan.verdict
+          }
+        }
       }
     } else if (type === "SubagentStart") {
-      bindChild(ctx, state, event)
-      const startup = startWorker(state, event, { home, settings })
+      if (!pending && stat(marker)) return noAction
+      check(performance.now() < deadline, "Worker startup deadline reached")
+      const conflict =
+        (event.agent_id && childConflict(ctx, event.agent_id)) ||
+        (prepared && childIdentity(event, home).name !== prepared.job.name)
+      const startup = startWorker(ctx, state, event, { home, settings, conflict })
+      const job = event.agent_id && state.dispatches?.findLast((j) => j.worker === event.agent_id)
+      bindChild(
+        ctx,
+        state,
+        event,
+        job?.claimed || state.childScopes?.some((s) => s.worker === event.agent_id && s.marker),
+      )
+      if (
+        job?.terminal ||
+        job?.revoked ||
+        job?.failure ||
+        state.childScopes?.some(
+          (item) => item.worker === event.agent_id && item.scope === "read" && !item.marker,
+        )
+      ) {
+        state.children = state.children?.filter((id) => id !== event.agent_id)
+      }
+      let memory
+      if (startup && job?.delivery && !job.failure && !job.revoked && !job.terminal) {
+        deliverLaunch(state, job, deadline, () => {
+          memory = reference("Relevant local OMO notes", workerRecall(ctx, state, event, job, prepared))
+          checkStartupSettings(ctx, state, job, config(ctx.root, home, job.model))
+          check(
+            performance.now() < deadline &&
+              !interrupted(data, state) &&
+              !childConflict(ctx, event.agent_id) &&
+              (!event.transcript_path || childIdentity(event, home).name === job.name),
+            "Worker startup expired, interrupted or changed",
+          )
+        })
+      } else if (job && !job.terminal) observeLaunch(state, job)
       correlateLaunch(state, event)
       const role = !startup && agentType(event.agent_type)
       const named =
@@ -214,13 +461,23 @@ export function hook(event, { data, plugin, home }) {
         named && settings.presets && calibration(event.model ?? state.model, named.kind),
         named?.instructions,
         plain && settings.presets && event.agent_id && event.model && !state.interrupted && readGuidance,
-        startup && reference("Relevant local OMO notes", workerRecall(ctx, state, event, settings)),
+        memory,
         (state.modes?.length || state.active?.length || named || startup) &&
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",
       ])
     } else if (type !== "Interrupt") return noAction
+    recordActivity(state, settings, event)
     if (before !== JSON.stringify(state)) write(data, file, state)
     if (pending) unlinkSync(marker)
+    if (vetoed) unlinkSync(vetoMarker)
     return output
-  })
+  }
+  return locked(
+    data,
+    threadLock(ctx.session),
+    handle,
+    starting || ending || (type === "PreToolUse" && event.tool_input?.task_name && !event.agent_id)
+      ? deadline
+      : undefined,
+  )
 }

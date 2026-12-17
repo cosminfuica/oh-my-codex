@@ -72,7 +72,7 @@ export function isRecord(value) {
 export function section(value, field) {
   if (isRecord(value)) return value
   invalid(
-    `Final quality gate is missing ${field} evidence (accepted input: a bare object with manualQa/gateReview/iteration/criteriaCoverage and optional codeReview, or the same object under a top-level "qualityGate" key).`,
+    `Final quality gate is missing ${field} evidence (accepted input: a bare object with manualQa/gateReview/iteration/criteriaCoverage, or the same object under a top-level "qualityGate" key).`,
     field,
   )
   return {}

@@ -1,11 +1,30 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync, symlinkSync } from "node:fs"
+import { existsSync, linkSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { commit, repository } from "../plugins/oh-my-codex/lib/memory/store.mjs"
 import { desktop, reader, executor, opaque } from "./worker-fixture.mjs"
 import { project, lesson } from "./memory-fixture.mjs"
+
+test("sign-in recall finds three login topics, excludes signing artifacts and drops linked sources", (t) => {
+  const f = project(t)
+  f.put("flow.md", "Current policy")
+  f.memory("remember", { ...lesson, sources: ["flow.md"] })
+  f.memory("remember", { key: "expiry", text: "Expire login tickets in ten minutes." })
+  f.memory("remember", { key: "second-factor", text: "Passkeys are required to authenticate." })
+  f.memory("remember", { key: "artifacts", text: "Sign the build artifacts before upload." })
+  const keys = (query) =>
+    f
+      .memory("search", { query })
+      .matches.map((n) => n.key)
+      .sort()
+  assert.deepEqual(keys("sign-in"), ["expiry", "second-factor", lesson.key])
+  assert.deepEqual(keys("typography"), [])
+  linkSync(join(f.root, "flow.md"), join(f.home, "linked"))
+  assert.deepEqual(keys("login"), ["expiry", "second-factor"])
+  assert.deepEqual(f.memory("audit").stale, [lesson.key])
+})
 
 test("legacy Markdown blobs and their Git history survive structured writes", (t) => {
   const f = project(t)

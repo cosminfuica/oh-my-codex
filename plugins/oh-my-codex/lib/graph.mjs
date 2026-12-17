@@ -1,4 +1,4 @@
-import { check, parts, slug, string } from "./storage.mjs"
+import { check, now, parts, slug, string } from "./storage.mjs"
 import { expired } from "./execution.mjs"
 import { profile, verifierRoles } from "./roles.mjs"
 import { checkModel, grades } from "./routing.mjs"
@@ -119,15 +119,18 @@ export function overlaps(a, b) {
 
 // Select a maximal disjoint wave in declaration order. A dependent is ready
 // as soon as its own producers finish, independent of other running tasks.
-export function ready(run, concurrency) {
+export function ready(run, concurrency, include) {
   if (run.status !== "active") return []
   const byId = new Map(run.nodes.map((n) => [n.id, n]))
-  const running = run.nodes.filter((n) => n.status === "running")
+  if (run.pool) concurrency = Math.min(concurrency, run.pool.capacity)
+  const running = run.nodes.filter((n) => n.status === "running" || (n.launch && !n.launch.terminal))
   const occupied = running.flatMap((n) => n.writes)
   const selected = []
   for (const n of run.nodes) {
     if (selected.length + running.length >= concurrency) break
     if (n.status !== "pending" || (run.plan && expired(n))) continue
+    if (n.gate && n.gate.status !== "approved") continue
+    if (include && !include(n)) continue
     if (n.writes.some((p) => occupied.some((q) => overlaps(p, q)))) continue
     if (
       n.dependsOn.some((id) => {
@@ -143,13 +146,26 @@ export function ready(run, concurrency) {
   return selected
 }
 
+// A dependent changes without a task call of its own. Give it a progress
+// position so task waits and incremental DAG reads see the same transition.
+function dependencyChange(run, node, event) {
+  const { id, attempt, status, outcome } = node
+  run.updatedAt = now()
+  run.ledger.push({ event, session: run.session, at: run.updatedAt, id, attempt, status, summary: outcome })
+}
+
 export function settle(run) {
-  if (["paused", "cancelled"].includes(run.status)) return
+  if (["paused", "cancelled"].includes(run.status)) {
+    for (const n of run.nodes) {
+      if (n.status === "pending" && n.gate) n.gate.status = "revoked"
+    }
+    return
+  }
   const byId = new Map(run.nodes.map((n) => [n.id, n]))
   // Propagate blocked rows, but allow final review to check what actually landed.
   const clear = new Set()
   function blocked(n) {
-    if (n.status === "blocked") return true
+    if (n.status === "blocked" || n.status === "cancelled") return true
     if (n.final || n.status !== "pending" || clear.has(n.id)) return false
     const cause = n.dependsOn.find((id) => blocked(byId.get(id)))
     if (!cause) {
@@ -159,43 +175,47 @@ export function settle(run) {
     n.status = "blocked"
     n.blockedBy = cause
     n.outcome = "Blocked by " + cause
-    if (run.plan) {
-      run.ledger.push({
-        event: "block",
-        session: run.session,
-        at: run.updatedAt,
-        id: n.id,
-        attempt: n.attempt,
-        status: n.status,
-        summary: n.outcome,
-      })
-    }
+    dependencyChange(run, n, "block")
     return true
   }
   run.nodes.forEach(blocked)
-  run.status = run.nodes.every((n) => n.status === "completed")
-    ? "completed"
-    : run.nodes.every((n) => ["completed", "blocked", "failed"].includes(n.status))
-      ? "blocked"
-      : "active"
-  if (!run.nodes.some((n) => n.status === "running") && !ready(run, 1).length && run.status === "active") {
+  if (run.nodes.every((n) => n.status === "completed")) {
+    run.status = run.pool && !run.pool.closed ? "active" : "completed"
+    return
+  }
+  run.status = run.nodes.every((n) => ["completed", "blocked", "failed", "cancelled"].includes(n.status))
+    ? "blocked"
+    : "active"
+  if (
+    run.pool?.capacity !== 0 &&
+    !run.nodes.some((n) => n.status === "running") &&
+    !run.nodes.some((n) => n.status === "pending" && n.gate) &&
+    !ready(run, 1).length &&
+    run.status === "active"
+  ) {
     run.status = "blocked"
   }
 }
 
 export function reset(node) {
   node.status = "pending"
+  if (node.gate) node.gate.status = "stale"
   node.proofs = []
   delete node.blockedBy
   delete node.outcome
+  delete node.decision
+  delete node.unresolved
+  delete node.resultHash
   delete node.worker
   delete node.delivery
   delete node.dispatchName
+  delete node.launch
 }
 
 export function retry(run, node) {
   check(
-    ["failed", "blocked", "running"].includes(node.status),
+    ["failed", "blocked", "running"].includes(node.status) ||
+      (node.status === "completed" && node.inspection?.recapture),
     "Retry only a failed, blocked or interrupted task",
   )
   check(!node.blockedBy, `Retry the blocking dependency ${node.blockedBy} first`)
@@ -205,12 +225,22 @@ export function retry(run, node) {
     changed = false
     for (const other of run.nodes) {
       if (affected.has(other.id) || !other.dependsOn.some((id) => affected.has(id))) continue
+      if (node.inspection?.recapture) {
+        check(
+          other.status === "pending" && !other.attempt,
+          "Legacy dependent already started. Inspect results and use a fresh run.",
+        )
+      }
       check(other.status !== "running", `Resolve running dependent ${other.id} before retrying`)
       affected.add(other.id)
       changed = true
     }
   }
   for (const n of run.nodes) {
-    if (n === node || (affected.has(n.id) && (n.blockedBy || n.final))) reset(n)
+    if (n === node) reset(n)
+    else if (affected.has(n.id) && (n.blockedBy || n.final)) {
+      reset(n)
+      dependencyChange(run, n, "reset")
+    }
   }
 }

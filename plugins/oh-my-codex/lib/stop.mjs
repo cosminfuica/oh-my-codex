@@ -1,77 +1,117 @@
-import { slug } from "./storage.mjs"
+import { digest, slug } from "./storage.mjs"
 import { recordClaims } from "./receipts.mjs"
-import { remainingLoop } from "./loop.mjs"
 import { renderDirective } from "./native/ulw-execute-continuation/directive.mjs"
-import { ready } from "./graph.mjs"
 import { memoryReminder } from "./memory/learning.mjs"
-import { continuation, currentRun, progress } from "./session-guidance.mjs"
+import { continuation } from "./session-guidance.mjs"
+import { checkpoints } from "./recovery.mjs"
+import { hostFailure } from "./worker-lifecycle.mjs"
 
-// A Stop event either lets the turn end with no output or blocks it with a
-// reason that continues unfinished OMO work.
 const noAction = {}
 
-function finalQuestion(text) {
-  for (const raw of text.split("\n").reverse()) {
-    const line = raw.trim()
-    if (/[?？][*_]{0,3}$/.test(line)) return true
-    if (line && !/^(?:[-*+]|\d+[.)])\s+\S/.test(line)) return false
-  }
-  return false
-}
-
-export function stop(ctx, state, event, settings) {
+function blocker(text) {
   if (
-    !settings.continuation ||
-    state.interrupted ||
-    state.continued ||
-    event.stop_hook_active ||
-    !state.turn ||
-    state.turn !== event.turn_id ||
-    state.permission === "plan"
+    /[?？][*_]{0,3}(?:\s|$)/.test(text) ||
+    /(?:^|[.!;\n])\s*(?:please\s+)?(?:choose|select|confirm|decide|let me know)\b/i.test(text)
   ) {
-    return noAction
+    return "unanswered question"
   }
-  const text = event.last_assistant_message ?? ""
   if (
-    !text ||
-    finalQuestion(text) ||
-    /\b(?:blocked|waiting for|need your|permission|approval|cannot proceed|unable to|I (?:can['’]t|cannot|won['’]t) (?:assist|help|comply|continue))\b/i.test(
+    /\b(?:I (?:can['’]t|cannot|won['’]t|will not|can not)|cannot proceed|unable to|(?:need|awaiting|waiting for) (?:your|confirmation|input))\b/i.test(
       text,
     )
   ) {
-    return noAction
+    return "refusal or user input required"
   }
-  if (state.modes?.some((name) => ["ulw-plan", "hyperplan", "ulw-research"].includes(name))) return noAction
-  if (state.loop && remainingLoop(ctx)) {
-    return {
-      decision: "block",
-      reason: `${continuation} OMO loop has unfinished goals. Read omo_loop status, continue the requested goal or record a specific blocker. Use its native checkpoint before claiming completion.`,
+  // Remove only the resolved phrase. A second requirement can still be pending.
+  const remaining = text.replaceAll(
+    /\b(?:no longer blocked|no (?:permission|approval) (?:is )?(?:needed|required)|(?:permission|approval) is (?:not|no longer) (?:needed|required))\b/gi,
+    "",
+  )
+  const pending = /\b(?:blocked|waiting for|permission|approval|revoked|withdrawn)\b/i
+  const uncertain =
+    /\b(?:no|not|never|without|still|awaiting|pending|unless|until|denied|need|waiting|if|once|when|missing|whether|unsure|uncertain)\b|n['’]t\b/i
+  const resolved =
+    /\b(?:(?:(?:permission|approval)(?: issue)?|blocked(?: task| step)?) (?:is |was |has been )?(?:fixed|resolved|cleared|granted|received)|(?:received|granted) (?:permission|approval))\b/gi
+  for (const clause of remaining.split(/[.!?;\n,]|\b(?:but|however)\b/i)) {
+    if (!pending.test(clause)) continue
+    if (uncertain.test(clause) || pending.test(clause.replaceAll(resolved, ""))) {
+      return "blocker or approval pending"
     }
   }
-  const run = currentRun(ctx, state)
-  if (
-    run?.status === "active" &&
-    state.active?.includes(run.key) &&
-    (ready(run, settings.concurrency).length || run.nodes.some((n) => n.status === "running"))
-  ) {
+}
+
+function remind(state, progress, reason) {
+  const prior = (state.reminders ??= [])
+  const signature = digest(JSON.stringify(progress))
+  if (prior.length >= 8 || prior.includes(signature)) return noAction
+  prior.push(signature)
+  return { decision: "block", reason: continuation + " " + reason }
+}
+
+export function stop(ctx, state, event, settings) {
+  if (state.interrupted || state.hostVeto || event.agent_id || !state.turn || state.turn !== event.turn_id) {
+    return noAction
+  }
+  const failure = hostFailure(event)
+  if (failure) {
+    state.hostVeto = true
+    state.hold = failure.reason
+    return noAction
+  }
+  if (!settings.continuation || state.permission === "plan" || event.permission_mode === "plan") {
+    return noAction
+  }
+  const text = event.last_assistant_message
+  if (event.stop_hook_active || typeof text !== "string" || !text.trim()) return noAction
+  state.hold = blocker(text)
+  if (state.hold || state.modes?.some((name) => ["ulw-plan", "hyperplan", "ulw-research"].includes(name))) {
+    return noAction
+  }
+  const { rows, loop } = checkpoints(ctx, state, settings)
+  if (loop?.id) {
+    return remind(
+      state,
+      ["loop", loop.step],
+      `OMO loop has unfinished goals. ${loop.summary} Continue the requested goal or record a specific blocker. Use its native checkpoint before claiming completion.`,
+    )
+  }
+  const item = rows.find((row) => row.checklist?.nextTaskLabel)
+  if (item) {
+    const { run, step, checklist } = item
+    // Notes can change which run is most recent without advancing any task.
+    const progress = rows
+      .filter((row) => row.run)
+      .map(({ run: current }) => [
+        current.key,
+        current.nodes.map((n) => [
+          n.id,
+          n.status,
+          n.attempt,
+          n.launch?.status,
+          n.proofs.map((p) => p?.result),
+        ]),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b))
     if (run.mode === "execute" && run.plan) {
       const planName = slug(run.plan, "plan")
       const instruction = renderDirective({
         planName,
         planPath: `.oh-my-codex/plans/${planName}.md`,
-        checklist: progress(run),
+        checklist,
         boulderPath: ".oh-my-codex/boulder.json",
         ledgerPath: ".oh-my-codex/ulw-execute/ledger.jsonl",
         sessionId: "codex:" + ctx.session,
         worktreePath: null,
       })
-      return { decision: "block", reason: `${continuation} Active run ${run.key}.\n${instruction}` }
+      return remind(state, progress, `Active run ${run.key}. ${step}\n${instruction}`)
     }
-    return {
-      decision: "block",
-      reason: `${continuation} This turn still has unfinished work in ${run.key}. Check omo_status for that key. Continue only the requested work, or report a concrete blocker and pause the run.`,
-    }
+    return remind(
+      state,
+      progress,
+      `This turn still has unfinished work in ${run.key}. ${step} Check omo_status for that key. Continue only the requested work, or report a concrete blocker and pause the run.`,
+    )
   }
+  if (state.continued || rows.length || loop) return noAction
   if (settings.checks) {
     const nudge = recordClaims(state, text, settings.claimReceiptNudge)
     if (nudge) return { decision: "block", reason: `${continuation} ${nudge}` }

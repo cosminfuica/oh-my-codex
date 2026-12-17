@@ -10,18 +10,20 @@
  *   --test takes "label=command words"; the command is split on spaces and quoting is not
  *   supported, so select a test by a pattern without spaces or run the whole file.
  *
- * Verdicts per test: red (exit != 0, the test caught the mutation) or green (exit 0, it did not).
- * The owner is restored on success, on a thrown error, and on SIGINT/SIGTERM.
- * Exit codes: 0 ran and restored, 1 the find text is empty or did not match exactly once or the
- * restore hash differed (the file was still restored), 2 usage, 130/143 interrupted and restored.
+ * Use a disposable workspace. Red means a nonzero test exit. Inspect the failure before attributing it.
+ * Exit codes: 0 ran and restored, 1 error, 2 usage, 130/143 interrupted.
+ * Never restore over a superseding change. Discard the isolated copy after an interrupted or failed run.
  * Read references/testing/junk-classes.md "Proof rule" for how to read a candidate/keeper pair.
  */
 
-import { createHash } from "node:crypto"
-import { readFileSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { execFile } from "node:child_process"
+import { isUtf8 } from "node:buffer"
+import { readFileSync, realpathSync, statSync } from "node:fs"
+import { relative, resolve } from "node:path"
 import process from "node:process"
 import { parseArgs } from "node:util"
+import { editableFile } from "../../../../lib/mcp/workspace.mjs"
+import { check, digest, write } from "../../../../lib/storage.mjs"
 
 export type MutationTest = { readonly label: string; readonly command: readonly string[] }
 
@@ -43,29 +45,30 @@ export type MutationResult = {
 }
 
 export class MutationError extends Error {
-  constructor(
-    readonly kind: "FIND_EMPTY" | "FIND_NOT_UNIQUE" | "RESTORE_MISMATCH",
-    message: string,
-  ) {
+  readonly kind: "FIND_EMPTY" | "FIND_NOT_UNIQUE" | "NO_CHANGE" | "RESTORE_MISMATCH"
+
+  constructor(kind: MutationError["kind"], message: string) {
     super(message)
+    this.kind = kind
     this.name = "MutationError"
   }
 }
 
-const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
-
 async function runCaptured(
   command: readonly string[],
   cwd: string,
+  signal: AbortSignal,
 ): Promise<{ readonly exitCode: number; readonly outputTail: string }> {
-  const child = Bun.spawn([...command], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ])
-  const lines = `${stdout}${stderr}`.trimEnd().split("\n")
-  return { exitCode, outputTail: lines.slice(-30).join("\n") }
+  const [file, ...args] = command
+  if (!file) throw new TypeError("Missing test command")
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, args, { cwd, signal, timeout: 300_000, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+      if (err && (typeof err.code !== "number" || err.killed || err.signal)) return reject(err)
+      const lines = `${stdout}${stderr}`.trimEnd().split("\n")
+      resolve({ exitCode: typeof err?.code === "number" ? err.code : 0, outputTail: lines.slice(-30).join("\n") })
+    })
+    child.stdin?.end()
+  })
 }
 
 export async function runMutation(options: {
@@ -76,42 +79,61 @@ export async function runMutation(options: {
   readonly tests: readonly MutationTest[]
 }): Promise<MutationResult> {
   if (options.find.length === 0) throw new MutationError("FIND_EMPTY", `${options.file}: find text is empty`)
-  const full = resolve(options.cwd, options.file)
-  const original = readFileSync(full)
+  if (options.find === options.replace) throw new MutationError("NO_CHANGE", "Replacement must change the owner")
+  const cwd = realpathSync(options.cwd)
+  const file = relative(cwd, resolve(cwd, options.file))
+  const owner = () => editableFile(cwd, file)
+  const initial = statSync(owner())
+  check(initial.size <= 16 * 1024 * 1024, "Mutation owner too large")
+  const original = readFileSync(owner())
+  check(isUtf8(original) && !original.includes(0), "Expected UTF-8 source text")
   const text = original.toString("utf8")
   const occurrences = text.split(options.find).length - 1
   if (occurrences !== 1) {
     throw new MutationError("FIND_NOT_UNIQUE", `${options.file}: find matched ${occurrences} times (need exactly 1)`)
   }
-  const originalSha256 = sha256(original)
+  const originalSha256 = digest(original)
+  const mutation = text.replace(options.find, () => options.replace)
+  const mode = initial.mode & 0o777
   const outcomes: MutationOutcome[] = []
-  const restoreOnSignal = (signal: NodeJS.Signals): void => {
-    writeFileSync(full, original)
-    process.exit(signal === "SIGINT" ? 130 : 143)
+  const controller = new AbortController()
+  const interrupt = (signal: NodeJS.Signals): void => {
+    process.exitCode = signal === "SIGINT" ? 130 : 143
+    controller.abort()
   }
-  process.on("SIGINT", restoreOnSignal)
-  process.on("SIGTERM", restoreOnSignal)
+  process.on("SIGINT", interrupt)
+  process.on("SIGTERM", interrupt)
   try {
-    writeFileSync(
-      full,
-      text.replace(options.find, () => options.replace),
-    )
-    for (const test of options.tests) {
-      const run = await runCaptured(test.command, options.cwd)
-      outcomes.push({
-        label: test.label,
-        command: test.command,
-        exitCode: run.exitCode,
-        verdict: run.exitCode === 0 ? "green" : "red",
-        outputTail: run.outputTail,
-      })
+    check(readFileSync(owner()).equals(original), "Mutation owner changed before write")
+    write(cwd, file, mutation, mode)
+    const written = statSync(owner(), { bigint: true })
+    const verify = () => {
+      const current = statSync(owner(), { bigint: true })
+      check(current.ino === written.ino && current.ctimeNs === written.ctimeNs &&
+        readFileSync(owner()).equals(Buffer.from(mutation)), "Mutation owner changed. Refusing to overwrite it.")
+    }
+    try {
+      for (const test of options.tests) {
+        verify()
+        const run = await runCaptured(test.command, cwd, controller.signal)
+        controller.signal.throwIfAborted()
+        outcomes.push({
+          label: test.label,
+          command: test.command,
+          exitCode: run.exitCode,
+          verdict: run.exitCode === 0 ? "green" : "red",
+          outputTail: run.outputTail,
+        })
+      }
+    } finally {
+      verify()
+      write(cwd, file, text, mode)
     }
   } finally {
-    writeFileSync(full, original)
-    process.off("SIGINT", restoreOnSignal)
-    process.off("SIGTERM", restoreOnSignal)
+    process.off("SIGINT", interrupt)
+    process.off("SIGTERM", interrupt)
   }
-  const restoredSha256 = sha256(readFileSync(full))
+  const restoredSha256 = digest(readFileSync(owner()))
   if (restoredSha256 !== originalSha256) {
     throw new MutationError("RESTORE_MISMATCH", `${options.file} not restored byte for byte`)
   }
@@ -184,8 +206,9 @@ async function main(argv: readonly string[]): Promise<number> {
       console.error(`mutation-proof: ${error.kind}: ${error.message}`)
       return 1
     }
-    throw error
+    console.error("mutation-proof:", error instanceof Error ? error.message : error)
+    return process.exitCode === 130 || process.exitCode === 143 ? process.exitCode : 1
   }
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)))
+if (import.meta.main ?? (process.argv[1] === import.meta.filename)) process.exitCode = await main(process.argv.slice(2))
