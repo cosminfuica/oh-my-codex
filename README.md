@@ -6,13 +6,26 @@ The Oh My Codex **0.7.2 candidate** adapts **OMO Native** workflows from [oh-my-
 
 **Scope.** The [coverage audit](docs/coverage.md) maps all 38 Native components to their Codex implementation or limitation. Model instructions and worker messages can be checked directly. The clients differ in tool access, scheduling, memory, browser integration and host instructions. The plugin cannot guarantee identical reasoning or results.
 
+## Install from GitHub
+
+With Git, Node.js 22.14+ and a Codex CLI that supports plugins and hooks on your PATH, run these commands from any directory. No manual clone, `npm install`, OMO runtime or extra model credentials are required.
+
+**Use a disposable Codex profile while 0.7.2 is under review.** If you already use a local checkout, the first command switches the marketplace source to GitHub. [Pause and back up your work before upgrading](docs/operations.md#upgrade-and-rollback).
+
+```sh
+codex plugin marketplace add cosminfuica/oh-my-codex
+codex plugin add oh-my-codex@oh-my-codex
+```
+
+### Enable hooks and check the installation
+
+1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect the [hook commands](plugins/oh-my-codex/hooks/hooks.json) before trusting them. Codex skips unreviewed hooks. Review changes again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
+2. Start a fresh thread in your project and ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match your project.
+3. Try a [workflow prompt](#choose-a-workflow) or select a plugin skill in Codex. Allow the requested local MCP writes if you want durable checkpoints. If your client denies writes, the model may still implement a change, but cannot certify it through the denied tool.
+
 ## Install from this checkout
 
-Use a disposable Codex profile while 0.7.2 is under review. The 0.6.1 candidate failed [authorization checks](docs/operations.md#decisions-and-evidence-retention). In 0.6.2, restoring an old run could revive a [stale worker assignment](docs/operations.md#upgrade-and-rollback), and [filtered Node tests](docs/coverage.md#reading-the-evidence) could produce misleading receipts.
-
-Use Node.js 22.14 or newer on the host's PATH and a Codex build with plugin hooks. Git is needed for project memory, repository analysis and the verification suite. No package installation, OMO runtime or additional model credentials are required. If you have an earlier installation, [pause and back up your work before upgrading](docs/operations.md#upgrade-and-rollback).
-
-From the root of this repository, run
+To use local changes, run these commands from the repository root instead of the GitHub commands. Then [review the hooks and run onboarding](#enable-hooks-and-check-the-installation).
 
 ```sh
 npm run omc -- doctor
@@ -21,9 +34,9 @@ codex plugin add oh-my-codex@oh-my-codex
 npm run verify:installed
 ```
 
-1. Open `/hooks` in Codex CLI or **Settings → Hooks** in the desktop app. Inspect the [hook commands](plugins/oh-my-codex/hooks/hooks.json) before trusting them. Codex skips unreviewed hooks. Review changes again after upgrades. See [Codex hooks](https://learn.chatgpt.com/docs/hooks). Run `npm run verify:installed -- --runtime --strict` to check the cached files, all twelve enabled and trusted hooks and the enabled server catalogs. This leaves trust unchanged.
-2. Start a fresh thread in the project you want to work on. Select your preferred OpenAI model and reasoning effort in Codex. Ask **“Use Oh My Codex onboarding to check this installation.”** The workspace returned by `omo_status` should match the project. The terminal doctor checks the local files and configuration. It cannot verify trust inside a running thread. Ask for `omo_status` detail `runtime` to compare the responding MCP server’s startup and current digests with the checked release.
-3. Use a normal prompt with a keyword below or select a plugin skill from Codex. Allow the requested local MCP writes if you want durable checkpoints. If your client denies writes, the model may still implement a change, but cannot certify it through the denied tool.
+The terminal doctor checks local files and configuration. After reviewing hooks, run `npm run verify:installed -- --runtime --strict` from the checkout to check the cached files, all twelve enabled and trusted hooks and the enabled server catalogs. This leaves trust unchanged. Ask for `omo_status` detail `runtime` in a fresh thread to compare the responding MCP server’s startup and current digests with the checked release.
+
+**Upgrading from 0.6.x?** The 0.6.1 candidate failed [authorization checks](docs/operations.md#decisions-and-evidence-retention). In 0.6.2, restoring an old run could revive a [stale worker assignment](docs/operations.md#upgrade-and-rollback), and [filtered Node tests](docs/coverage.md#reading-the-evidence) could produce misleading receipts.
 
 ## Choose worker settings
 
