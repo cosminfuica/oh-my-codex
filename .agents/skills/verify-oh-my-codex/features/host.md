@@ -23,7 +23,7 @@ Preconditions:
 
 Run `./.agents/skills/verify-oh-my-codex/verify.mjs host` once for all the following paths.
 
-- **Install and discover.** The repository's `test:codex` harness starts the app server with an isolated home, trusts only the disposable copy's hook hashes and checks its catalogs. Look for 30 skills, twelve hooks, four servers and 21 MCP tools in `host.log`.
+- **Install and discover.** The repository's `test:codex` harness starts the app server with an isolated home, trusts only the disposable copy's hook hashes and checks its catalogs. Look for 30 skills, twelve hooks, four servers and 22 MCP tools in `host.log`. The host also writes one local observation into the disposable profile with `omo_feedback`.
 - **Check the active copy.** Look for `Verified active runtime` with its exact digest. The test drives batch reads, a live DAG, a dependency change, cancellation, retirement and routing preview with stale replay denial. `Verified onboarding hold` checks opt-in request counts and the shutdown callback on archive.
 - **Read text.** Look for `Verified fresh workspace reads`. The host checks a changed file, a rejected outside path, pagination and a read-only worker's result.
 - **Run and plan.** The mass workflow must receive a Stop reminder and persist completion. The planning turn must reject an unrelated write. The review must use a fresh, neutral assignment. These assertions run before the final `PASS` line.

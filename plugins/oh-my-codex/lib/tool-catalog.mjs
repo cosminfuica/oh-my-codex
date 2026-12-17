@@ -1,5 +1,6 @@
 import { str, many, oneOf, bool, number, object, tool } from "./tool-schema.mjs"
 import { memoryTool } from "./memory/schema.mjs"
+import { feedbackTool } from "./feedback.mjs"
 import { loopOperations } from "./loop.mjs"
 import { languageTools } from "./mcp/lsp.mjs"
 import { probes } from "./execution.mjs"
@@ -316,6 +317,7 @@ export const tools = [
     true,
   ),
   memoryTool,
+  feedbackTool,
   tool(
     "research",
     "Build an OMO claim ledger. Record claim, observe support and contradictions, review counter-search results, then audit citation coverage. Sources are supplied by the researcher.",

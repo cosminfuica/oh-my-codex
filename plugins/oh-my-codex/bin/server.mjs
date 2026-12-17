@@ -11,6 +11,7 @@ const { distribution } = await import("../lib/distribution.mjs")
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"))
 const server = process.argv[2] ?? "oh_my_codex"
 const startup = server === "oh_my_codex" ? distribution() : null
+const signals = startup && (await import("../lib/feedback-signals.mjs"))
 const local =
   server === "oh_my_codex"
     ? await import("../lib/tools.mjs")
@@ -49,7 +50,19 @@ async function call(params, id) {
       return { isError: payload.ok !== true, content: [{ type: "text", text: JSON.stringify(payload) }] }
     }
     await local.writerIdle(ctx, params.name, args, controller.signal)
-    const result = await local.invoke(ctx, params.name, args, controller.signal)
+    const started = performance.now()
+    let result
+    try {
+      result = await local.invoke(ctx, params.name, args, controller.signal)
+    } catch (error) {
+      if (!controller.signal.aborted && tools.some((tool) => tool.name === params.name)) {
+        signals.observeTool(ctx, params, { error: error.message, ms: performance.now() - started })
+      }
+      throw error
+    }
+    if (!controller.signal.aborted) {
+      signals.observeTool(ctx, params, { result, ms: performance.now() - started })
+    }
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
   } catch (error) {
     return { isError: true, content: [{ type: "text", text: error.message }] }

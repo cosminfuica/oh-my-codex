@@ -5,6 +5,7 @@ import { test } from "node:test"
 import { json, sessionContext, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { unsupported } from "../plugins/oh-my-codex/lib/receipts.mjs"
 import { readGuidance } from "../plugins/oh-my-codex/lib/handoffs.mjs"
+import { workerFeedback } from "../plugins/oh-my-codex/lib/feedback.mjs"
 import { fixture } from "./fixture.mjs"
 import { desktop, model, reader as explore } from "./worker-fixture.mjs"
 
@@ -26,7 +27,7 @@ test("an ordinary child receives the same reader default as a named worker witho
   const plain = f.pre("check_totals")
   assert.equal(plain.result, undefined)
   f.post(plain)
-  assert.equal(f.start("check_totals", "ordinary"), readGuidance)
+  assert.equal(f.start("check_totals", "ordinary"), [readGuidance, workerFeedback].join("\n\n"))
   assert.equal(f.bound().dispatches.length, 0)
   f.post(f.pre(explore))
   assert.equal(f.start(explore, "scoped").split(readGuidance).length, 2)

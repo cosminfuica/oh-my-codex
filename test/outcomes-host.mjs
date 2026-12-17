@@ -25,6 +25,20 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn }, archiv
   assert.match(first, /detail overview and team/)
   assert.match(second, /OMO progress.*desk-proof/)
   const runtime = await call("omo_status", { detail: "runtime" })
+  const observation = await call("omo_feedback", {
+    component: "instructions",
+    expected: "consistent-guidance",
+    actual: "conflict",
+    impact: "friction",
+    confidence: "medium",
+    workaround: "manual",
+    steps: ["start", "prompt"],
+  })
+  const store = join(home, "plugins/data/agent-plugins", digest("oh-my-codex\0oh-my-codex"))
+  const reports = JSON.parse(readFileSync(join(store, "feedback/inbox.json"), "utf8"))
+  assert.equal(reports.find((r) => r.id === observation.id)?.actual, "conflict")
+  assert.equal(observation.localOnly, true)
+  process.stdout.write("Verified default local feedback in the disposable Codex profile\n")
   assert.equal(runtime.stale, false)
   assert.equal(runtime.startup.digest, distribution().digest)
   assert.equal(runtime.skills, 30)
@@ -94,13 +108,7 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn }, archiv
   assert.equal(activity.usageReports, activity.models.completed)
   assert.equal(activity.tokens.total_tokens, 65 * activity.usageReports)
   const id = await archive()
-  const file = join(
-    home,
-    "plugins/data/agent-plugins",
-    digest("oh-my-codex\0oh-my-codex"),
-    "threads",
-    id + ".json",
-  )
+  const file = join(store, "threads", id + ".json")
   const state = () => JSON.parse(readFileSync(file, "utf8"))
   for (let i = 0; i < 80 && !state().ended; i++) await delay(50)
   assert(state().ended && state().interrupted)

@@ -20,7 +20,17 @@ export function beginMemory(state, event, settings, sameTurn) {
   delete state.memoryTurn
   if (state.interrupted || event.agent_id || !state.turn) return
   const prompt = event.prompt ?? ""
-  if ((sameTurn && prior?.disabled) || !settings.memory || privateTurn.test(prompt) || hostFailure(event)) {
+  if (!sameTurn) delete state.feedbackDisabled
+  const withheld = privateTurn.test(prompt) || hostFailure(event)
+  if (
+    withheld ||
+    /\b(?:do not|don['’]t|never|skip|no|disable)\s+(?:(?:log|record|collect|save|send)\s+)?(?:(?:omo|plugin)\s+)?feedback\b/i.test(
+      prompt,
+    )
+  ) {
+    state.feedbackDisabled = true
+  }
+  if ((sameTurn && prior?.disabled) || !settings.memory || withheld) {
     state.memoryTurn = { disabled: true }
     return
   }

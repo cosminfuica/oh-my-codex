@@ -87,6 +87,7 @@ try {
   } else {
     const args = JSON.parse(input === "-" ? readFileSync(0, "utf8") : (input ?? "{}"))
     const protectedView =
+      name === "omo_feedback" ||
       (name === "omo_status" && ["controls", "overview"].includes(args?.detail)) ||
       (name === "omo_workflow" && args?.action === "configure")
     const request = operator(ctx, protectedView)

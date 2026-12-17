@@ -23,7 +23,7 @@ const memory = {
 }
 
 const feedback =
-  "Use omo_status detail feedback on the selected run to draft a redacted local report. Send only to an authorized destination after explicit permission and verify the receipt."
+  "Use omo_status detail feedback on the selected run to draft a redacted local report. For a plugin problem, even without a run, record the symptom locally with omo_feedback. Send only to an authorized destination after explicit permission and verify the receipt."
 const routes = {
   feedback: ["feedback", feedback],
   bug: ["feedback", feedback],

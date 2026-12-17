@@ -130,8 +130,8 @@ test("all Native servers resolve through the installed entry point and the pinne
   assert.deepEqual([...remotes.keys()].sort(), names(declared.filter((s) => s.type === "http")))
   assert.deepEqual(names(ast), ["rewrite", "scan", "search"])
   const advertised = [...tools, ...ast, ...[...remotes.values()].flatMap((r) => r.tools)]
-  assert.equal(advertised.length, 21)
-  assert.equal(new Set(names(advertised)).size, 21)
+  assert.equal(advertised.length, 22)
+  assert.equal(new Set(names(advertised)).size, 22)
 })
 
 test("Native LSP names, fields, enums and required arguments survive the Codex adapter", () => {

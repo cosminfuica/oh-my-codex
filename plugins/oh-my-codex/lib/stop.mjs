@@ -5,6 +5,7 @@ import { memoryReminder } from "./memory/learning.mjs"
 import { continuation } from "./session-guidance.mjs"
 import { checkpoints } from "./recovery.mjs"
 import { hostFailure } from "./worker-lifecycle.mjs"
+import { stalled } from "./feedback-signals.mjs"
 
 const noAction = {}
 
@@ -40,10 +41,14 @@ function blocker(text) {
   }
 }
 
-function remind(state, progress, reason) {
+function remind({ ctx, state, settings }, progress, reason) {
   const prior = (state.reminders ??= [])
   const signature = digest(JSON.stringify(progress))
+  if (settings.feedback && !settings.invalid && state.continued && prior.includes(signature)) {
+    stalled(ctx, state, signature)
+  }
   if (prior.length >= 8 || prior.includes(signature)) return noAction
+  delete state.feedbackStall
   prior.push(signature)
   return { decision: "block", reason: continuation + " " + reason }
 }
@@ -70,7 +75,7 @@ export function stop(ctx, state, event, settings) {
   const { rows, loop } = checkpoints(ctx, state, settings)
   if (loop?.id) {
     return remind(
-      state,
+      { ctx, state, settings },
       ["loop", loop.step],
       `OMO loop has unfinished goals. ${loop.summary} Continue the requested goal or record a specific blocker. Use its native checkpoint before claiming completion.`,
     )
@@ -103,10 +108,10 @@ export function stop(ctx, state, event, settings) {
         sessionId: "codex:" + ctx.session,
         worktreePath: null,
       })
-      return remind(state, progress, `Active run ${run.key}. ${step}\n${instruction}`)
+      return remind({ ctx, state, settings }, progress, `Active run ${run.key}. ${step}\n${instruction}`)
     }
     return remind(
-      state,
+      { ctx, state, settings },
       progress,
       `This turn still has unfinished work in ${run.key}. ${step} Check omo_status for that key. Continue only the requested work, or report a concrete blocker and pause the run.`,
     )

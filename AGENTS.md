@@ -93,6 +93,18 @@ npm run test:codex
 
 Track issues and specs in GitHub Issues for `cosminfuica/oh-my-codex`. See [issue tracker](docs/agents/issue-tracker.md).
 
+### Everyday plugin feedback
+
+On the first implementation task in this checkout each day, the lead checks
+`npm run --silent feedback -- due`. Skip during planning, read-only work, opt-out or a triage
+assignment. If cases are due and delegation is allowed, send the returned assignment to one
+fresh, independent Explore agent with no inherited conversation. Keep the requested work moving.
+Check the worker's evidence, alert the user to critical findings and record each verdict with
+`npm run --silent feedback -- review <id> <revision> <verdict>`. A failed investigation stays
+unconfirmed. Prepare eligible local drafts and follow [feedback triage](docs/feedback.md)
+for known issues and publication. Only publish with explicit user authorization. Require a
+regression test for each confirmed defect when fixing it.
+
 ### Triage labels
 
 Use the five default [triage labels](docs/agents/triage-labels.md).

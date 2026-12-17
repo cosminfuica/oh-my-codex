@@ -19,6 +19,7 @@
     "check": "npm test && npm run test:codex",
     "omc": "node plugins/oh-my-codex/bin/omc.mjs",
     "lint": "oxlint .",
+    "feedback": "node scripts/feedback.mjs",
     "knip": "knip"
   },
   "devDependencies": {

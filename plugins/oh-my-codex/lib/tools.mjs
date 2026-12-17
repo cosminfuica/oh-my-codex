@@ -9,6 +9,7 @@ import { roleGuard } from "./plan-observation.mjs"
 import { loop } from "./loop.mjs"
 import { memoryReads } from "./memory/schema.mjs"
 import { memory } from "./memory.mjs"
+import { recordFeedback } from "./feedback.mjs"
 import { language } from "./mcp/lsp.mjs"
 import { readSource } from "./mcp/read.mjs"
 import { research } from "./research.mjs"
@@ -170,6 +171,7 @@ export function invoke(ctx, name, args, signal) {
   const execution = name === "omo_workflow" || name === "omo_task"
   const mutating =
     execution ||
+    name === "omo_feedback" ||
     (name === "omo_plan" && args.action !== "inspect") ||
     (name === "omo_memory" && !memoryReads.has(args.action)) ||
     (name === "omo_research" && args.action !== "audit")
@@ -186,6 +188,8 @@ export function invoke(ctx, name, args, signal) {
   )
   if (name === "omo_workflow" && args.action === "configure") return configure(ctx, args, settings)
   switch (name) {
+    case "omo_feedback":
+      return recordFeedback(ctx, args)
     case "omo_plan":
       return review(ctx, args, settings)
     case "omo_status":

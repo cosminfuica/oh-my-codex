@@ -14,6 +14,8 @@ import { getRun } from "./run-store.mjs"
 import { commandSkills } from "./skills.mjs"
 import { shortcuts } from "./shortcuts.mjs"
 import { readGuidance, taskUsage } from "./handoffs.mjs"
+import { feedbackGuidance } from "./feedback.mjs"
+import { clearRetry } from "./feedback-signals.mjs"
 import { recovery } from "./recovery.mjs"
 import { stripQuotedSpans } from "./native/skill-pointers/strip-quoted-regions.mjs"
 import { clearPending } from "./desktop.mjs"
@@ -178,6 +180,14 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     state.model &&
     (presetFor(state.model) || settings.catalog().has(state.model))
   const usage = state.taskGuidance ? readGuidance : taskUsage
+  const feedback =
+    settings.feedback &&
+    !settings.invalid &&
+    settings.presets &&
+    state.model &&
+    (!state.feedbackGuided || type === "SessionStart") &&
+    feedbackGuidance
+  if (feedback) state.feedbackGuided = true
   if (guide) state.taskGuidance = true
   if (type === "SessionStart") {
     state.rules = []
@@ -196,6 +206,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     return [
       settings.presets && calibration(state.model),
       guide && usage,
+      feedback,
       reload,
       settings.rules && reference("OMO project context", projectRules(ctx.root)),
       memoryReference(ctx, state, settings, event),
@@ -215,6 +226,10 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
   const prompt = event.prompt ?? ""
   const sameTurn = Boolean(state.turn && state.turn === event.turn_id)
   const freshTurn = !sameTurn && typeof event.turn_id === "string" && event.turn_id.trim() !== ""
+  if (freshTurn || !settings.feedback || settings.invalid) {
+    clearRetry(ctx)
+    delete state.feedbackFallbacks
+  }
   if ((state.interrupted || state.hostVeto) && !freshTurn) return []
   const automatic = sameTurn && prompt.startsWith(continuation) && state.continued === digest(prompt)
   const decision = !automatic && observeDecision(ctx, state, event)
@@ -283,6 +298,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     }
     if (!sameTurn) {
       delete state.reminders
+      delete state.feedbackStall
       delete state.hold
     }
     state.steered = Boolean(revising)
@@ -318,6 +334,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     ),
     directions(state.modes, plugin, full, state.bound, enabled("browser")),
     guide && usage,
+    feedback,
   ]
   if (!automatic) {
     fragments.push(

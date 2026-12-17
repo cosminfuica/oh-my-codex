@@ -48,18 +48,20 @@ Ask “What does Oh My Codex remember about how we run tests? Verify it against 
 
 ## Included tools
 
-The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 21 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
+The [manifest](plugins/oh-my-codex/mcp.json) registers four MCP servers with 22 tools. Three correspond to Native registrations. Codex loads the catalogs locally.
 
-| Server        | Use                                                                   | Requirements                                                                              |
-| ------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `oh_my_codex` | Workspace text reads, eight OMO workflow tools and six language tools | Trusted hooks for the project binding. Language operations also need an installed server. |
-| `_ast_grep`   | Structural search, rewrite and rule scans                             | A local `ast-grep` executable. Preview before applying edits.                             |
-| `context7`    | Resolve a library ID and look up its documentation                    | An explicit tool call sends the query to Context7.                                        |
-| `grep_app`    | Find code examples on public GitHub repositories                      | An explicit tool call sends the query to grep.app.                                        |
+| Server        | Use                                                                          | Requirements                                                                              |
+| ------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `oh_my_codex` | Workspace reads, local feedback, eight workflow tools and six language tools | Trusted hooks for the project binding. Language operations also need an installed server. |
+| `_ast_grep`   | Structural search, rewrite and rule scans                                    | A local `ast-grep` executable. Preview before applying edits.                             |
+| `context7`    | Resolve a library ID and look up its documentation                           | An explicit tool call sends the query to Context7.                                        |
+| `grep_app`    | Find code examples on public GitHub repositories                             | An explicit tool call sends the query to grep.app.                                        |
 
 For known files or ranges, send one [`omo_read`](docs/operations.md#workspace-text) request with `files`. It reads fresh text, checks each continuation against the previous version and keeps private workflow files outside this reader.
 
 Keep private code, personal data and credentials out of remote queries. See [settings and opt-outs](docs/operations.md#mcp-servers) for endpoints, local requirements and limits.
+
+[Everyday feedback](docs/feedback.md) is on by default across projects in one profile. Leads and runtime checks record suspected plugin problems locally using fixed categories. To disable capture, set `oh_my_codex.feedback` to `false`. Maintainers can inspect the inbox with `npm run --silent feedback` in this checkout. GitHub publication requires separate authorization.
 
 The 30 [packaged skills](plugins/oh-my-codex/skills) include [chat handoff](plugins/oh-my-codex/skills/omo-relay/SKILL.md), [browser verification](plugins/oh-my-codex/skills/ultimate-browsing/SKILL.md) and [public post research](plugins/oh-my-codex/skills/x-search/SKILL.md). Their local helpers work offline. Connected actions depend on Codex tools, permissions and verified results.
 

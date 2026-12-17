@@ -45,15 +45,15 @@ The following optional layer shows the defaults. Merge only the settings you wan
 
 Use `omo_status` with `{"detail":"controls"}` for current features, disabled skills, listed models, routing and a settings revision. A project can narrow personal opt-outs. Set a boolean under `oh_my_codex` to `false` to suppress the associated operation.
 
-| Setting                               | Scope                                                                                                    |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `skills`, `commands`                  | Packaged skill expansion and guidance for commands forwarded in user text. Codex controls its own menus. |
-| `tasks`, `profiles`                   | Worker dispatch and project routing. Cancellation, pause and essential cleanup remain available.         |
-| `progress`, `reminders`, `fallback`   | Progress lines, planning reminders and technical failure suggestions.                                    |
-| `feedback`, `handoff`                 | On-demand redacted reports. No automatic transfer.                                                       |
-| `retention`, `decisions`              | Evidence cleanup and new decision requests. Pending decisions keep their original conditions.            |
-| `comments`, `attribution`             | Optional external comment checks and explicitly requested Git attribution.                               |
-| `ast`, `remote`, `lsp`, `diagnostics` | Optional integrations and diagnostic operations. See [server controls](#mcp-servers).                    |
+| Setting                               | Scope                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `skills`, `commands`                  | Packaged skill expansion and guidance for commands forwarded in user text. Codex controls its own menus.      |
+| `tasks`, `profiles`                   | Worker dispatch and project routing. Cancellation, pause and essential cleanup remain available.              |
+| `progress`, `reminders`, `fallback`   | Progress lines, planning reminders and technical failure suggestions.                                         |
+| `feedback`, `handoff`                 | Local reports. `feedback` also controls [default local incident capture](feedback.md). No automatic transfer. |
+| `retention`, `decisions`              | Evidence cleanup and new decision requests. Pending decisions keep their original conditions.                 |
+| `comments`, `attribution`             | Optional external comment checks and explicitly requested Git attribution.                                    |
+| `ast`, `remote`, `lsp`, `diagnostics` | Optional integrations and diagnostic operations. See [server controls](#mcp-servers).                         |
 
 Only a personal `oh_my_codex.activity: true` enables per-thread counts of observed events, failed tools and available model usage. A project can turn it off. A disabled overview hides those counts and the next processed event clears the tally. Counts can omit actions the client did not report. They exclude commands, arguments and response bodies. This is separate from task evidence and from the host's own policies.
 
@@ -81,7 +81,7 @@ For example, the following personal settings raise the effort of the search work
 
 The [plugin MCP manifest](../plugins/oh-my-codex/mcp.json) uses the [Agent Plugins schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json). Codex can start and list the four local stdio processes at discovery. No remote connection, binary installation or project language server is needed to list tools.
 
-- `oh_my_codex` supplies nine `omo_*` tools and six `lsp_*` tools. The plugin binds local operations to the workspace from a trusted hook using the host's thread id. `omo_role` can also describe an ungated role without a live binding.
+- `oh_my_codex` supplies ten `omo_*` tools and six `lsp_*` tools. The plugin binds local operations to the workspace from a trusted hook using the host's thread id. `omo_role` can also describe an ungated role without a live binding.
 - `_ast_grep` exposes `search`, `rewrite` and `scan`. The [adapter](../plugins/oh-my-codex/lib/mcp/ast.mjs) verifies `ast-grep --version` or `sg --version` on demand. Set `OH_MY_CODEX_AST_GREP_SG_PATH` to an absolute executable outside the project or install ast-grep on the host's PATH. The adapter uses bundled parser configuration, rejects symlink traversal, and limits mutation to files from a complete preview. Review a complete preview before applying. Pass its `revision` with `apply: true` so changed inputs fail. Legacy calls without a revision use a fresh preview. Check the resulting diff and tests.
 - [Context7](https://context7.com/docs/clients/codex) provides `resolve-library-id` and `query-docs` at `https://mcp.context7.com/mcp`. It works anonymously subject to service limits. If the host passes `CONTEXT7_API_KEY` to the server, only Context7 receives that key as a bearer token. No key is required for discovery. Do not put one in a project.
 - [grep.app](https://vercel.com/blog/grep-a-million-github-repositories-via-mcp) provides `searchGitHub` at `https://mcp.grep.app`. It searches public code and receives no authentication header from the plugin.

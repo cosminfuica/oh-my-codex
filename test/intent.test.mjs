@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { json, sessionContext, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { taskUsage } from "../plugins/oh-my-codex/lib/handoffs.mjs"
+import { feedbackGuidance } from "../plugins/oh-my-codex/lib/feedback.mjs"
 import { fixture } from "./fixture.mjs"
 import { desktop, model } from "./worker-fixture.mjs"
 
@@ -10,7 +11,7 @@ test("a listed GPT without a family preset gets task guidance once and keeps its
   const model = "gpt-6.1-terra"
   write(home, ".codex/models_cache.json", { models: [{ slug: model, visibility: "list" }] })
   const first = fire("SessionStart", { model }).hookSpecificOutput?.additionalContext
-  assert.equal(first, taskUsage)
+  assert.equal(first, [taskUsage, feedbackGuidance].join("\n\n"))
   assert.deepEqual(fire("UserPromptSubmit", { prompt: "Next", model }), {})
 })
 

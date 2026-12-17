@@ -43,7 +43,7 @@ test("the public stdio identity distinguishes a running process from a changed c
   assert.equal(result.skills, 30)
   assert.equal(result.hooks.length, 12)
   assert.equal(result.servers.length, 4)
-  assert.equal(result.localTools, 15)
+  assert.equal(result.localTools, 16)
   assert(!JSON.stringify(result).includes(f.temp))
   for (const [tool, args] of [
     ["omo_status", { detail: "runtime", key: "work" }],

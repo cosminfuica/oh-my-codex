@@ -379,6 +379,7 @@ async function exercise() {
       "lsp_prepare_rename",
       "lsp_rename",
       "lsp_symbols",
+      "omo_feedback",
       "omo_loop",
       "omo_memory",
       "omo_plan",

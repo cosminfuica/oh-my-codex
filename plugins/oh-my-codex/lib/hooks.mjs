@@ -50,6 +50,8 @@ import { observeCheck, observeCompletion } from "./memory/learning.mjs"
 import { matchWorker, prepareWorker, workerRecall } from "./memory/recall.mjs"
 import { reference, currentRun, sessionGuidance } from "./session-guidance.mjs"
 import { stop } from "./stop.mjs"
+import { workerFeedback } from "./feedback.mjs"
+import { clearRetry, missingResult, observeShell } from "./feedback-signals.mjs"
 import { fallbackHint, progressHint, recordActivity } from "./overview.mjs"
 
 const threadLock = (id) => sessionFile(id) + ".lock"
@@ -325,6 +327,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
         state.compactSignature = signature
       } else delete state.compactSignature
     } else if (ending) {
+      clearRetry(ctx)
       state.ended = true
       for (const field of [
         "githubHint",
@@ -336,6 +339,10 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
         "progressLine",
         "commentReports",
         "taskGuidance",
+        "feedbackGuided",
+        "feedbackDisabled",
+        "feedbackFallbacks",
+        "feedbackStall",
       ]) {
         delete state[field]
       }
@@ -368,6 +375,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
       trackLaunch(state, event, output.hookSpecificOutput)
       matchWorker(ctx, state, event, settings)
     } else if (type === "PostToolUse") {
+      observeShell(ctx, state, event, settings)
       desktopResult(ctx, state, event)
       recordUpdate(ctx, state, event)
       reconcile(state, event)
@@ -390,6 +398,16 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
       if (!output.decision && event.agent_id) {
         if (state.children) state.children = state.children.filter((id) => id !== event.agent_id)
         if (!failure && !job?.terminal && !job?.revoked) {
+          if (
+            settings.feedback &&
+            !settings.invalid &&
+            job?.confirmed &&
+            !job.failure &&
+            state.turn === event.turn_id &&
+            !String(event.last_assistant_message ?? "").trim()
+          ) {
+            missingResult(ctx, state)
+          }
           recordUpdate(ctx, state, event)
           observeVerdict(state, job, event)
           observeVerifier(state, job, event)
@@ -461,6 +479,14 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
         named && settings.presets && calibration(event.model ?? state.model, named.kind),
         named?.instructions,
         plain && settings.presets && event.agent_id && event.model && !state.interrupted && readGuidance,
+        settings.presets &&
+          settings.feedback &&
+          !settings.invalid &&
+          event.agent_id &&
+          event.model &&
+          !state.interrupted &&
+          !state.hostVeto &&
+          workerFeedback,
         memory,
         (state.modes?.length || state.active?.length || named || startup) &&
           "OMO worker — stay inside the lead's scope. Report changed files, actual checks, cleanup and gaps. Leave the shared ledger and further delegation to the lead.",

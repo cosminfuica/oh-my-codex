@@ -34,7 +34,7 @@ Use `omo_status` detail `controls` to see effective values. To opt out, set a fe
 | `omo-senpi-lsp-disabled`                      | `lsp`                     | Disable language tools. The diagnostics preference separately controls diagnostic requests.              |
 | `omo-senpi-x-search-disabled`                 | `skill x-search`          | Disable the packaged public post workflow.                                                               |
 | `omo-senpi-computer-use-disabled`             | `skill browser`           | Suppress the browser workflow and computer command suggestion. Native tools remain under host control.   |
-| `omo-senpi-feedback-disabled`                 | `feedback`                | Disable redacted feedback reports.                                                                       |
+| `omo-senpi-feedback-disabled`                 | `feedback`                | Disable local incident guidance, capture, triage and redacted feedback reports.                          |
 | `omo-senpi-device-service-disabled`           | `Codex`                   | Pairing and device access are not provided by the plugin.                                                |
 | `omo-senpi-remote-disabled`                   | `skill omo-relay`         | Disable the packaged remote handoff workflow.                                                            |
 | `omo-senpi-browser-bridge-disabled`           | `skill ultimate-browsing` | Disable assisted browsing and the offline export inspector. Use the browser skill control separately.    |

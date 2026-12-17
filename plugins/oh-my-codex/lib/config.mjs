@@ -187,6 +187,8 @@ export function config(root, home, model) {
         }
         const attribution = layer.oh_my_codex?.attribution
         check(attribution === undefined || typeof attribution === "boolean", "Expected boolean attribution")
+        const feedback = layer.oh_my_codex?.feedback
+        check(feedback === undefined || typeof feedback === "boolean", "Expected boolean feedback")
         const allowed = layer.oh_my_codex?.allowed_models
         if (allowed !== undefined) {
           check(Array.isArray(allowed) && allowed.length, "Expected nonempty allowed_models")
@@ -284,6 +286,7 @@ export function config(root, home, model) {
       // An unreadable layer could contain a restriction. Never recover by widening it.
       options.allowedModels = []
       options.invalid = true
+      options.feedback = false
       activityAllowed = false
       options.lsp = options.ast = options.remote = false
       delete options.commentChecker
