@@ -5,6 +5,7 @@ import { check, digest, now, pinnedChild, retain, slug } from "./storage.mjs"
 import { childIdentity } from "./worker-identity.mjs"
 import { desktopName, dispatchKey, spawn } from "./dispatch-name.mjs"
 import { checkReviewLaunch } from "./review.mjs"
+import { checkCapacity } from "./task-limits.mjs"
 import { currentRound, neutralContract } from "./plan-dispatch.mjs"
 import { claimedJob, confirmMarker, liveClaim, rememberRole } from "./worker-claim.mjs"
 import { reserve, revokeClaim, observeLaunch, rejectReview, hostFailure, veto } from "./worker-lifecycle.mjs"
@@ -28,10 +29,7 @@ export function desktopRoute(name) {
 function startupText(job, settings, model) {
   const p = profile(job.role, job.category, settings.efforts, model, settings.personas)
   const skills = job.skills?.length
-    ? assignmentSkills(
-        "[skills:" + job.skills.join(",") + "] See the assigned task.",
-        settings.disabledSkills,
-      )
+    ? assignmentSkills("[skills:" + job.skills.join(",") + "] See the assigned task.", settings)
     : ""
   return [
     settings.presets && calibration(model, p.kind),
@@ -50,6 +48,7 @@ export function desktopSpawn(ctx, state, event, p, settings) {
   const name = input.task_name
   check(!event.agent_id && !state.interrupted, "Only an active lead may dispatch a named OMO worker")
   check(event.tool_use_id && input.fork_turns === "none", "Use fork_turns: none for named OMO workers")
+  checkCapacity(settings.taskLimits, state, p.model ?? state.model)
   check(
     typeof input.message === "string" && input.message.trim() && !input.items,
     "Supply one worker assignment",
@@ -295,15 +294,13 @@ function stopStartup(state, worker, reason, marker) {
 
 export function checkStartupSettings(ctx, state, job, settings) {
   check(settings.tasks, "OMO worker dispatch is disabled. Check effective settings.")
+  checkCapacity(settings.taskLimits, state, job.model, job)
   check(!job.failure, job.failure)
   check(!job.terminal && !job.revoked && !state.interrupted && !state.hostVeto, "Assignment has ended")
   check(!claimedJob(job) || liveClaim(ctx, state, job.name), "The assignment is no longer active")
   check(!job.requestedModel || job.requestedModel === job.model, "Unexpected child model")
-  if (job.routing?.restricted || settings.allowedModels) {
-    check(
-      job.routing?.restricted && settings.allowedModels,
-      "Worker model restrictions changed before launch",
-    )
+  if (job.routing?.restricted || settings.restricted) {
+    check(job.routing?.restricted && settings.restricted, "Worker model restrictions changed before launch")
     workerProfile(
       { role: job.role, category: job.category, model: job.model, reasoning_effort: job.requestedEffort },
       settings,

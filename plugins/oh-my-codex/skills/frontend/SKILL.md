@@ -23,6 +23,8 @@ Before the first edit, name the references the request routes to and one reason 
 
 | Request | Read |
 |---|---|
+| Writing or revising interface copy | `references/design/taste-copywriting.md`. Preserve approved language and verify claims. |
+| Requested visual research | `references/design/dribbble.md` when public browsing is available. Use the local design index offline. |
 | Small change on an existing surface: a fix, a new control, a restyled component, a copy or spacing change | The project's `DESIGN.md` (or the nearest styled sibling when there is none) plus at most ONE design reference: the Layer A style skill the project follows, or `references/design/redesign-skill.md` when the ask is "this looks bad" / "improve this". No `DESIGN.md` and no styled sibling either: README Phase 0 (it asks). |
 | A new screen or flow in an existing project | ALSO `references/design/README.md` Phase 0 (the `DESIGN.md` gate and its branches) and the Layer A skill in use. |
 | A new screen or flow, a redesign ("this looks bad", "make it better"), or design-system creation or rework | ALSO `references/design/grounding.md` (step 0 below). |
@@ -116,7 +118,7 @@ On the grounded path, close the gap ledger row by row: each fixed gap has its be
 
 ## The reference library (`references/`)
 
-`design/` holds one architecture file (`design-system-architecture.md`: the `DESIGN.md` structure, 8 sections plus a greenfield-only Research Log and the grounding gap ledger), 12 taste skills (Layer A: how to execute), 70 brand design systems (Layer B: what it looks like), and the project-original routers in the table above. `_INDEX.md` catalogs all 83 with mood-to-brand mappings; read it when routing is not obvious. Most non-trivial work loads one Layer A + one Layer B. `README.md` carries the `DESIGN.md` gate, the style routing flow, stacking rules, and Phase Final.
+`design/` holds one architecture file (`design-system-architecture.md`: the `DESIGN.md` structure, 8 sections plus a greenfield-only Research Log and the grounding gap ledger), 12 taste skills (Layer A: how to execute), 153 design systems (Layer B: what it looks like), and the project-original routers in the table above. `_INDEX.md` catalogs these references with mood-to-brand mappings; read it when routing is not obvious. Most non-trivial work loads one Layer A + one Layer B. `README.md` carries the `DESIGN.md` gate, the style routing flow, stacking rules, and Phase Final.
 
 Layer A (pick AT MOST ONE style skill; they encode opposing philosophies):
 
@@ -155,7 +157,7 @@ python3 -B $SKILL_DIR/references/ui-ux-db/scripts/search.py "<query>" --stack <s
 
 | Situation | Load |
 |---|---|
-| Brand/style not among the 70 in `references/design/`, or the user says "Open Design" | The nexu-io/open-design library (https://github.com/nexu-io/open-design; 137+ design skills, 150+ design systems) |
+| Brand/style not among the 153 in `references/design/`, or the user says "Open Design" | The nexu-io/open-design library (https://github.com/nexu-io/open-design; 137+ design skills, 150+ design systems) |
 | Driving a browser for captures | `visual-qa` skill: the available Codex browser for renders or an authorized signed-in tab |
 | Pure TypeScript/logic work with zero visual surface | `programming` skill alone; this skill adds nothing there |
 

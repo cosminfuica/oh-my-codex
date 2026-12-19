@@ -3,6 +3,8 @@
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync, realpathSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { config } from "../../../lib/config.mjs"
+import { readSource } from "../../../lib/mcp/read.mjs"
 import { sensitive } from "../../../lib/memory/note.mjs"
 import { check, safePath, stat } from "../../../lib/storage.mjs"
 
@@ -10,8 +12,48 @@ const MiB = 1024 * 1024
 const maxLine = 2 * MiB
 const maxFile = 128 * MiB
 const options = Object.fromEntries(
-  ["source", "root", "path", "query", "limit", "before", "after"].map((k) => [k, { type: "string" }]),
+  ["source", "root", "path", "query", "query-file", "limit", "before", "after", "pick"].map((k) => [
+    k,
+    { type: "string" },
+  ]),
 )
+
+function queryFile(root, path) {
+  if (path === "-") {
+    const bytes = Buffer.alloc(1025)
+    let size = 0,
+      count
+    while ((count = readSync(0, bytes, size, bytes.length - size))) {
+      size += count
+      check(size < bytes.length, "Search input exceeds 1024 bytes")
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size))
+  }
+  const page = readSource({ root }, { path })
+  check(!page.nextOffset && page.text.length <= 1024, "Search input too large")
+  return page.text
+}
+
+// Project only previously validated, visible fields. Keep partial and skipped indicators.
+function project(result, mode, pick) {
+  if (pick === undefined) return result
+  const fields = new Set(pick.split(",").map((key) => key.trim()))
+  const allowed = mode === "read" ? ["index", "role", "text", "truncated"] : ["id", "path", "modified"]
+  if (mode === "search") allowed.push("index", "role", "snippet")
+  check(
+    [...fields].every((field) => allowed.includes(field)),
+    "Unknown session result field",
+  )
+  const select = (row) => Object.fromEntries([...fields].map((field) => [field, row[field]]))
+  if (mode !== "read") return { ...result, results: result.results.map(select) }
+  const { messages, visibleCount, skipped, partial } = result
+  return {
+    messages: messages.map(select),
+    visibleCount,
+    skipped,
+    partial: partial || messages.some((m) => m.truncated),
+  }
+}
 
 function bounded(value, fallback, min, max) {
   if (value === undefined) return fallback
@@ -171,6 +213,9 @@ function inspect(root, path, mode, opts, budget) {
     const row = { path, id: meta.id, modified: current.mtime.toISOString() }
     const foreign = codex ? ["message"] : ["event_msg", "turn_context", "response_item"]
     const messages = []
+    let firstRequest = null,
+      outcome = null,
+      requested = false
     let index = 0,
       match
     for (const value of stream) {
@@ -187,6 +232,7 @@ function inspect(root, path, mode, opts, budget) {
       )
       if (state.oversized) {
         state.skipped++
+        outcome = null
         continue
       }
       if (mode === "list" || match) continue
@@ -194,7 +240,24 @@ function inspect(root, path, mode, opts, budget) {
       if (!msg?.text.trim()) continue
       index++
       if (index <= opts.after || index >= opts.before) continue
-      if (privateText(msg.text)) {
+      const omitted = privateText(msg.text)
+      if (mode === "digest") {
+        const limit = msg.role === "user" ? 1500 : 1000
+        const excerpt = omitted
+          ? null
+          : { index, text: msg.text.slice(0, limit), truncated: msg.text.length > limit }
+        if (omitted) state.skipped++
+        if (msg.role === "user") {
+          if (!requested) firstRequest = excerpt
+          requested = true
+          outcome = null
+        } else if (requested) {
+          const item = codex ? value.payload : value.message
+          if (![value.channel, item.channel, item.phase].includes("commentary")) outcome = excerpt
+        }
+        continue
+      }
+      if (omitted) {
         state.skipped++
         continue
       }
@@ -223,6 +286,10 @@ function inspect(root, path, mode, opts, budget) {
       "Session changed",
     )
     if (state.skipped) budget.partial = true
+    if (mode === "digest") {
+      const partial = Boolean(budget.partial || firstRequest?.truncated || outcome?.truncated)
+      return { ...row, firstRequest, outcome, visibleCount: index, skipped: state.skipped, partial }
+    }
     if (mode === "read") {
       return { ...row, messages, visibleCount: index, skipped: state.skipped, partial: budget.partial }
     }
@@ -270,11 +337,22 @@ function main() {
   const [mode] = positionals
   check(
     positionals.length === 1 &&
-      ["list", "search", "read"].includes(mode) &&
+      ["list", "search", "read", "digest"].includes(mode) &&
       ["codex", "omo"].includes(values.source) &&
       values.root?.trim(),
-    "Usage: sessions.mjs list|search|read --source codex|omo --root <authorized session directory> [--query text | --path file.jsonl]",
+    "Usage: sessions.mjs list|search|read|digest --source codex|omo --root <authorized session directory> [--query text | --path file.jsonl]",
   )
+  const cwd = realpathSync(process.cwd())
+  const settings = config(cwd)
+  check(
+    !settings.invalid && !settings.disabledSkills.includes("coding-agent-sessions"),
+    "Session lookup disabled or invalid settings",
+  )
+  const from = values["query-file"]
+  if (from !== undefined) {
+    check(mode === "search" && values.query === undefined, "Supply one search input")
+    values.query = queryFile(cwd, from)
+  }
   const root = resolve(values.root)
   check(
     stat(root)?.isDirectory() && root !== resolve(root, "..") && realpathSync(root) === root,
@@ -282,20 +360,26 @@ function main() {
   )
   const opts = {
     ...values,
-    cwd: realpathSync(process.cwd()),
+    cwd,
     limit: bounded(values.limit, 10, 1, 25),
     before: bounded(values.before, Infinity, 1, Number.MAX_SAFE_INTEGER),
     after: bounded(values.after, 0, 0, Number.MAX_SAFE_INTEGER),
     query: values.query?.trim().toLowerCase(),
   }
   const budget = { remaining: 256 * MiB, partial: false }
-  check(!values.path || mode === "read", "Use --path only with read")
+  check(!values.path || ["read", "digest"].includes(mode), "Use --path only with read or digest")
   check(!values.query || mode === "search", "Use --query only with search")
-  if (mode === "read") {
+  if (mode === "read" || mode === "digest") {
+    if (mode === "digest") {
+      check(
+        Object.keys(values).every((key) => ["source", "root", "path"].includes(key)),
+        "Digest takes one exact session path",
+      )
+    }
     check(values.path && opts.before > opts.after, "Supply --path and a valid range")
     const row = inspect(root, values.path, mode, opts, budget)
     check(row, "Session does not belong to this source and current workspace")
-    return row
+    return project(row, mode, values.pick)
   }
   check(!values.before && !values.after, "Only read accepts a message range")
   check(
@@ -315,7 +399,7 @@ function main() {
       budget.partial = true
     }
   }
-  return { results, partial: budget.partial }
+  return project({ results, partial: budget.partial }, mode, values.pick)
 }
 
 try {

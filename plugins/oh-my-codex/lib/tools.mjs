@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises"
 import { config } from "./config.mjs"
 import { configure, controls } from "./controls.mjs"
-import { distribution } from "./distribution.mjs"
+import { distribution, restartCheck } from "./distribution.mjs"
 import { overview } from "./overview.mjs"
 import { changes } from "./changes.mjs"
 import { bindRun } from "./hooks.mjs"
@@ -15,9 +15,10 @@ import { readSource } from "./mcp/read.mjs"
 import { research } from "./research.mjs"
 import { review } from "./review.mjs"
 import { callerGuidance } from "./prompts.mjs"
-import { profile, workerProfile } from "./roles.mjs"
+import { profile, routes, workerProfile } from "./roles.mjs"
 import { launchArgs } from "./dispatch-name.mjs"
 import { taskCategory } from "./graph.mjs"
+import { checkCapacity } from "./task-limits.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { check, lockBusy, sessionFile } from "./storage.mjs"
 import { lock, status } from "./run-store.mjs"
@@ -90,6 +91,10 @@ export function invoke(ctx, name, args, signal) {
       stale: startup ? startup.digest !== disk.digest : null,
     }
   }
+  if (name === "omo_status" && args.detail === "restart") {
+    check(Object.keys(args).length === 1, "Restart check takes no other arguments")
+    return restartCheck(ctx)
+  }
   if (name.startsWith("lsp_")) return language(ctx, name, args, signal)
   if (name === "omo_role") {
     const publicOnly = !ctx || ctx.child
@@ -118,11 +123,11 @@ export function invoke(ctx, name, args, signal) {
     const read = name === "omo_status" || (name === "omo_loop" && args.operation === "help")
     check(read, "Workers may inspect the workspace. Leave workflow changes and private notes to the lead.")
   }
-  if (name === "omo_status" && ["controls", "overview"].includes(args.detail)) {
+  if (name === "omo_status" && ["controls", "overview", "routes"].includes(args.detail)) {
     check(!ctx.child, "Only the lead may inspect controls and activity. Workers cannot access this view.")
     if (args.detail === "overview") return overview(ctx, args, settings)
     check(Object.keys(args).length === 1, "Unexpected controls field")
-    return controls(settings)
+    return args.detail === "routes" ? routes(settings, ctx.model) : controls(settings)
   }
   if (name === "omo_status" && ["feedback", "handoff"].includes(args.detail)) {
     check(settings[args.detail], "This report is disabled")
@@ -161,8 +166,9 @@ export function invoke(ctx, name, args, signal) {
       check(args.task_name && args.task, "Supply a task_name and task to include skills.")
     }
     if (args.task_name) {
+      checkCapacity(settings.taskLimits, ctx, p.model ?? ctx.model)
       const message = args.skills?.length
-        ? assignmentSkills("[skills:" + args.skills.join(",") + "] " + args.task, settings.disabledSkills)
+        ? assignmentSkills("[skills:" + args.skills.join(",") + "] " + args.task, settings)
         : args.task
       result.spawn = launchArgs(p, args.task_name, message)
     }

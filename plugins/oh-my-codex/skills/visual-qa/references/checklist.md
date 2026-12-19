@@ -79,7 +79,7 @@ A13, B8, E7, F8 and F9 are adapted from the craft floor of [pbakaus/impeccable](
 - H2 Loading shows something at once (placeholder or skeleton); a spinner only for waits past about one second, with a short specific description; an indicator that stops moving is a FAIL.
 - H3 Failure is reported next to the object with its cause; success is shown by the changed state; a toast only for outcomes not visible in place; no alert for routine or undoable actions and none at launch.
 - H4 Alerts: the title states the situation, the message is at most two short sentences, buttons are outcome verbs (not "OK"), Cancel is present whenever a destructive option exists, the destructive option is styled so, and the alert never scrolls.
-- H5 Every control shows hover (pointer), pressed, focused and disabled states; disabled is dimmed but legible; a toggle's on and off differ by more than colour.
+- H5 Every control shows hover (pointer), pressed, focused and disabled states. Disabled is dimmed but legible. A toggle's on and off differ by more than colour. Check that hover and keyboard focus preserve control bounds and neighboring positions.
 - H6 Sheets and modals: one at a time; always a visible way out (Cancel or Back beside Done); a grabber on resizable sheets; unsaved changes are confirmed before dismissal.
 - H7 Long operations are cancellable when safe; a cancel with consequences warns first.
 - H8 Permission and consent requests appear in context, not at launch unless core; a pre-prompt screen has one button that opens the system prompt and no exit that dodges it; the purpose text says what the data is for.

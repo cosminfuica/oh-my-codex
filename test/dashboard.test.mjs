@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { once } from "node:events"
+import { createInterface } from "node:readline"
 import { createHash } from "node:crypto"
 import { test } from "node:test"
 import { runInNewContext } from "node:vm"
@@ -8,6 +10,77 @@ import { json, read } from "../plugins/oh-my-codex/lib/storage.mjs"
 
 const path = ".oh-my-codex/runs/work.json"
 const prompt = "PRIVATE</script><img src=x>"
+
+function watch(f, session = f.ctx.session, key = "work") {
+  return spawn(process.execPath, [cli, "dashboard", key, "--watch"], {
+    cwd: f.root,
+    env: { HOME: f.home, PLUGIN_DATA: f.data, CODEX_THREAD_ID: session },
+    timeout: 10_000,
+  })
+}
+
+test("live dashboard follows dependencies, shows public task IDs and stops at completion", async (t) => {
+  const f = fixture(t)
+  f.workflow("start", {
+    name: prompt,
+    nodes: [
+      { id: "build", prompt },
+      { id: "review", prompt, dependsOn: ["build"] },
+    ],
+  })
+  const child = watch(f)
+  t.after(() => child.kill())
+  const closed = once(child, "close")
+  const lines = []
+  for await (const line of createInterface({ input: child.stdout })) {
+    lines.push(line)
+    if (lines.length === 1) f.task("claim", { id: "build" })
+    if (lines.length === 2) f.task("complete", { id: "build", attempt: 1, evidence: prompt })
+    if (lines.length === 3) {
+      f.task("claim", { id: "review" })
+      f.task("complete", { id: "review", attempt: 1, evidence: prompt })
+    }
+  }
+  assert.deepEqual(await closed, [0, null])
+  assert.match(lines[0], /0\/2 complete.*1 ready.*build/)
+  assert.match(lines[1], /1 running.*build/)
+  assert.match(lines[2], /1\/2 complete.*1 ready.*review/)
+  assert.match(lines.at(-1), /completed.*2\/2 complete/)
+  assert.doesNotMatch(lines.join("\n"), /PRIVATE|thread-1|<img/)
+})
+
+test("watch requires an owned run and exits on a live thread interruption", async (t) => {
+  const f = fixture(t)
+  f.workflow("start", { nodes: [{ id: "check", prompt }] })
+  f.fire("UserPromptSubmit", { prompt: "Track" })
+  f.fire("SubagentStart", { agent_id: "helper", agent_type: "default" })
+  for (const [session, key] of [
+    ["helper", "work"],
+    ["elsewhere", "work"],
+    [f.ctx.session, ""],
+  ]) {
+    const child = watch(f, session, key)
+    let output = ""
+    child.stdout.on("data", (chunk) => {
+      output += chunk
+    })
+    assert.deepEqual(await once(child, "close"), [1, null])
+    assert.equal(output, "")
+  }
+  const before = read(f.root, path)
+  const child = watch(f)
+  t.after(() => child.kill())
+  const closed = once(child, "close")
+  const lines = []
+  for await (const line of createInterface({ input: child.stdout })) {
+    lines.push(line)
+    if (lines.length === 1) f.fire("Interrupt")
+  }
+  assert.deepEqual(await closed, [0, null])
+  assert.match(lines.at(-1), /interrupted/)
+  assert.equal(read(f.root, path), before)
+})
+
 function render(f, key, session = f.ctx.session, error) {
   const { status, stderr, stdout } = spawnSync(
     process.execPath,
@@ -48,7 +121,7 @@ test("reset restores rows before the browser updates the filter inputs", async (
     cells: [{ textContent: id }],
     dataset: { state: "ready" },
   }))
-  const document = { querySelector: (q) => (q === "form" ? form : output), querySelectorAll: () => rows }
+  const document = { querySelector: (q) => ({ form, output })[q], querySelectorAll: () => rows }
   runInNewContext(script, { document, queueMicrotask }, { timeout: 1000 })
   elements.query.value = "missing"
   handlers.input()
@@ -93,6 +166,8 @@ test("named snapshots show progress and dependencies without exporting untrusted
   const page = render(f, "work")
   assert.match(page, /1 of 3 tasks complete/)
   assert.match(page, /Check readiness for check/)
+  assert.deepEqual(JSON.parse(page.match(/data-edges='([^']+)'/)[1]), [[], [0], [1]])
+  assert.match(page, /data-index="1"/)
   assert.match(page, /data-state="ready"><th scope="row">check.+>build<\/td>/)
   const [script] = page.match(/<script>[\s\S]*?<\/script>/g)
   const hash = createHash("sha256").update(script.slice(8, -9)).digest("base64")
@@ -132,6 +207,22 @@ test("multi-page DAG snapshots count split dependency rows once and cap the prev
   const page = render(f, "work")
   assert.equal(page.match(/<tr data-state=/g).length, 601)
   assert.match(page, /and 592 more/)
+  const [parents] = JSON.parse(page.match(/data-edges='([^']+)'/)[1])
+  assert.deepEqual(
+    parents,
+    ids.map((_, index) => index + 1),
+  )
   assert.ok(page.includes(ids.at(-1)))
   assert.ok(page.length < 200_000)
+})
+
+test("the dependency explorer never shows a partial graph as complete", (t) => {
+  const f = fixture(t)
+  const nodes = []
+  for (let i = 0; i < 130; i++) nodes.push({ id: "n" + i, prompt, dependsOn: nodes.map((n) => n.id) })
+  f.workflow("start", { nodes })
+  const page = render(f, "work")
+  assert.doesNotMatch(page, /data-edges='/)
+  assert.match(page, /8,192 dependencies/)
+  assert.equal(page.match(/<tr data-state=/g).length, 130)
 })

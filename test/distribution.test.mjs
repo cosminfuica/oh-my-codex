@@ -6,7 +6,36 @@ import { join, resolve } from "node:path"
 import { appendFileSync, cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { execFileSync, spawn } from "node:child_process"
 import { fixture, plugin } from "./fixture.mjs"
+import { desktop, reader } from "./worker-fixture.mjs"
+import { distribution } from "../plugins/oh-my-codex/lib/distribution.mjs"
 import { compare } from "../scripts/verify-installed.mjs"
+
+test("restart distinguishes a live worker, terminal wait, final stop and changed install", (t) => {
+  const f = desktop(t)
+  const startup = distribution()
+  const check = (args = {}, ctx = {}) =>
+    f.call("status", { detail: "restart", ...args }, { ...f.bound(), startup, ...ctx })
+  assert.equal(check().reason, "already_current")
+  assert.equal(check({}, { startup: null }).reason, "unknown_runtime")
+  assert.throws(() => check({}, { child: true }), /lead/)
+  assert.throws(() => check({ key: "foreign" }), /arguments/)
+  const launch = f.pre(reader)
+  assert.equal(check().reason, "workers_active")
+  f.post(launch)
+  f.start(reader, "reader")
+  assert.equal(check().reason, "workers_active")
+  f.fire("PostToolUse", {
+    tool_name: "collaborationlist_agents",
+    tool_response: { agents: [{ agent_name: "/root/" + reader, agent_status: "completed" }] },
+  })
+  assert.equal(check().reason, "stop_pending")
+  f.fire("SubagentStop", { agent_id: "reader", last_assistant_message: "PRIVATE_TEXT" })
+  assert.equal(check().reason, "already_current")
+  const changed = check({}, { startup: { ...startup, digest: "old" } })
+  assert.equal(changed.reason, "reopen_required")
+  assert.equal(changed.restarted, false)
+  assert.doesNotMatch(JSON.stringify(changed), /PRIVATE_TEXT/)
+})
 
 test("the public stdio identity distinguishes a running process from a changed cache without binding a project", async (t) => {
   const f = fixture(t)

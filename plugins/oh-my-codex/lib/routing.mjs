@@ -11,9 +11,34 @@ export function checkModel(value) {
   return value
 }
 
+// Only * is special. Match literal segments without compiling a project-supplied regex.
+function matches(pattern, value) {
+  const parts = pattern.split("*")
+  if (parts.length === 1) return pattern === value
+  if (!value.startsWith(parts[0]) || !value.endsWith(parts.at(-1))) return false
+  let offset = parts[0].length
+  for (const part of parts.slice(1, -1)) {
+    const at = value.indexOf(part, offset)
+    if (at < 0) return false
+    offset = at + part.length
+  }
+  return offset <= value.length - parts.at(-1).length
+}
+
+function excluded(id, patterns) {
+  for (const pattern of patterns) {
+    if (!pattern.includes("/")) {
+      if (matches(pattern, id)) return true
+    } else if (["openai", "chatgpt-subscription", "codex"].some((p) => matches(pattern, p + "/" + id))) {
+      return true
+    }
+  }
+  return false
+}
+
 // Only take listed Codex ids and their effort grades from the local catalog.
 // No plugin calls a provider, looks up auth, or accepts an endpoint in a route.
-export function modelCatalog(dir, allowedModels) {
+export function modelCatalog(dir, { allowedModels, restricted }, exclusions) {
   let catalog
   return () => {
     if (catalog) return catalog
@@ -22,7 +47,7 @@ export function modelCatalog(dir, allowedModels) {
       const raw = read(dir, "models_cache.json", 8 * 1024 * 1024)
       if (raw) {
         const { models, fetched_at } = JSON.parse(raw)
-        if (allowedModels) {
+        if (restricted) {
           const age = Date.now() - Date.parse(fetched_at)
           check(typeof fetched_at === "string" && age >= 0 && age <= 300_000, "Stale catalog")
         }
@@ -30,8 +55,8 @@ export function modelCatalog(dir, allowedModels) {
           const seen = new Set()
           for (const m of models) {
             if (typeof m?.slug !== "string" || !modelSlug.test(m.slug)) continue
-            if (allowedModels) {
-              if (!allowedModels.includes(m.slug)) continue
+            if (restricted) {
+              if ((allowedModels && !allowedModels.includes(m.slug)) || excluded(m.slug, exclusions)) continue
               check(!seen.has(m.slug), "Ambiguous catalog")
               seen.add(m.slug)
             }
@@ -40,7 +65,7 @@ export function modelCatalog(dir, allowedModels) {
               ? m.supported_reasoning_levels.map((x) => x?.effort)
               : []
             const supported = grades.filter((g) => levels.includes(g))
-            if (!allowedModels || supported.length) entries.set(m.slug, supported)
+            if (!restricted || supported.length) entries.set(m.slug, supported)
           }
         }
       }
@@ -68,18 +93,23 @@ export const preference = (entry) =>
 export function readRoute(entry, label, warnings) {
   if (!entry || typeof entry !== "object") return
   const effort = grade(preference(entry), label, warnings)
-  const choices = Array.isArray(entry.models) && entry.models.length ? entry.models : [entry.model]
+  const primary = Array.isArray(entry.models) && entry.models.length ? entry.models : [entry.model]
+  const choices = primary.concat(entry.fallback_models ?? [])
   const chain = []
   for (const item of choices) {
     const raw = typeof item === "string" ? item : item?.model
     if (raw === undefined) continue
-    const model = typeof raw === "string" && raw.split("/").at(-1)?.toLowerCase()
-    if (!model || !modelSlug.test(model) || raw.includes("://")) {
+    const id = typeof raw === "string" && raw.length <= 256 && raw.trim().split("/").at(-1).toLowerCase()
+    const suffix = id && /(?:\s*:\s*|\s+)([a-z]+)$|\s*\(([a-z]+)\)$/.exec(id)
+    const model = suffix ? id.slice(0, suffix.index) : id
+    const level = suffix && (suffix[1] ?? suffix[2])
+    if (!model || !modelSlug.test(model) || raw.includes("://") || (level && !grades.includes(level))) {
       warnings.push(label + " contains an invalid Codex model id. The entry was ignored.")
       continue
     }
     if (!chain.some((c) => c.model === model)) {
-      chain.push({ model, effort: grade(preference(item), label, warnings) })
+      const explicit = preference(item) ?? (item === entry.model ? effort : undefined)
+      chain.push({ model, effort: grade(explicit ?? level ?? undefined, label, warnings) })
     }
   }
   if (effort || chain.length) return { chain, effort }
@@ -114,9 +144,12 @@ export function resolveRouting(request, settings, defaults) {
   const ordered = role === "executor" ? [lane, agent] : [agent, lane]
   const chain = ordered.find((item) => item?.chain.length)?.chain
   const catalog = settings.catalog()
-  const restricted = settings.allowedModels !== undefined
+  const { restricted } = settings
   if (restricted) {
-    check(settings.allowedModels.length, "Empty or invalid allowed_models restriction. Check settings.")
+    check(
+      settings.allowedModels?.length !== 0,
+      "Empty or invalid allowed_models restriction. Check settings.",
+    )
     check(catalog.size, "No allowed worker model with supported effort in a fresh Codex catalog.")
   }
   const pinned = request.model

@@ -117,8 +117,12 @@ export function details(run, concurrency, ctx) {
 
 // Use absolute event positions. While the lead is reading older pages, new
 // checkpoints may arrive, so an offset measured from the tail is unstable.
-function ledgerPage(ledger, { before = ledger.length + 1, limit = 50 }) {
-  check(before <= ledger.length + 1 && limit <= 50, "Invalid ledger cursor or page limit")
+function ledgerPage(ledger, args, dag) {
+  const { before = ledger.length + 1, limit = dag?.history_default_limit ?? 50 } = args
+  check(
+    before <= ledger.length + 1 && limit <= (dag?.history_max_limit ?? 50),
+    "Invalid ledger cursor or page limit",
+  )
   const end = before - 1
   let start = end,
     bytes = 0
@@ -286,9 +290,22 @@ export function status(ctx, args, settings, signal) {
     check(!Object.keys(args).length, "Workers may request only direct dependency results")
     return { workspace: root, thread: session }
   }
+  if (args.detail === "notepad") {
+    check(
+      args.key && Object.keys(args).every((k) => ["detail", "key", "before", "limit"].includes(k)),
+      "Supply a run key and optional notepad page",
+    )
+    const run = getRun(root, args.key)
+    check(run?.session === session, "Expected an owned run")
+    return ledgerPage(
+      run.ledger.filter((entry) => entry.event === "note"),
+      args,
+      settings.taskLimits.dag,
+    )
+  }
   if (["handoff", "feedback"].includes(args.detail)) return report(ctx, args, settings)
   check(args.attempt === undefined && args.sha256 === undefined, "Use result detail with attempt and sha256")
-  if (args.detail === "wait") return wait(ctx, args, settings.concurrency, signal)
+  if (args.detail === "wait") return wait(ctx, args, settings.concurrency, signal, settings.taskLimits.wait)
   if (["dag", "team"].includes(args.detail)) return teamPage(ctx, args, settings.concurrency)
   if (["pool", "updates", "yield"].includes(args.detail)) {
     check(args.key && !args.id && args.before === undefined, "Supply the pool key and use cursor for pages")
@@ -326,7 +343,7 @@ export function status(ctx, args, settings, signal) {
       if (run.mode === "graph" && result.task.worker) result.verification = graphCheck(ctx.model, "node")
       result.history = run.ledger.filter((event) => event.id === args.id).slice(-20)
     }
-    if (args.detail === "ledger") Object.assign(result, ledgerPage(run.ledger, args))
+    if (args.detail === "ledger") Object.assign(result, ledgerPage(run.ledger, args, settings.taskLimits.dag))
     if (args.detail === "nodes") result.nodes = run.nodes
     return result
   }

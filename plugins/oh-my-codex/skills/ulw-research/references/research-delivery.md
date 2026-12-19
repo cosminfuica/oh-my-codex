@@ -17,6 +17,8 @@ Code settles code-shaped claims (Phase 4). Numeric, market-share, legal, dated, 
 
 The claim graph is orchestrator-owned. Workers only return claim candidates as message text, the same channel as EXPAND markers — never a file (except a mass-research dag node's handoff file). As leads resolve, you record one node per asserted claim in `claim-graph.md` and compute its status; workers report candidates in their replies, and you decide. The graph is the single claim store: final synthesis may not draw from free-form claims that skipped it.
 
+Check each high-risk non-code assertion against an exact 20–300 character quote at the reported `EV-###:start-end` lines. Verify every numeric value against a complete number in the passage. Recheck the file version before synthesis. Count only current support. Report the verified share of active high-risk non-code claims. Apply the `omo_research` ceiling of A for at least 90%, B for 75%, C for 60%, D for 40% and F below that. With no applicable claims report the measure as inapplicable. Summarize any recorded injection signals and their impact.
+
 A high-risk claim clears the gate to `verified-claims` only when all hold:
 
 - **>= 2 independent source domains** corroborate it (two pages on the same domain count once).

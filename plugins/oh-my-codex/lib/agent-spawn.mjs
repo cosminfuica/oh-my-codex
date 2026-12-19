@@ -39,6 +39,10 @@ export function prepareSpawn(ctx, state, event, settings) {
   const role = route?.role ?? marker?.[1] ?? agentType(input.agent_type) ?? agentType(input.task_name)
   if (!role) return {}
   if (!settings.tasks) return deny("OMO worker dispatch is disabled. Check effective settings.")
+  if (settings.taskLimits.hold) return deny(settings.taskLimits.hold)
+  if (!route && (settings.taskLimits.global || settings.taskLimits.lanes)) {
+    return deny("Use a fresh named OMO worker to track task concurrency.")
+  }
   if (state.hostVeto) return deny("The host denied this turn. Wait for a new user request.")
   if (
     route &&
@@ -53,7 +57,7 @@ export function prepareSpawn(ctx, state, event, settings) {
     "fork_context" in input ||
     name.startsWith("multi_agent_v1") ||
     (name === "spawn_agent" && !input.task_name && !("fork_turns" in input))
-  if (settings.allowedModels && (!route || uuidProtocol || name === "Agent" || input.fork_turns !== "none")) {
+  if (settings.restricted && (!route || uuidProtocol || name === "Agent" || input.fork_turns !== "none")) {
     return deny("Model restrictions require a fresh named OMO launch with verifiable child identity.")
   }
   if (!route && !marker && role !== "plan-reviewer") return {}
@@ -165,7 +169,7 @@ export function prepareSpawn(ctx, state, event, settings) {
       : ""
   if (role !== "plan-reviewer") {
     try {
-      assignment = assignmentSkills(assignment, settings.disabledSkills)
+      assignment = assignmentSkills(assignment, settings)
     } catch (error) {
       return deny(error.message)
     }

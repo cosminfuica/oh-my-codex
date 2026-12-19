@@ -56,6 +56,90 @@ test("session search only returns visible text from the chosen host and workspac
   assert.equal(slice().skipped, 1)
 })
 
+test("a single authorized session digest distinguishes visible outcomes from progress and omitted turns", (t) => {
+  const { home, root, put, run, read } = store(t)
+  const msg = (type, message, phase) => ({ type: "event_msg", payload: { type, message, phase } })
+  const records = [
+    { type: "session_meta", payload: { cwd: root, id: "preview" } },
+    msg("user_message", "Check the report"),
+    msg("agent_message", "Reading it now", "commentary"),
+    msg("agent_message", "A".repeat(1400), "final_answer"),
+    { type: "response_item", payload: { type: "function_call", name: "hidden" } },
+  ]
+  const digest = () => read("codex", "digest", "--path", "example.jsonl")
+  put("example.jsonl", records)
+  const first = digest()
+  assert.equal(first.firstRequest.text, "Check the report")
+  assert.equal(first.outcome.index, 3)
+  assert.equal(first.outcome.text.length, 1000)
+  assert.equal(first.partial, true)
+  assert.doesNotMatch(JSON.stringify(first), /Reading it now|hidden/)
+  put("example.jsonl", [
+    ...records,
+    msg("user_message", "Another request"),
+    msg("agent_message", "in progress", "commentary"),
+  ])
+  assert.equal(digest().outcome, null)
+  put("example.jsonl", [...records, msg("agent_message", "password=redaction-needed")])
+  assert.equal(digest().outcome, null)
+  assert.equal(digest().skipped, 1)
+  put("example.jsonl", [...records, { type: "turn_context", payload: { cwd: home } }])
+  for (const opts of [[], ["--path", "example.jsonl"], ["--path", "example.jsonl", "--after", "1"]]) {
+    const result = run("digest", "--source", "codex", "--root", home, ...opts)
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, "")
+  }
+  put("omo.jsonl", [
+    { type: "session", cwd: root, id: "src" },
+    { type: "message", message: { role: "user", content: "Analyze the rules" } },
+    {
+      type: "message",
+      message: {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Complete" },
+          { type: "thinking", text: "hidden" },
+        ],
+      },
+    },
+  ])
+  const other = read("omo", "digest", "--path", "omo.jsonl")
+  assert.equal(other.outcome.text, "Complete")
+  assert.equal(other.partial, false)
+})
+
+test("session projections and file or stdin searches keep redaction and scope checks", (t) => {
+  const { home, root, put, run, read } = store(t)
+  put("sample.jsonl", [
+    { type: "session", cwd: root, id: "sample" },
+    { type: "message", message: { role: "user", content: "Remember the marker" } },
+    { type: "message", message: { role: "user", content: "password=omitted" } },
+  ])
+  write(root, "match.txt", "marker\n")
+  const hits = read("omo", "search", "--query-file", "match.txt", "--pick", "id, role")
+  assert.deepEqual(hits.results, [{ id: "sample", role: "user" }])
+  const row = read("omo", "read", "--path", "sample.jsonl", "--pick", "index")
+  assert.deepEqual(row, { messages: [{ index: 1 }], visibleCount: 2, skipped: 1, partial: true })
+  const args = ["search", "--source", "omo", "--root", home, "--query-file"]
+  const stdin = (input) =>
+    spawnSync(process.execPath, [cli, ...args, "-", "--pick", "id"], { cwd: root, input, encoding: "utf8" })
+  assert.deepEqual(JSON.parse(stdin("marker").stdout).results, [{ id: "sample" }])
+  assert.deepEqual(JSON.parse(stdin("omitted").stdout).results, [])
+  assert.equal(stdin("x".repeat(1025)).status, 1)
+  for (const extra of [
+    [".env"],
+    ["../match.txt"],
+    ["match.txt", "--query", "marker"],
+    ["match.txt", "--pick", "constructor"],
+  ]) {
+    const result = run(...args, ...extra)
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, "")
+  }
+  write(root, ".oh-my-codex/settings.jsonc", { enabled_skills: [] })
+  assert.match(run(...args, "match.txt").stderr, /disabled/)
+})
+
 test("OMO sessions ignore tool output, hidden fields, malformed and oversized records", (t) => {
   const { put, read, root } = store(t)
   const msg = (role, content) => ({ type: "message", message: { role, content } })

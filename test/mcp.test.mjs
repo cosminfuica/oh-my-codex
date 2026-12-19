@@ -103,6 +103,17 @@ test("all three Native catalogs, invalid calls and disabled integrations work wi
   }
 })
 
+test("the selected personal profile can narrow the live catalog before any project binding", (t) => {
+  const f = project(t)
+  const list = () => stdio(f, "context7", [message(1, "tools/list")])[0].result.tools
+  const profiles = { offline: { "[codex]": { mcpServers: { context7: { enabled: false } } } } }
+  f.put(".oh-my-codex/settings.jsonc", { oh_my_codex: { profile: "online" } })
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", { profiles, oh_my_codex: { profile: "offline" } })
+  assert.deepEqual(list(), [])
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", { profiles })
+  assert.equal(list().length, 2)
+})
+
 test("bound calls honor workspace opt-outs, invalid settings and host denials before any network or binary", (t) => {
   const f = project(t)
   const calls = [

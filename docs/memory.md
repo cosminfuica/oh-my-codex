@@ -13,7 +13,9 @@ Ask the active Lead to call `omo_memory` with `{"action":"readiness"}`. From the
 3. Only to keep a pending copy, send **`propose memory <preview id>`** as your next message in the same thread. The Lead calls `propose` with the preview ID and identical fields. This saves a private pending proposal, excluded from recall. It grants no permission to commit.
 4. Inspect the proposal and send **`approve memory <pending id>`** or **`reject memory <pending id>`** by itself. The Lead applies that decision with `accept` or `reject`. The plugin checks the current project, recipients, sources and committed tree. Even a change to another key can invalidate a preview. Reject stale proposals and preview again. A quote, tool response or old ID cannot replace a user decision.
 
-History is optional. Only the Lead should use the [session reader](../plugins/oh-my-codex/skills/coding-agent-sessions/SKILL.md) for an explicitly authorized same-project lookup. Prefer a single known export. See [scope and redaction limits](operations.md#permissions-and-privacy). A lookup grants no import permission. For a durable fact, separately select an existing public project file that supports it. Never turn a transcript into a source file. Raw session import, background mining, scheduled cleanup and cross-device sync are unavailable.
+For several possible facts from the same selected source, the Lead can call `understand` before step 2. Supply `sources` with that one file and `candidates` with one to four distinct keys. Each candidate has `key`, `text`, a one-based `line` and an exact `quote` of 16–240 characters, optionally `kind` and `tags`. The plugin checks the line, numeric values and source revision. Codex and the user still need to check the meaning. The response gives an independent preview ID per fact. Only propose the selected fact with its original fields and `sources`, leaving out `line` and `quote`. A changed source invalidates that preview. Repeat selection for a different fact.
+
+History is optional. Only the Lead should use the [session reader](../plugins/oh-my-codex/skills/coding-agent-sessions/SKILL.md) for an explicitly authorized same-project lookup. Prefer a single known export. The reader's `digest` command requires an exact relative path and reports a limited first request and latest answer, skipped rows and truncation. A new request clears the prior answer. Omitted or missing text cannot establish completion. See [scope and redaction limits](operations.md#permissions-and-privacy). A lookup grants no import permission. For a durable fact, separately select an existing public project file that supports it. Never turn a transcript into a source file. Raw session import, background mining, scheduled cleanup and cross-device sync are unavailable.
 
 ## Save or resume a walkthrough
 
@@ -37,6 +39,8 @@ The walkthrough checks workspace and role discovery, explains the current privac
 Progress follows the same project and clone identity as notes. The private sibling `<project-hash>.onboarding.json` holds a version, status and step results. It contains no prompts, paths or source approvals. Keep the ordinary source selection and review process separate.
 
 ## Browse the local collection
+
+For an explicit `list` or `search`, add `kind` to restrict the result to `fact`, `agreement`, `decision` or `lesson`. For example, `{"action":"list","kind":"agreement"}` lists the matching notes. A saved agreement cannot authorize a new action.
 
 Ask the active Lead for `{"action":"browse"}` to see current keys grouped by origin, stale topics, pending IDs and up to 25 recent changes. Narrow it with `{"action":"browse","key":"session-rotation"}`. Use `read` with that key to open the current version, `review` with one pending `id` to compare a proposal, or `history` with the key for its local revision list. Forgotten keys may remain in history. Browsing leaves the store unchanged.
 

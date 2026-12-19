@@ -107,7 +107,12 @@ function scanFile(file: string): readonly Finding[] {
   lines.forEach((source, index) => {
     const line = index + 1
     for (const rule of LINE_RULES) {
-      if (rule.languages.includes(language) && rule.pattern.test(source)) report(line, rule.rule, rule.message)
+      if (!rule.languages.includes(language)) continue
+      // A literal zero yields a tick. Ignore block comments around the delay before checking it.
+      const input = language === "typescript" && rule.rule === "fixed-sleep"
+        ? source.replaceAll(/\/\*.*?(?:\*\/|$)/g, " ")
+        : source
+      if (rule.pattern.test(input)) report(line, rule.rule, rule.message)
     }
     if (SELF_COMPARE[language].test(source)) {
       report(line, "self-compare", "the expected value is the value under test; derive it from the input")

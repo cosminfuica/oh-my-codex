@@ -13,7 +13,10 @@ The non-code claim-graph verification gate (Phase 4b: a data-flow-lock where the
 synthesis may assert a high-risk non-code claim only after it clears `>= 2 independent
 source domains + 1 counter-search + a primary source`, otherwise it is abstained to an
 unresolved/refuted annex) is inspired by the data-flow-lock verification design in
-**insane-research** by fivetaku.
+**insane-research** by fivetaku. The Codex adaptation also follows the
+[5.1.162 research notices](https://github.com/code-yeongyu/oh-my-openagent/blob/0127ab7510740b761336aeba45b404a02112020c/packages/omo-senpi/skills/ulw-research/ATTRIBUTION.md)
+for later ideas through v2.14.0, including quotation checks, grade limits,
+untrusted source metadata and rate-aware research waves.
 
 - Source: https://github.com/fivetaku/insane-research
 - License: MIT (declared in the project's `README.md`).

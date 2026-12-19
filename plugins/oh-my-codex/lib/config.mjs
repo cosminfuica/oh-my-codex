@@ -5,6 +5,8 @@ import { check, digest, read } from "./storage.mjs"
 import { categories, categoryAliases, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
 import { checkModel, grades, modelCatalog, preference, readRoute } from "./routing.mjs"
+import { profileLayer, validProfile } from "./model-profiles.mjs"
+import { finishLimits, taskLayer } from "./task-limits.mjs"
 import { defaultMemory, memorySettings, withholdMemory } from "./memory/settings.mjs"
 
 const keepStrings = (token) => (token[0] === '"' ? token : " ")
@@ -104,6 +106,19 @@ export function settingsText(dir, base) {
   return read(dir, base + "/settings.jsonc", 131_072) ?? read(dir, base + "/settings.json", 131_072)
 }
 
+// Only the personal file selects a profile. Its name also selects the matching project overlay.
+export function settingsLayers(settings, profile = settings?.oh_my_codex?.profile) {
+  const layers = [settings, settings?.["[native]"], settings?.["[codex]"]]
+  if (profile !== undefined && profile !== null) {
+    check(typeof profile === "string" && /^[\w.-]{1,80}$/.test(profile), "Invalid profile name")
+    if (Object.hasOwn(settings?.profiles ?? {}, profile)) {
+      const selected = settings.profiles[profile]
+      layers.push(selected, selected?.["[native]"], selected?.["[codex]"])
+    }
+  }
+  return layers
+}
+
 export const routingFile = ".oh-my-codex/routing.json"
 export const switches = [
   "presets",
@@ -138,21 +153,25 @@ function projectRouting(root) {
   const value = JSON.parse(raw)
   check(
     value?.version === 1 &&
-      Object.keys(value).length === 2 &&
+      Object.keys(value).every((key) => ["version", "routing", "modelProfile"].includes(key)) &&
+      (value.modelProfile === undefined || validProfile(value.modelProfile)) &&
       ["inherit", "weighted", "reset"].includes(value.routing),
     "Invalid project routing",
   )
-  return { selection: value.routing, stamp: digest(raw) }
+  return { selection: value.routing, modelProfile: value.modelProfile, stamp: digest(raw) }
 }
 
 export function config(root, home, model) {
   const options = {
     ...Object.fromEntries(switches.map((key) => [key, true])),
     modelRouting: false,
+    leadProfiles: Object.create(null),
     memory: true,
     memoryPolicy: defaultMemory(),
     recall: true,
     concurrency: 4,
+    retentionDays: 30,
+    taskLimits: {},
     activity: false,
     claimReceiptNudge: false,
     githubReminder: true,
@@ -163,6 +182,8 @@ export function config(root, home, model) {
   const routes = { agents: {}, categories: {} }
   const personas = { agents: {}, categories: {} }
   const warnings = []
+  const excludedModels = new Set()
+  let profileFound = false
   let activityAllowed = true
   const layersSeen = []
   for (const [dir, base, personal] of [
@@ -175,7 +196,9 @@ export function config(root, home, model) {
       layersSeen.push(text === null ? null : digest(text))
       if (text === null) continue
       const settings = parseConfig(text)
-      const layers = [settings, settings["[native]"], settings["[codex]"]]
+      const layers = settingsLayers(settings, personal ? undefined : (options.profile ?? null))
+      if (personal && settings.oh_my_codex?.profile) options.profile = settings.oh_my_codex.profile
+      if (layers.length > 3) profileFound = true
       const bundled = layers.some((layer) => layer?.oh_my_codex?.custom_prompts === false)
       for (const layer of layers) {
         if (layer === undefined) continue
@@ -195,8 +218,33 @@ export function config(root, home, model) {
           const ids = new Set(allowed.map(checkModel))
           options.allowedModels = options.allowedModels?.filter((id) => ids.has(id)) ?? [...ids]
         }
+        if (layer.exclude_models !== undefined) {
+          check(Array.isArray(layer.exclude_models), "Expected exclude_models list")
+          for (const raw of layer.exclude_models) {
+            check(typeof raw === "string" && raw.length <= 256, "Invalid exclude_models entry")
+            if (raw.trim()) excludedModels.add(raw.trim().toLowerCase())
+          }
+        }
         if (typeof layer.oh_my_codex?.model_routing === "boolean") {
           options.modelRouting = layer.oh_my_codex.model_routing
+        }
+        profileLayer(options, layer)
+        if (layer.task !== undefined) taskLayer(options.taskLimits, layer.task)
+        if (layer.evidence !== undefined) {
+          const policy = layer.evidence
+          const days = policy?.retention_days
+          if (
+            !policy ||
+            typeof policy !== "object" ||
+            Array.isArray(policy) ||
+            (days !== undefined && (!Number.isSafeInteger(days) || days < 0))
+          ) {
+            options.retention = false
+            warnings.push("Invalid evidence.retention_days. Evidence retention disabled.")
+          } else if (days === 0) options.retention = false
+          else if (days !== undefined) {
+            options.retentionDays = personal ? days : Math.max(days, options.retentionDays)
+          }
         }
         if (personal) personalAgents(layer.agents, personas.agents, warnings)
         for (const [kind, known] of [
@@ -233,11 +281,21 @@ export function config(root, home, model) {
         const checker = layer.oh_my_codex?.comment_checker_path
         if (personal && typeof checker === "string" && isAbsolute(checker)) options.commentChecker = checker
         if (layer.github_cli_reminder?.enabled === false) options.githubReminder = false
+        if (layer.enabled_skills !== undefined) {
+          const names = layer.enabled_skills
+          if (!Array.isArray(names) || !names.every((name) => typeof name === "string")) {
+            options.enabledSkills = []
+            throw new Error("Expected enabled_skills list of names")
+          }
+          const enabled = new Set(names.map((name) => skillAlias(name.trim())))
+          options.enabledSkills = options.enabledSkills?.filter((name) => enabled.has(name)) ?? [...enabled]
+        }
         if (Array.isArray(layer.disabled_skills)) {
           options.disabledSkills = [
             ...new Set([
               ...options.disabledSkills,
               ...layer.disabled_skills
+                .map((s) => (typeof s === "string" ? s.trim() : ""))
                 .filter((s) => typeof s === "string" && /^[a-z0-9-]{1,80}$/.test(s))
                 .map(skillAlias),
             ]),
@@ -297,6 +355,7 @@ export function config(root, home, model) {
       options.continuation = false
     }
   }
+  if (options.profile && !profileFound) warnings.push("Selected profile was not found. Check profiles.")
   options.activity &&= activityAllowed
   options.inheritedRouting = options.modelRouting
   let stamp
@@ -304,6 +363,7 @@ export function config(root, home, model) {
     try {
       const selected = projectRouting(root)
       stamp = selected.stamp
+      options.projectModelProfile = selected.modelProfile
       if (selected.selection && selected.selection !== "reset") {
         options.projectRouting = selected.selection
         options.modelRouting = selected.selection === "weighted"
@@ -315,21 +375,24 @@ export function config(root, home, model) {
     }
   }
   if (!options.profiles) options.modelRouting = false
-  if (!options.skills) {
+  finishLimits(options)
+  if (options.invalid || (options.profile && !profileFound)) options.retention = false
+  if (!options.skills || options.enabledSkills) {
     const names = readdirSync(new URL("../skills/", import.meta.url), { withFileTypes: true })
-      .filter((e) => e.isDirectory())
+      .filter((e) => e.isDirectory() && (!options.skills || !options.enabledSkills.includes(e.name)))
       .map((e) => e.name)
     options.disabledSkills = [...new Set([...options.disabledSkills, ...names])]
   }
   if (!options.comments) delete options.commentChecker
   if (options.disabledSkills.includes("memory")) options.memory = false
+  options.restricted = options.allowedModels !== undefined || excludedModels.size > 0
   const revision = digest(JSON.stringify([layersSeen, stamp]))
   return {
     ...options,
     revision,
     efforts,
     routes,
-    catalog: modelCatalog(profileRoot(home), options.allowedModels),
+    catalog: modelCatalog(profileRoot(home), options, excludedModels),
     personas,
     warnings,
   }

@@ -20,6 +20,10 @@ When public code examples are useful, `grep_app` provides `searchGitHub` with op
 
 ## Deliver the authorized change
 
+For failed CI, narrow logs by repository, run ID, attempt and job ID. Use the connected integration or `gh run view <run> --repo <owner/repo> --attempt <n> --job <job> --log-failed` when available. Get the surrounding step log if the first error was truncated. Keep downloaded logs private and quote only the necessary redacted excerpt.
+
+For an explicitly requested PR screenshot, confirm the image and destination. Use an authorized attachment upload or the browser's native file input when supported. Verify the resulting attachment URL, embed it once, and check the rendered PR. Leave the image local if upload is unavailable or unconfirmed. Never inspect session tokens, add evidence files to the PR branch, or expose private captures.
+
 On an owned run, the Lead [checkpoints each external action](../ulw-execute/references/delivery.md) separately. Recheck user scope, host access, destination and current revisions before acting. Reconcile any unresolved attempt first. Preserve requested attribution. A GitHub reminder, plan flag or saved intent grants no authority.
 
 - For `--make-pr` inspect the task-owned diff, tests and final evidence. Confirm the destination, head branch and base before publishing. Reuse an existing matching PR. After an interrupted creation, search all states by repository, source fork, head and base. Verify the PR number and original revisions before recording success. If ambiguous or still propagating, leave delivery unresolved. Preserve its draft state unless a change was requested. Include the problem, user-visible effect, verification and remaining risk. Return the URL and read-back state. Keep local-only evidence private unless an upload is requested and permitted.

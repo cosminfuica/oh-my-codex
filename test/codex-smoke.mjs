@@ -3,7 +3,7 @@
 // allow: SIZE_OK — Sequential app-server fixture. RPC events, approval and model turns share one request clock.
 import { desktopChecks, fullRoster } from "./desktop-host.mjs"
 import { memoryChecks } from "./memory-host.mjs"
-import { outcomeChecks } from "./outcomes-host.mjs"
+import { outcomeChecks, restartChecks } from "./outcomes-host.mjs"
 import assert from "node:assert/strict"
 import { spawn, execFileSync, spawnSync } from "node:child_process"
 import {
@@ -26,6 +26,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { expected, fingerprint } from "./fixtures/parity/prompts.mjs"
 import { binary } from "../plugins/oh-my-codex/lib/mcp/ast.mjs"
 import { taskUsage } from "../plugins/oh-my-codex/lib/handoffs.mjs"
+import { inspect } from "../scripts/verify-installed.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "omo-codex-")))
@@ -288,9 +289,11 @@ async function exercise() {
   })
   let expectedQuestion
   const pending = new Map()
+  const unloaded = new Set()
   const planWrites = new Set()
   createInterface({ input: child.stdout }).on("line", (line) => {
     const m = JSON.parse(line)
+    if (m.method === "thread/closed") unloaded.add(m.params.threadId)
     if (
       m.method === "item/started" &&
       m.params.threadId === threadId &&
@@ -450,29 +453,38 @@ async function exercise() {
   )
   assert.equal(trusted.length, ours.length)
   assert.ok(trusted.every((h) => h.enabled && h.trustStatus === "trusted"))
-  const start = (model, ephemeral = true, config = {}) =>
-    rpc("thread/start", {
-      cwd,
-      ephemeral,
-      model,
-      modelProvider: "fixture",
-      approvalPolicy: "on-request",
-      sandbox: "workspace-write",
-      config: {
-        ...config,
-        model_reasoning_effort: "high",
-        model_providers: {
-          fixture: {
-            name: "Local OpenAI fixture",
-            base_url: `http://127.0.0.1:${server.address().port}/v1`,
-            wire_api: "responses",
-            request_max_retries: 0,
-            stream_max_retries: 0,
-            supports_websockets: false,
-          },
+  const installed = await inspect(init, rpc, true)
+  assert.ok(installed.complete && installed.trusted)
+  assert.equal(installed.runtime.length, 4)
+  for (const server of installed.runtime) {
+    assert.ok(server.matched && ["initialized", "connected"].includes(server.status), server.serverName)
+  }
+  process.stdout.write(
+    "Verified installed files " + installed.compared + " digest " + installed.identity.checkout.digest + "\n",
+  )
+  const threadSettings = (model, config = {}) => ({
+    cwd,
+    model,
+    modelProvider: "fixture",
+    approvalPolicy: "on-request",
+    sandbox: "workspace-write",
+    config: {
+      model_reasoning_effort: "high",
+      ...config,
+      model_providers: {
+        fixture: {
+          name: "Local OpenAI fixture",
+          base_url: `http://127.0.0.1:${server.address().port}/v1`,
+          wire_api: "responses",
+          request_max_retries: 0,
+          stream_max_retries: 0,
+          supports_websockets: false,
         },
       },
-    })
+    },
+  })
+  const start = (model, ephemeral = true, config = {}) =>
+    rpc("thread/start", { ...threadSettings(model, config), ephemeral })
   function checkPrompt(model, request, firstHook = 0) {
     const trigger = JSON.stringify({ model, hooks: hooks.slice(firstHook) })
     const core = expected.models[model].lead
@@ -652,16 +664,18 @@ async function exercise() {
   assert.equal(JSON.parse(workers[0]).reasoning.effort, "low")
   assert.equal(existsSync(join(cwd, "forbidden.txt")), false)
   const serverName = "oh_my_codex"
-  const { data } = await rpc("mcpServerStatus/list", { threadId })
-  for (const [server, tools] of Object.entries(servers)) {
-    const status = data.find((item) => item.name === server)
-    assert.equal(
-      status?.runtimeStatus,
-      "connected",
-      JSON.stringify(data.map(({ name, runtimeStatus }) => [name, runtimeStatus])),
-    )
-    assert.deepEqual(Object.keys(status.tools).sort(), tools)
+  // A warm catalog can be visible before Codex starts a thread's stdio server.
+  const checkCatalogs = async (afterCalls) => {
+    const { data } = await rpc("mcpServerStatus/list", { threadId })
+    for (const [server, tools] of Object.entries(servers)) {
+      const status = data.find((item) => item.name === server)
+      assert.ok(status && !status.toolsError, server)
+      assert.deepEqual(Object.keys(status.tools).sort(), tools)
+      if (afterCalls) assert.equal(status.runtimeStatus, "connected", server)
+    }
+    return data.map(({ name, runtimeStatus }) => [name, runtimeStatus])
   }
+  const initialCatalogs = await checkCatalogs(false)
   const mcp = (server, tool, args) => rpc("mcpServer/tool/call", { threadId, server, tool, arguments: args })
   for (const [server, tool] of [
     ["context7", "query-docs"],
@@ -689,6 +703,10 @@ async function exercise() {
   const infoStatus = await call("omo_status")
   assert.equal(infoStatus.workspace, cwd)
   assert.equal(infoStatus.thread, threadId)
+  const connected = await checkCatalogs(true)
+  process.stdout.write(
+    "Thread MCP before and after calls " + JSON.stringify([initialCatalogs, connected]) + "\n",
+  )
   appendFileSync(join(cwd, "fresh.txt"), "ReadCobalt71\n")
   assert.equal((await call("omo_read", { path: "fresh.txt" })).text, "ReadCobalt71\n")
   appendFileSync(join(cwd, "fresh.txt"), "ReadSlate82\n")
@@ -959,6 +977,7 @@ async function exercise() {
     nodes: [{ id: active.id, prompt: "Inspect the checkpoint" }],
   })
   const [claim] = (await call("omo_task", { action: "claim", key: active.key })).assignments
+  await call("omo_task", { action: "note", ...active, attempt: 1, evidence: "RetainCobalt109" })
   for (const trigger of ["manual", "auto"]) {
     const first = hooks.length
     const before = requests.length
@@ -980,6 +999,13 @@ async function exercise() {
     const next = requests[before + (trigger === "manual" ? 1 : 2)]
     assert.equal(next.split("OMO checkpoint (").length, 2)
     assert.match(next, /compact-fixture retain attempt 1/)
+    assert.match(next, /compact-fixture.*detail notepad/)
+    assert.doesNotMatch(next, /RetainCobalt109/)
+    const notes = await call("omo_status", { key: active.key, detail: "notepad" })
+    assert.deepEqual(
+      notes.ledger.map((entry) => entry.text),
+      ["RetainCobalt109"],
+    )
     assert.ok(next.includes(claim.spawn.task_name))
     const { task, history } = await call("omo_status", active)
     assert.equal(task.status, "running")
@@ -1084,6 +1110,7 @@ async function exercise() {
     home,
     cwd,
     turn,
+    goal: (action, fields) => rpc("thread/goal/" + action, { threadId, ...fields }),
     bundledModels: JSON.parse(
       execFileSync(codex, ["debug", "models", "--bundled"], {
         env,
@@ -1097,10 +1124,15 @@ async function exercise() {
     call,
     send,
     readWorker: (key) => matrix.get(key),
-    newThread: async (text = "Check the disposable profile", steps = []) => {
+    newThread: async (
+      text = "Check the disposable profile",
+      steps = [],
+      config = {},
+      model = "gpt-6.3-astra",
+    ) => {
       const first = requests.length
       for (const [i, step] of steps.entries()) commands[first + i] = step
-      threadId = (await start("gpt-6.3-astra", false)).thread.id
+      threadId = (await start(model, false, config)).thread.id
       completed = new Promise((resolve) => {
         finish = resolve
       })
@@ -1143,6 +1175,15 @@ async function exercise() {
     }
     assert.ok(hooks.slice(first).some((h) => h.eventName === "sessionEnd" && h.status === "completed"))
     return threadId
+  })
+  await restartChecks(desktop, async () => {
+    const result = await rpc("thread/unsubscribe", { threadId })
+    assert.equal(result.status, "unsubscribed")
+    for (let i = 0; i < 100 && !unloaded.has(threadId); i++) await delay(100)
+    assert.ok(unloaded.has(threadId), "Codex did not unload the idle thread")
+    const resumed = await rpc("thread/resume", { threadId, ...threadSettings("gpt-6.3-astra") })
+    assert.equal(resumed.thread.id, threadId)
+    assert.equal(resumed.thread.cwd, cwd)
   })
   assert.doesNotMatch(errors.join(""), /failed to load models cache/i, "Host rejected model cache")
   assert.equal(verified.length, 24)

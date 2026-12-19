@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "oh-my-codex",
-  "version": "0.7.2",
+  "version": "0.8.1",
   "description": "A standalone Codex port of OMO Native's ultrawork, planning, research and evidence-driven agent workflows.",
   "author": { "name": "Oh My Codex contributors" },
   "repository": "https://github.com/cosminfuica/oh-my-codex",

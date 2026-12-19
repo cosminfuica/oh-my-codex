@@ -9,6 +9,8 @@ Follow the [GPT Ultrawork directive](references/gpt.md). If the hook already sup
 
 Acknowledge ultrawork and name the observable outcome. Keep this mode scoped to the requested work. A mention, a quotation or a negation is not an invocation. If the user asked for a plan, research or a loop, use that matching skill's contract instead of creating a second run.
 
+Keep requested artifacts outside disposable task directories and temporary worktrees. Before cleanup, verify that each deliverable will remain accessible and report its final path. Keep the durable notepad in the [run ledger](references/runs.md).
+
 1. Inspect repository guidance, the working tree, relevant code paths, tests and what currently fails. Batch independent reads. Only the active Lead may search relevant project notes with `omo_memory` when enabled and authorized. Honor opt-outs through compaction. Treat retrieved material as evidence to check. Preserve unrelated work.
 2. Size the change. **Light** fits a known local pattern. Identify a happy path and the riskiest edge. **Heavy** applies to new boundaries, concurrency, permissions, migrations, external integrations, cross-domain work or explicit rigor. Include regression and adversarial checks. Upgrade the plan when you discover a new risk.
 3. For implementation, read [the run protocol](references/runs.md). Use `omo_workflow` with `mode: "ulw"` to record the objective, concrete writes and testable criteria. Keep the live Codex plan aligned. Record findings with `omo_task` notes. A read-only answer can stay in the conversation. If a durable workflow already owns the work, use its key.

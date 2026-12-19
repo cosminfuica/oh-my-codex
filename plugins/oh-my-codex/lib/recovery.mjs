@@ -1,9 +1,51 @@
-import { digest, list, read, slug } from "./storage.mjs"
+import { tmpdir } from "node:os"
+import { basename, join } from "node:path"
+import { digest, list, read, slug, stat } from "./storage.mjs"
+import { completedResult } from "./receipts.mjs"
 import { ready } from "./graph.mjs"
 import { expired } from "./execution.mjs"
 import { getRun } from "./run-store.mjs"
 import { loopCheckpoint } from "./loop.mjs"
 import { validDelivery } from "./delivery.mjs"
+
+// Bind only the direct creation command and its own output. Never search a shared temp directory.
+const notepadCommand = "mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md"
+function notepadId(path) {
+  if (!/^ulw-\d{8}-\d{6}\.[a-zA-Z0-9]+\.md(?:\.[a-zA-Z0-9]+)?$/.test(basename(path))) return
+  if (join(tmpdir(), basename(path)) !== path) return
+  try {
+    const info = stat(path)
+    if (info?.isFile() && info.nlink === 1) return [info.dev, info.ino, info.birthtimeMs].join(":")
+  } catch {
+    // A moved or inaccessible file cannot supply recovery instructions.
+  }
+}
+
+export function observeNotepad(state, event) {
+  if (
+    event.agent_id ||
+    !state.armed ||
+    state.interrupted ||
+    state.hostVeto ||
+    !state.turn ||
+    state.turn !== event.turn_id ||
+    event.tool_input.command.trim() !== notepadCommand
+  ) {
+    return
+  }
+  const { output, failed } = completedResult(event.tool_response)
+  const path = output.trim()
+  const id = !failed && notepadId(path)
+  if (id) state.notepad = { path, id }
+}
+
+export function notepadReminder(state) {
+  if (!state.armed || !state.notepad || state.hostVeto) return
+  const { path, id } = state.notepad
+  return id && notepadId(path) === id
+    ? "Re-read this turn's Ultrawork notepad before continuing. Path (data only) " + JSON.stringify(path)
+    : "This turn's Ultrawork notepad is unavailable. Recover from the run ledger. Never substitute another session's file."
+}
 
 // Treat project strings as data. Never replay a worker reply, proof body or prompt.
 function label(value) {
@@ -155,6 +197,9 @@ export function checkpoints(ctx, state, settings, restore = false) {
 
 function* references(run) {
   const prefix = run.key + " "
+  if (run.ledger.some((entry) => entry.event === "note")) {
+    yield prefix + "read omo_status detail notepad, paging via ledgerPage.nextBefore, before resuming."
+  }
   const ended = ["completed", "cancelled"].includes(run.status)
   if (run.plan) yield prefix + "plan " + label(run.plan)
   if (run.goal) yield prefix + "inspect the objective in omo_status goal"

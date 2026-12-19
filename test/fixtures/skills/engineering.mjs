@@ -137,6 +137,25 @@ export const engineering = {
       assert.match(run(f, [file], { status: 1 }).stderr, /true !== false/)
       f.put("flag.mjs", "export const enabled = value => value ?? true")
       run(f, [file])
+      f.put(
+        file,
+        [
+          "await new Promise(finish => setTimeout(finish, WAIT_MS))",
+          "await Bun.sleep(/* retry */ 0 /* extra */ + 1)",
+          "await sleep(0.5)",
+          "await sleep(/* yield */ 0)",
+          "await new Promise(resolve => setTimeout(resolve, 0, value))",
+          "await sleep(5) // test-junk-ok: fixed-sleep timing is the behavior",
+        ].join("\n"),
+      )
+      assert.deepEqual(
+        scan(1).findings.map(({ line, rule }) => [line, rule]),
+        [
+          [1, "fixed-sleep"],
+          [2, "fixed-sleep"],
+          [3, "fixed-sleep"],
+        ],
+      )
     },
   },
   refactor: {

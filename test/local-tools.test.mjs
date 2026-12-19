@@ -74,6 +74,165 @@ test("research separates provenance groups, reopens disputed claims and enforces
   assert.equal(result.sources, 6)
 })
 
+test("high-risk web claims need the exact quoted value and a current snapshot locator", (t) => {
+  const f = fixture(t)
+  const call = (action, opts = {}) => f.call("research", { key: "web", id: "c", action, ...opts })
+  call("claim", { highRisk: true, statement: "Output increased 12% in 2026." })
+  const observation = {
+    source: "https://demo:password@example.org/report?access_token=secret-value#page",
+    primary: true,
+    group: "original",
+    stance: "supports",
+    anchor: "section 3",
+    evidence: "Summary",
+  }
+  call("observe", observation)
+  call("observe", {
+    ...observation,
+    source: "https://news.example.org/check",
+    group: "independent",
+    primary: false,
+  })
+  assert.throws(
+    () => call("observe", { ...observation, source: "https://example.org/report?view=full", group: "new" }),
+    /second independent/,
+  )
+  const missing = call("review", { counterSearch: "Compared with the prior period" })
+  assert.equal(missing.ready, false)
+  assert.equal(missing.evidence.gradeCeiling, "F")
+  const quote = "Output increased 12% in 2026, following an earlier decline."
+  const snapshot = "sources/report.txt"
+  f.put(snapshot, "Heading\r\n" + quote + "\r\nOutput increased 112% in 2026, revised.\r\n")
+  const cite = (extra = {}) =>
+    call("observe", { ...observation, snapshot, quote, anchor: "EV-001:2-2", ...extra })
+  assert.throws(() => cite({ anchor: "EV-001:1-1" }), /quote/i)
+  assert.throws(() => cite({ anchor: "EV-001:2-8" }), /range/i)
+  assert.throws(
+    () => cite({ anchor: "EV-001:3-3", quote: "Output increased 112% in 2026, revised." }),
+    /number|value/i,
+  )
+  assert.throws(() => cite({ anchor: "EV-001:3-3", quote: "12% in 2026, revised." }), /number|value/i)
+  assert.throws(() => cite({ anchor: "EV-001:2-3", quote: "12% in 2026, revised." }), /number|value/i)
+  assert.throws(() => cite({ quote: "Output" }), /quote/i)
+  f.put(".env", quote)
+  assert.throws(() => cite({ snapshot: ".env" }), /private/i)
+  assert.equal(cite().ready, true)
+  const audit = () => call("audit", { detail: true })
+  const verified = audit()
+  assert.deepEqual(verified.evidence, { required: 1, verified: 1, ratio: 1, gradeCeiling: "A" })
+  assert.equal(verified.book.observations[0].untrusted_content, true)
+  assert.equal(verified.book.observations[0].source, "https://example.org/report")
+  assert.doesNotMatch(JSON.stringify(verified), /secret-value|demo:password/)
+  f.put(snapshot, "Changed\n" + quote + "\n")
+  assert.equal(audit().ready, false)
+  assert.equal(audit().evidence.verified, 0)
+  assert.equal(cite().ready, true)
+})
+
+test("two pages on one host or two names for one snapshot do not corroborate a web claim", (t) => {
+  const f = fixture(t)
+  const key = "web-sources"
+  const quote = "The pilot includes thirty participants."
+  f.put("source.txt", quote)
+  const call = (action, args = {}) => f.call("research", { key, action, id: "c", ...args })
+  const page = {
+    anchor: "EV-001:1-1",
+    stance: "supports",
+    group: "publisher",
+    source: "https://example.org/study",
+    evidence: "Pilot size",
+  }
+  call("claim", { highRisk: true, statement: quote })
+  call("observe", { ...page, primary: true, quote, snapshot: "source.txt" })
+  call("observe", { ...page, group: "partner", source: "https://www.example.org/press" })
+  assert.equal(call("review", { counterSearch: "Checked later reports" }).ready, false)
+  const third = { ...page, group: "audit", source: "https://audit.test/data" }
+  assert.throws(() => call("observe", { ...third, snapshot: "./source.txt", quote }), /independent/i)
+  f.put("mirror.txt", quote)
+  assert.throws(() => call("observe", { ...third, snapshot: "mirror.txt", quote }), /independent/i)
+  assert.ok(call("observe", third).ready)
+})
+
+test("quoted values preserve narrow-space groups, scientific notation, signs and fullwidth percentages", (t) => {
+  const f = fixture(t)
+  const call = (action, opts = {}) => f.call("research", { key: "values", id: "c", action, ...opts })
+  call("claim", { highRisk: true, statement: "The study covered 125 participants." })
+  for (const [i, amount] of ["1\u202f125", "1\u00a0125", "2e125", "−125", "125％", "۱۲۵"].entries()) {
+    const snapshot = "number-" + i + ".txt"
+    const text = amount + " participants were enrolled in the study."
+    f.put(snapshot, text)
+    const quote = text.slice(Math.max(0, text.indexOf("125")))
+    assert.throws(
+      () =>
+        call("observe", {
+          stance: "supports",
+          primary: true,
+          source: snapshot,
+          anchor: "EV-001:1-1",
+          snapshot,
+          quote,
+          evidence: "Enrollment total",
+          group: "study",
+        }),
+      /numeric value/,
+      amount,
+    )
+  }
+})
+
+test("a stale quoted primary source cannot corroborate a still-current secondary quote", (t) => {
+  const f = fixture(t)
+  const quote = "Production is forecast to expand by 12% in 2026."
+  const call = (action, opts = {}) => f.call("research", { key: "external", id: "trend", action, ...opts })
+  call("claim", { highRisk: true, nonCode: true, statement: "Output may rise by 12% in 2026." })
+  for (const name of ["release", "survey"]) {
+    const snapshot = name + ".txt"
+    f.put(snapshot, quote)
+    call("observe", {
+      source: snapshot,
+      anchor: "EV-001:1-1",
+      stance: "supports",
+      group: name,
+      primary: name === "release",
+      quote,
+      snapshot,
+      evidence: "Publisher forecast",
+    })
+  }
+  assert.ok(call("review", { counterSearch: "No contrary forecast found" }).ready)
+  f.put("release.txt", "The original report was retracted.")
+  const stale = call("audit")
+  assert.equal(stale.ready, false)
+  assert.deepEqual(stale.claims[0].reasons, ["needs independent corroboration", "needs a primary source"])
+})
+
+test("research grades use only active high-risk non-code claims and never round up", (t) => {
+  const f = fixture(t)
+  const quote = "This release is available to every enrolled project."
+  f.put("public.txt", quote)
+  const call = (id, action, fields) => f.call("research", { key: "grade", id, action, ...fields })
+  for (let i = 0; i < 10; i++) {
+    call("c" + i, "claim", { highRisk: true, nonCode: true, statement: "Enrolled projects are covered." })
+  }
+  call("other", "claim", { statement: "Local config" })
+  for (const [i, expected] of "FFFDDCCBAA".split("").entries()) {
+    const result = call("c" + i, "observe", {
+      stance: "supports",
+      source: "public.txt",
+      anchor: "EV-001:1-1",
+      snapshot: "public.txt",
+      quote,
+      evidence: "Observed",
+      primary: true,
+      group: "publisher",
+    })
+    assert.equal(result.evidence.gradeCeiling, expected)
+    assert.equal(result.ready, false)
+  }
+  const withdrawn = call("c9", "review", { counterSearch: "Superseded", withdrawn: true })
+  assert.equal(withdrawn.evidence.required, 9)
+})
+
 test("project inventory measures source files and only writes on an explicit snapshot", (t) => {
   const { root, put } = fixture(t)
   const script = join(plugin, "skills/init-deep/scripts/inventory.mjs")
@@ -197,7 +356,15 @@ test("CLI handles piped JSON, reports bad inputs, and doctor performs no project
       input,
       env: { HOME: home, CODEX_HOME: join(home, ".codex"), PATH: process.env.PATH },
     })
-  assert.equal(JSON.parse(cmd(["doctor"]).stdout).workspace, root)
+  const doctor = JSON.parse(cmd(["doctor"]).stdout)
+  assert.equal(doctor.workspace, root)
+  for (const flag of ["-v", "--version"]) assert.equal(cmd([flag]).stdout.trim(), doctor.plugin)
+  assert.deepEqual(cmd(["-h"]).stdout, cmd(["help"]).stdout)
+  assert.deepEqual(cmd(["--help", "task"]).stdout, cmd(["help", "task"]).stdout)
+  const tips = JSON.parse(cmd(["--list-tips"]).stdout)
+  assert.equal(tips.length, 30)
+  assert.ok(tips.every(({ id, text }) => id && text.includes("$oh-my-codex:" + id)))
+  assert.deepEqual(JSON.parse(cmd(["--list-models"]).stdout), [])
   assert.equal(JSON.parse(cmd(["role", "-"], '{"role":"librarian"}').stdout).role, "librarian")
   assert.equal(cmd(["workflow", "bad"]).status, 1)
   assert.deepEqual(readdirSync(root), [])

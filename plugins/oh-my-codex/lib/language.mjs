@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url"
 import { check, read, parts, stat } from "./storage.mjs"
 import { privatePart } from "./memory/note.mjs"
 import { externalFile, inside } from "./mcp/workspace.mjs"
-import { config, parseConfig, profileRoot, settingsText } from "./config.mjs"
+import { config, parseConfig, profileRoot, settingsLayers, settingsText } from "./config.mjs"
 import { connect } from "./lsp-client.mjs"
 
 function compilerFallback(root) {
@@ -15,7 +15,9 @@ function compilerFallback(root) {
   try {
     const raw = settingsText(profileRoot(), "oh-my-codex")
     if (!raw) return
-    const file = parseConfig(raw)?.lsp?.typescript?.initialization?.tsserver?.fallbackPath
+    const file = settingsLayers(parseConfig(raw))
+      .map((layer) => layer?.lsp?.typescript?.initialization?.tsserver?.fallbackPath)
+      .findLast((path) => path !== undefined)
     if (
       typeof file === "string" &&
       isAbsolute(file) &&
@@ -181,45 +183,8 @@ function validReply(action, result, scope) {
   }
 }
 
-const methods = ["diagnostics", "definition", "references", "hover", "symbols", "prepareRename", "rename"]
-export async function languageRequest(
-  root,
-  { action, file, line, column, newName, includeDeclaration = true, scope, query },
-  signal = AbortSignal.timeout(45_000),
-  settings,
-) {
-  if (!settings) languageSettings(root, action)
-  check(
-    methods.includes(action) && file,
-    `Usage: node lsp.mjs ${methods.join("|")} <file> [line column [newName]]`,
-  )
-  const target = sourceFile(root, file)
-  const text = read(root, file, 4 * 1024 * 1024)
-  check(text !== null, "File does not exist")
-  check(supports(file), "No bundled mapping for this language. Use the project's own tooling.")
-  const [languageId, command] = servers[extname(file).slice(1)]
+async function openServer(root, command, signal) {
   const rootUri = pathToFileURL(root).href
-  const uri = pathToFileURL(target).href
-  const params = { textDocument: { uri } }
-  if (!["diagnostics", "symbols"].includes(action)) {
-    const position = { line: Number(line) - 1, character: Number(column) - 1 }
-    const row = text.split(/\r?\n/)[position.line]
-    check(
-      Number.isInteger(position.line) &&
-        Number.isInteger(position.character) &&
-        row !== undefined &&
-        position.character >= 0 &&
-        position.character <= row.length,
-      "Supply valid one-based line and UTF-16 column",
-    )
-    params.position = position
-  }
-  if (action === "references") params.context = { includeDeclaration }
-  if (action === "rename") {
-    check(newName, "Supply the new name for a preview")
-    params.newName = newName
-  }
-  if (action === "symbols" && scope === "workspace") check(query?.trim(), "Supply a workspace symbol query")
   const env = serverEnv(root)
   let initializationOptions
   if (command === ts) {
@@ -277,6 +242,58 @@ export async function languageRequest(
       "Invalid language server capabilities",
     )
     client.send({ method: "initialized", params: {} })
+    return { client, name, capabilities }
+  } catch (error) {
+    await client.stop()
+    throw error
+  }
+}
+
+const methods = ["diagnostics", "definition", "references", "hover", "symbols", "prepareRename", "rename"]
+export async function languageRequest(
+  root,
+  { action, file, line, column, newName, includeDeclaration = true, scope, query },
+  signal = AbortSignal.timeout(45_000),
+  settings,
+  clients,
+) {
+  if (!settings) languageSettings(root, action)
+  check(
+    methods.includes(action) && file,
+    `Usage: node lsp.mjs ${methods.join("|")} <file> [line column [newName]]`,
+  )
+  const target = sourceFile(root, file)
+  const text = read(root, file, 4 * 1024 * 1024)
+  check(text !== null, "File does not exist")
+  check(supports(file), "No bundled mapping for this language. Use the project's own tooling.")
+  const [languageId, command] = servers[extname(file).slice(1)]
+  const uri = pathToFileURL(target).href
+  const params = { textDocument: { uri } }
+  if (!["diagnostics", "symbols"].includes(action)) {
+    const position = { line: Number(line) - 1, character: Number(column) - 1 }
+    const row = text.split(/\r?\n/)[position.line]
+    check(
+      Number.isInteger(position.line) &&
+        Number.isInteger(position.character) &&
+        row !== undefined &&
+        position.character >= 0 &&
+        position.character <= row.length,
+      "Supply valid one-based line and UTF-16 column",
+    )
+    params.position = position
+  }
+  if (action === "references") params.context = { includeDeclaration }
+  if (action === "rename") {
+    check(newName, "Supply the new name for a preview")
+    params.newName = newName
+  }
+  if (action === "symbols" && scope === "workspace") check(query?.trim(), "Supply a workspace symbol query")
+  // One initialization per server command in a single directory request.
+  const connection = clients?.get(command) ?? openServer(root, command, signal)
+  clients?.set(command, connection)
+  const { client, name, capabilities } = await connection
+  try {
+    signal.throwIfAborted()
     client.send({
       method: "textDocument/didOpen",
       params: { textDocument: { uri, languageId, text, version: 1 } },
@@ -315,6 +332,6 @@ export async function languageRequest(
     }
     return response
   } finally {
-    await client.stop()
+    if (!clients) await client.stop()
   }
 }

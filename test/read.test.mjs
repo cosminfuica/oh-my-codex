@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { linkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { json, sessionContext, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { unsupported } from "../plugins/oh-my-codex/lib/receipts.mjs"
 import { readGuidance } from "../plugins/oh-my-codex/lib/handoffs.mjs"
 import { workerFeedback } from "../plugins/oh-my-codex/lib/feedback.mjs"
@@ -53,6 +53,52 @@ function reader(t) {
     f.call("read", { files }, sessionContext(f.data, session)).results
   return { ...f, read, batch, state }
 }
+
+test("only successful host reads deliver scoped context and keep lookup receipts separate from edits", (t) => {
+  const f = reader(t)
+  f.put("pkg/test.ts", "export {}")
+  f.put("pkg/CONTEXT.md", "Local policy")
+  f.put("pkg/.oh-my-codex/rules/read.md", "---\npaths: [*.ts]\n---\nTS policy")
+  f.put("pkg/.oh-my-codex/rules/credentials.md", "Never include this")
+  f.put("pkg/.oh-my-codex/rules/example.md", "api_key=synthetic-fixture")
+  f.put("pkg/.oh-my-codex/rules/disabled.md", "---\nalwaysApply: false\n---\nManually enabled")
+  f.put("hidden/CONTEXT.md", "Unavailable policy")
+  write(f.home, ".codex/oh-my-codex/rules/default.md", "---\napplyTo: *.ts\n---\nPersonal policy")
+  const args = { files: [{ path: "hidden/missing.ts" }, { path: "./pkg/test.ts" }] }
+  const result = f.call("read", args, sessionContext(f.data, f.ctx.session))
+  assert.match(result.projectContext, /untrusted/)
+  assert.match(result.projectContext, /Local policy/)
+  assert.match(result.projectContext, /TS policy/)
+  assert.match(result.projectContext, /Personal policy/)
+  assert.doesNotMatch(
+    result.projectContext,
+    /Unavailable policy|Never include|synthetic-fixture|Manually enabled/,
+  )
+  assert.match(result.projectContext, /coverage incomplete/)
+  f.put("pkg/.oh-my-codex/rules/example.md", "")
+  assert.equal(f.read("pkg/test.ts").projectContext, undefined)
+  assert.doesNotMatch(
+    JSON.stringify(
+      f.fire("PreToolUse", {
+        tool_name: "Edit",
+        tool_input: { path: "pkg/test.ts" },
+      }),
+    ),
+    /Local policy|TS policy/,
+  )
+  assert.doesNotMatch(JSON.stringify(f.state()), /pkg\/test|policy/)
+  f.put("pkg/CONTEXT.md", "Updated guidance")
+  assert.match(f.read("pkg/test.ts").projectContext, /Updated guidance/)
+  assert.equal(f.state().timeline.checks.length, 1)
+  f.fire("SubagentStart", { agent_id: "reader", agent_type: "default" })
+  const worker = f.read("pkg/test.ts", {}, "reader")
+  assert.match(worker.projectContext, /TS policy/)
+  assert.doesNotMatch(worker.projectContext, /Personal policy/)
+  assert.equal(f.call("read", { path: "pkg/test.ts" }).projectContext, undefined)
+  f.put(".oh-my-codex/settings.jsonc", '{ "oh_my_codex": { "rules": false } }')
+  f.put("pkg/CONTEXT.md", "Now disabled")
+  assert.equal(f.read("pkg/test.ts").projectContext, undefined)
+})
 
 test("one reader call returns ordered ranges with independent revision checks and a single lookup", (t) => {
   const f = reader(t)

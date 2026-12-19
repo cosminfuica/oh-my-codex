@@ -51,7 +51,32 @@ function objective(args, tasks) {
   }
 }
 
-function create(ctx, args, old, personas, authorize) {
+// The workspace writer lock covers both counting active graphs and committing the new one.
+function checkGraph(ctx, run, { dag }) {
+  if (!dag || run.mode !== "graph") return
+  check(run.nodes.length <= dag.max_nodes_per_run, "Graph exceeds task.dag.max_nodes_per_run")
+  for (const node of run.nodes) {
+    check(Buffer.byteLength(node.prompt) <= dag.max_prompt_bytes, "Task exceeds task.dag.max_prompt_bytes")
+  }
+  if (run.status !== "active") return
+  let active = 0
+  for (const key of list(ctx.root, ".oh-my-codex/runs", ".json")) {
+    if (key === run.key) continue
+    const other = getRun(ctx.root, key)
+    if (
+      other?.session === ctx.session &&
+      other.mode === "graph" &&
+      ["active", "paused"].includes(other.status)
+    ) {
+      check(
+        ++active < dag.max_runs_per_session,
+        "Reached task.dag.max_runs_per_session. Finish or cancel an existing run.",
+      )
+    }
+  }
+}
+
+function create(ctx, args, old, settings, authorize) {
   const { key } = args
   let { name, nodes, mode = "graph", plan } = args
   let planHash, planRevision, profile
@@ -83,7 +108,7 @@ function create(ctx, args, old, personas, authorize) {
   }
   check(!args.pool || mode === "graph", "Pools require graph mode")
   check(args.capacity === undefined || args.pool, "Capacity requires a pool")
-  const tasks = buildNodes(nodes, mode, [], personas)
+  const tasks = buildNodes(nodes, mode, [], settings.personas)
   const goal = mode === "ulw" ? objective(args, tasks) : undefined
   name = string(name ?? key, "name", 256)
   if (old) {
@@ -120,6 +145,7 @@ function create(ctx, args, old, personas, authorize) {
   }
   log(run, "started")
   settle(run)
+  checkGraph(ctx, run, settings.taskLimits)
   commit(ctx, run, false, authorize)
   return run
 }
@@ -205,7 +231,7 @@ export function workflow(request, args, settings) {
   const operation = args.action === "cancel_task" ? "cancel" : args.action
   return withRunWriter(request, operation, (ctx, authorize) => {
     const key = slug(args.key)
-    if (args.action === "retention") return retention(ctx, args)
+    if (args.action === "retention") return retention(ctx, args, settings, request.home, authorize)
     const run = getRun(ctx.root, key)
     const { action } = args
     check(!run?.retiredAt || action === "save", "Team retired. Use a new run key.")
@@ -227,7 +253,7 @@ export function workflow(request, args, settings) {
       return { ...details(run, settings.concurrency, ctx), delivery: deliveryView(ctx, run) }
     }
     if (["start", "execute", "run_saved"].includes(action)) {
-      return details(create(ctx, args, run, settings.personas, authorize), settings.concurrency)
+      return details(create(ctx, args, run, settings, authorize), settings.concurrency)
     }
     check(run, "Unknown run")
     if (action === "retire") return retire(ctx, run, settings.concurrency, authorize)
@@ -331,6 +357,7 @@ export function workflow(request, args, settings) {
     }
     expireCheckpoints(run)
     settle(run)
+    if (["resume", "add", "retry"].includes(action)) checkGraph(ctx, run, settings.taskLimits)
     log(run, action, fields)
     commit(ctx, run, false, () => {
       authorize()

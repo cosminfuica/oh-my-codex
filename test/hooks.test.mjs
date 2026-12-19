@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, utimesSync } from "node:fs"
+import { existsSync, linkSync, mkdirSync, unlinkSync, utimesSync } from "node:fs"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { prepare } from "./plan-fixture.mjs"
@@ -203,6 +203,54 @@ test("compact re-arms context, resume restores only the thread's own run", (t) =
   assert.deepEqual(fire("Stop", stop), {})
 })
 
+test("compaction recovers the current lead's exact notepad without scanning or replaying content", (t) => {
+  const f = active(t, "ulw verify this")
+  const key = process.platform === "win32" ? "TEMP" : "TMPDIR"
+  const previous = process.env[key]
+  process.env[key] = f.temp
+  t.after(() => {
+    if (previous === undefined) delete process.env[key]
+    else process.env[key] = previous
+  })
+  const command = "mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md"
+  const output = (file, fields = {}) =>
+    f.fire("PostToolUse", {
+      tool_name: "Bash",
+      tool_input: { command },
+      tool_response: join(f.temp, file) + "\n",
+      ...fields,
+    })
+  const compact = () => details(f.fire("SessionStart", { source: "compact" }))
+  const a = "ulw-20261219-180000.Xy8s91.md"
+  const b = "ulw-20261219-190000.XXXXXX.md.V3m1ns3a"
+  for (const file of [a, b]) write(f.temp, file, "PRIVATE_NOTE")
+  output(a)
+  output(b, { agent_id: "child" })
+  output(b, { turn_id: "other" })
+  output(b, { tool_input: { command: "echo " + command } })
+  output(b, { tool_response: { exit_code: 1, stdout: join(f.temp, b) } })
+  const recovered = compact()
+  assert(recovered.includes(a))
+  assert(!recovered.includes(b))
+  assert.doesNotMatch(recovered, /PRIVATE_NOTE/)
+  assert.equal(compact(), "")
+  output(b)
+  assert(compact().includes(b))
+  unlinkSync(join(f.temp, b))
+  const lost = compact()
+  assert.match(lost, /notepad.*unavailable/i)
+  assert(!lost.includes(a))
+  linkSync(join(f.temp, a), join(f.temp, b))
+  output(b)
+  f.fire("PreCompact")
+  assert.match(compact(), /notepad.*unavailable/i)
+  f.fire("UserPromptSubmit", { prompt: "ulw check a different problem", turn_id: "next" })
+  assert.doesNotMatch(
+    details(f.fire("SessionStart", { source: "compact", turn_id: "next" })),
+    /notepad.*unavailable/i,
+  )
+})
+
 test("only lead starts and prompts can move a thread's planning guard to another workspace", (t) => {
   const { fire, home, root, data, ctx } = fixture(t)
   const edit = () => fire("PreToolUse", { tool_name: "Edit", tool_input: { file_path: "src/a.ts" } })
@@ -385,6 +433,77 @@ test("rules match relevant patches once per session, reappear on compaction and 
   assert.doesNotMatch(details(fire("PostToolUse", edit)), /strict types/)
   fire("SessionStart", { source: "compact" })
   assert.match(details(fire("PostToolUse", edit)), /strict types/)
+})
+
+test("nested and profile rules match aliases, basenames and exclusions within their own scope", (t) => {
+  const { fire, home, put } = fixture(t)
+  put(".github/copilot-instructions.md", "Project index")
+  put(".github/instructions/api/types.instructions.md", '---\napplyTo: "**/*.ts"\n---\nAPI naming')
+  put("app/.oh-my-codex/rules/common.md", "App only")
+  put(
+    "app/.oh-my-codex/rules/types.mdc",
+    '---\npaths: [src/**/*.ts]\napplyTo:\n  - "!**/*.test.ts"\n---\nProduction types',
+  )
+  write(home, ".codex/oh-my-codex/rules/shared.md", "---\nglobs: *.ts\n---\nProfile types")
+  const startup = details(fire("SessionStart"))
+  assert.match(startup, /Project index/)
+  assert.doesNotMatch(startup, /App only|Profile types|Production types|API naming/)
+  const edit = (paths, agent_id) =>
+    details(
+      fire("PreToolUse", {
+        tool_name: "Edit",
+        tool_input: { paths },
+        agent_id,
+      }),
+    )
+  const worker = edit(["other/app.ts"], "worker")
+  assert.doesNotMatch(worker, /App only|Profile types|Production types/)
+  const first = edit(["other/src/home.ts", "app/src/view.test.ts"])
+  assert.match(first, /Profile types/)
+  assert.match(first, /API naming/)
+  assert.match(first, /App only/)
+  assert.doesNotMatch(first, /Production types|Project index/)
+  const next = edit(["app/src/view.test.ts", "app/src/prod.ts"])
+  assert.match(next, /Production types/)
+  assert.doesNotMatch(next, /App only|Profile types|API naming/)
+  assert.equal(edit(["app/src/other.ts"]), "")
+})
+
+test("an over-budget or malformed exclusion never broadens the scope of a rule", (t) => {
+  const { fire, put } = fixture(t)
+  for (const [name, pattern] of [
+    ["long", "!" + "x".repeat(220)],
+    ["many", Array(33).fill("a").concat("!file").join(",")],
+    ["incomplete", "!"],
+  ]) {
+    put(".oh-my-codex/rules/" + name + ".md", "---\npaths: [**, " + pattern + "]\n---\nShould stay hidden")
+  }
+  const result = details(fire("PreToolUse", { tool_name: "Edit", tool_input: { path: "file" } }))
+  assert.doesNotMatch(result, /Should stay hidden/)
+  assert.match(result, /coverage incomplete/)
+})
+
+test("rule scope survives byte order marks, inline comments and quoted filename characters", (t) => {
+  const { fire, put } = fixture(t)
+  const rule = (name, header, label) =>
+    put(".oh-my-codex/rules/" + name + ".md", "---\n" + header + "\n---\n" + label)
+  put(".github/instructions/bom.instructions.md", '\ufeff---\r\napplyTo: "**/*.py"\r\n---\r\nPythonHint')
+  rule("hash", 'paths:\n  - "**/*.ts"\n  - "!src/#draft.ts" # work in progress', "PublishedOnly")
+  rule("only", "globs: 'src/#draft.ts' # single file", "DraftOnly")
+  rule("escaped", String.raw`applyTo: "src/\u0023draft.ts"`, "EscapedHash")
+  rule("comment", "alwaysApply: false # manual rule", "ManualOnly")
+  rule("malformed", 'globs: "**/*.ts"\npaths: "!src/*', "BrokenRule")
+  rule("invalid", "alwaysApply: true\nglobs: [unterminated", "InvalidRule")
+  rule("empty", "globs: []", "EmptyRule")
+  assert.doesNotMatch(details(fire("SessionStart")), /PythonHint|ManualOnly|InvalidRule|EmptyRule|DraftOnly/)
+  const edit = (path) => details(fire("PreToolUse", { tool_name: "Edit", tool_input: { path } }))
+  const draft = edit("src/#draft.ts")
+  assert.match(draft, /DraftOnly/)
+  assert.match(draft, /EscapedHash/)
+  assert.match(draft, /coverage incomplete/)
+  assert.doesNotMatch(draft, /PublishedOnly|ManualOnly|BrokenRule|InvalidRule|EmptyRule/)
+  assert.match(edit("src/public.ts"), /PublishedOnly/)
+  assert.match(edit("tools/check.py"), /PythonHint/)
 })
 
 test("unreadable rules cannot hide an edit from verification receipts", (t) => {
@@ -621,6 +740,7 @@ test("the hook binary refuses child edits and delegation when private state is u
 test("recovery restores current claims once, keeps steering separate from authority and skips foreign work", (t) => {
   const f = active(t, "mass ulw prepare a local report. Do not publish.")
   const [first] = f.task("claim", {}, f.bound).assignments
+  f.task("note", { id: "a", attempt: 1, evidence: "PRIVATE_NOTE" }, f.bound)
   f.put("out.txt", "a")
   f.task(
     "evidence",
@@ -639,7 +759,8 @@ test("recovery restores current claims once, keeps steering separate from author
     assert.match(text, /attempt 1/)
     assert.match(text, /Keep local/)
     assert.match(text, /out\.txt/)
-    assert.doesNotMatch(text, /PRIVATE_RAW_OBSERVATION|foreign/)
+    assert.match(text, /work.*detail notepad/)
+    assert.doesNotMatch(text, /PRIVATE_RAW_OBSERVATION|PRIVATE_NOTE|foreign/)
   }
   f.fire("UserPromptSubmit", { prompt: "Only explain the results, do not edit." })
   assert.deepEqual(f.fire("Stop", stop), {})

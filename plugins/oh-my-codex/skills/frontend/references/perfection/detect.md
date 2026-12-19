@@ -1,5 +1,7 @@
 # frontend-detect: the after-build lint
 
+Check `hover-layout-shift` in source and rendered results. Compare pointer hover and keyboard focus against rest. Reserve border width before interaction and keep spacing and type metrics stable. Confirm the result by measuring the control and its neighbors during interaction.
+
 `scripts/detect/` is a typed TypeScript SDK that renders a page and lints what the browser actually drew: contrast against the painted background, the type scale in use, spacing, overflow, decoration tells, and copy tells. The rule logic is ported from the detector of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0, Copyright 2025 Paul Bakaus) plus one reflow check from [changeroa/StyleGallery](https://github.com/changeroa/StyleGallery) (MIT); see `ATTRIBUTION.md` section 7.
 
 It runs after the draft builds and before `$oh-my-codex:visual-qa`. `check-draft-guard.ts` stays the first lint on source; this one needs a rendered page and catches what source cannot show: a 4.2:1 table header in dark mode, an h1 followed by an h3, a heading that wraps one word onto its last line, a card that overflows at 390.

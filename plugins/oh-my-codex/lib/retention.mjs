@@ -1,13 +1,14 @@
 import { spawnSync } from "node:child_process"
-import { opendirSync, readFileSync, readlinkSync, unlinkSync } from "node:fs"
-import { dirname, join, posix, relative, resolve, sep } from "node:path"
+import { opendirSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path"
+import { config } from "./config.mjs"
 import { consumeRetention, requestRetention } from "./decisions.mjs"
 import { getRun, lock } from "./run-store.mjs"
 import { check, digest, read, safePath, slug, stat } from "./storage.mjs"
 
 const state = ".oh-my-codex"
 const evidence = state + "/evidence"
-const days = 30
 const stale = "Evidence or references changed. Preview retention again."
 
 // Bound traversal before sorting. Never return a partial removal list.
@@ -164,8 +165,14 @@ function identity(info) {
 }
 
 // Called under the workflow lock. The preview digest is a selector, never authority.
-export function retention(ctx, args) {
+export function retention(ctx, args, settings, home, authorize) {
   const { root } = ctx
+  const days = settings.retentionDays
+  for (const dir of new Set([home, homedir(), process.env.HOME, process.env.USERPROFILE])) {
+    if (!dir) continue
+    const path = relative(root, realpathSync(dir))
+    check(isAbsolute(path) || path === ".." || path.startsWith(".." + sep), "Cannot sweep a home directory")
+  }
   const key = slug(args.key)
   check(
     Object.keys(args).every((k) => ["key", "action", "remove"].includes(k)),
@@ -175,7 +182,7 @@ export function retention(ctx, args) {
   const run = getRun(root, key)
   check(run, "Unknown run")
   const scope = evidence + "/" + key
-  const manifest = [ctx.project, key]
+  const manifest = [ctx.project, key, days, settings.revision]
   const indexed = tracked(root, scope)
   const { refs, files } = references(root, key, manifest)
   const eligible = [],
@@ -209,7 +216,7 @@ export function retention(ctx, args) {
     for (let part = path.slice(state.length + 1).toLowerCase(); part !== "."; part = posix.dirname(part)) {
       if (refs.has(part)) return "referenced"
     }
-    if (info.mtimeMs > cutoff) return "recent"
+    if (info.mtimeMs >= cutoff) return "recent"
     if (!info.isFile() || !info.size || info.size > 16 * 1024 * 1024) return "unsupported"
   }
 
@@ -228,6 +235,9 @@ export function retention(ctx, args) {
     "Retention preview too large",
   )
   const revision = digest(JSON.stringify([manifest, eligible, protectedFiles]))
+  const current = config(root, home, ctx.model)
+  check(current.retention && current.revision === settings.revision && current.retentionDays === days, stale)
+  authorize()
   const summary = {
     key,
     days,
@@ -252,6 +262,7 @@ export function retention(ctx, args) {
   check(args.remove === revision && eligible.length, stale)
   const removed = []
   for (const item of eligible) {
+    authorize()
     const file = safePath(root, item.path)
     const info = stat(file)
     check(info && identity(info) === item.identity, stale)

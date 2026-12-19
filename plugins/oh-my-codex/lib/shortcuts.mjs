@@ -17,14 +17,32 @@ const memory = {
   search: "search with the requested terms. Check sources and freshness before relying on a result.",
   people:
     "search only approved project notes for the requested public role. No identity graph, personal profiles or history scan.",
-  facts: "list and filter the catalog for kind fact, then read and check the sources of the selected notes.",
+  facts: "list with kind fact, then read and check the sources of the selected notes.",
   agreements:
-    "list and filter the catalog for kind agreement and review pending corrections. Never infer consent from existing notes.",
+    "list with kind agreement and review pending corrections. Never infer consent from existing notes.",
 }
 
 const feedback =
   "Use omo_status detail feedback on the selected run to draft a redacted local report. For a plugin problem, even without a run, record the symptom locally with omo_feedback. Send only to an authorized destination after explicit permission and verify the receipt."
+const side = [
+  "omo-relay",
+  "Use the host's create_side_chat only on an explicit request to open a side chat. It inherits context. Use the user's topic if provided. If unavailable, explain the limitation without forking or messaging another thread.",
+]
 const routes = {
+  btw: side,
+  side,
+  handoff: [
+    "omo-relay",
+    "Use omo_status detail handoff for the selected owned run. Prepare a local summary of progress, verified evidence, open effects and next steps. No send or ownership transfer.",
+  ],
+  goal: [
+    "ulw-loop",
+    "Inspect get_goal when available and omo_loop status for this thread. With no argument report status only. Apply only the user's exact goal action through available Codex controls. On pause or clear stop work and preserve local evidence. Never replace an unrelated goal or infer completion.",
+  ],
+  "stop-continuation": [
+    "continuation",
+    "Stop continuation for this request. Preserve checkpoints and report outstanding workers or host goals separately. Never claim a worker stopped without confirmation.",
+  ],
   feedback: ["feedback", feedback],
   bug: ["feedback", feedback],
   computer: [
@@ -65,7 +83,7 @@ export function shortcuts(requests, settings) {
       settings.disabledSkills.includes(feature) ||
       (["search", "people"].includes(name) && !settings.memoryPolicy.search) ||
       (name === "reflect" && !settings.memoryPolicy.reflection) ||
-      (name === "remote" && !settings.handoff) ||
+      (feature === "omo-relay" && !settings.handoff) ||
       (name === "init" && settings.disabledSkills.includes("onboarding"))
     hints.add(token + " in Codex. " + (disabled ? "Disabled in Oh My Codex settings." : hint))
   }

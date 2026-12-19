@@ -16,7 +16,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { fixture, cli, plugin } from "./fixture.mjs"
 import { desktop } from "./worker-fixture.mjs"
-import { sessionContext } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { sessionContext, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 
 const node = (id, opts = {}) => ({ id, prompt: "Check " + id, ...opts })
 const done = (id, attempt = 1) => ({ id, attempt, evidence: "Verified " + id })
@@ -38,6 +38,54 @@ function retentionFixture(t) {
   const reply = (prompt) => f.fire("UserPromptSubmit", { prompt, turn_id: "answer" })
   return { ...f, path, old, target, retained, retention, reply }
 }
+
+test("evidence age is strictly older than the selected horizon and a project can only extend it", (t) => {
+  const f = retentionFixture(t)
+  const settings = ".codex/oh-my-codex/settings.jsonc"
+  const day = 86_400_000
+  const timestamp = Math.floor(Date.now() / 1000) * 1000
+  t.mock.method(Date, "now", () => timestamp)
+  const age = (days) => utimesSync(join(f.root, f.target), 1, (timestamp - days * day) / 1000)
+  age(30)
+  assert.equal(f.retention().eligible.length, 0)
+  age(31)
+  assert.equal(f.retention().eligible[0].path, f.target)
+  write(f.home, settings, { evidence: { retention_days: 45 } })
+  f.put(".oh-my-codex/settings.jsonc", { evidence: { retention_days: 1 } })
+  assert.equal(f.retention().days, 45)
+  assert.equal(f.retention().eligible.length, 0)
+  f.put(".oh-my-codex/settings.jsonc", { evidence: { retention_days: 60 } })
+  assert.equal(f.retention().days, 60)
+  age(61)
+  const preview = f.retention()
+  f.reply(preview.decision.approve)
+  write(f.home, settings, { evidence: { retention_days: 0 } })
+  assert.throws(() => f.retention({ remove: preview.revision }), /disabled/i)
+  assert.equal(f.call("status", { detail: "controls" }).features.retention, false)
+  assert.ok(existsSync(join(f.root, f.target)))
+})
+
+test("an unreadable or changed retention policy cannot remove a previously approved capture", (t) => {
+  const f = retentionFixture(t)
+  const settings = ".codex/oh-my-codex/settings.jsonc"
+  const { revision, decision } = f.retention()
+  f.reply(decision.approve)
+  for (const policy of [
+    "{",
+    { evidence: null },
+    { evidence: { retention_days: -1 } },
+    { evidence: { retention_days: "0" } },
+    { oh_my_codex: { profile: "missing" } },
+  ]) {
+    write(f.home, settings, policy)
+    assert.throws(() => f.retention({ remove: revision }), /disabled|invalid|unreadable/i)
+  }
+  write(f.home, settings, { evidence: { retention_days: 10 } })
+  assert.throws(() => f.retention({ remove: revision }), /changed|approval/i)
+  assert.ok(existsSync(join(f.root, f.target)))
+  assert.equal(f.retention().days, 10)
+  assert.throws(() => f.workflow("retention", {}, { ...f.bound(), home: f.root }), /home/i)
+})
 
 test("retention previews mixed captures and removes only the approved expired set", (t) => {
   const f = retentionFixture(t)
@@ -218,7 +266,7 @@ test("run keys are idempotent and reject a different objective", (t) => {
 })
 
 test("read the entire notepad after compaction even if new events arrive between pages", (t) => {
-  const { workflow, task, status } = fixture(t)
+  const { workflow, task, status, call } = fixture(t)
   workflow("start", { nodes: [node("a")] })
   task("claim")
   const note = (evidence) => task("note", { id: "a", attempt: 1, evidence })
@@ -227,7 +275,18 @@ test("read the entire notepad after compaction even if new events arrive between
   const { ledgerPage, ledger } = page()
   assert.deepEqual(ledgerPage, { first: 9, last: 58, total: 58, nextBefore: 9 })
   assert.equal(ledger.length, 50)
+  const notes = status({ detail: "notepad" })
+  assert.equal(notes.ledgerPage.total, 56)
+  assert(notes.ledger.every((entry) => entry.event === "note"))
   note("new event")
+  const earlier = status({ detail: "notepad", before: notes.ledgerPage.nextBefore })
+  assert.deepEqual(
+    earlier.ledger.map((entry) => entry.text),
+    Array.from({ length: 6 }, (_, i) => "measurement " + (i + 1)),
+  )
+  for (const ctx of [{ session: "unrelated" }, { child: true }]) {
+    assert.throws(() => call("status", { key: "work", detail: "notepad" }, ctx), /owned|worker/i)
+  }
   const middle = page({ before: ledgerPage.nextBefore, limit: 5 })
   const first = page({ before: middle.ledgerPage.nextBefore })
   assert.equal(first.ledgerPage.nextBefore, null)
@@ -284,6 +343,62 @@ test("only disjoint writers run together, deps unlock without a global barrier",
   task("claim")
   assert.deepEqual(task("complete", done("c")).ready, ["d"])
   assert.match(task("claim").assignments[0].message, /Verified a/)
+})
+
+test("configured graph limits count active and paused runs once, scoped to their lead", (t) => {
+  const f = fixture(t)
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", {
+    task: { dag: { max_nodes_per_run: 2, max_runs_per_session: 1, max_prompt_bytes: 8 } },
+  })
+  f.put(".oh-my-codex/settings.jsonc", { task: { dag: { max_nodes_per_run: 20, max_runs_per_session: 9 } } })
+  const start = (key, nodes = [node("a")], session = f.ctx.session) =>
+    f.workflow("start", { key, nodes }, { session })
+  assert.throws(() => start("size", [node("a"), node("b"), node("c")]), /max_nodes_per_run/)
+  assert.throws(() => start("bytes", [node("a", { prompt: "三三三" })]), /max_prompt_bytes/)
+  const nodes = [node("a", { prompt: "éééé" }), node("b")]
+  assert.equal(start("work", nodes).status, "active")
+  assert.equal(start("work", nodes).status, "active")
+  assert.throws(() => f.workflow("add", { nodes: [node("c")] }), /max_nodes_per_run/)
+  assert.equal(f.status({ detail: "nodes" }).nodes.length, 2)
+  assert.throws(() => start("other"), /max_runs_per_session/)
+  f.workflow("pause")
+  assert.throws(() => start("other"), /max_runs_per_session/)
+  start("foreign", [node("f")], "other-thread")
+  assert.throws(() => f.workflow("resume", {}, { session: "other-thread" }), /max_runs_per_session/)
+  assert.equal(f.status().owned, true)
+  f.workflow("cancel")
+  start("other")
+  f.task("claim", { key: "other" })
+  f.task("complete", { key: "other", ...done("a") })
+  start("last")
+})
+
+test("team limits and wait bounds stay effective in summaries, claims, polls and ledger pages", async (t) => {
+  const f = fixture(t)
+  f.put(".oh-my-codex/settings.jsonc", {
+    task: {
+      team: { max_parallel_members: 1 },
+      wait: { min_ms: 3, default_ms: 7, max_ms: 12 },
+      dag: { history_default_limit: 2, history_max_limit: 3 },
+    },
+  })
+  assert.deepEqual(f.workflow("start", { nodes: [node("a"), node("b")] }).ready, ["a"])
+  assert.equal(f.task("claim", { limit: 32 }).assignments.length, 1)
+  const args = { id: "a", attempt: 1 }
+  for (const note of ["one", "two", "three", "four"]) f.task("note", { ...args, evidence: note })
+  for (const detail of ["notepad", "ledger"]) {
+    const page = f.status({ detail })
+    assert.equal(page.ledger.length, 2)
+    assert.equal(f.status({ detail, limit: 3 }).ledger.length, 3)
+    assert.throws(() => f.status({ detail, limit: 4 }), /limit/i)
+  }
+  const wait = (opts = {}) => f.status({ detail: "wait", id: "a", ...opts })
+  assert.equal((await wait()).timeoutMs, 7)
+  assert.equal((await wait({ timeoutMs: 1 })).timeoutMs, 3)
+  assert.equal((await wait({ timeoutMs: 1200 })).timeoutMs, 12)
+  assert.equal((await wait({ timeoutMs: 0 })).timeoutMs, 0)
+  assert.equal((await wait()).timedOut, true)
+  assert.deepEqual(f.task("complete", done("a")).ready, ["b"])
 })
 
 test("Unicode-equivalent write scopes serialize without changing stored paths", (t) => {
@@ -707,6 +822,28 @@ test("an empty collaboration response needs the exact send and the assigned chil
   )
 })
 
+test("a terminal wait before the first stop preserves only that stop's acknowledgments", (t) => {
+  const f = activePool(t)
+  const lines = ["one", "two"].map((tool_use_id) => {
+    const { send, update } = f.update()
+    const event = { tool_name: "collaborationsend_message", tool_use_id, tool_input: send }
+    f.fire("PreToolUse", event)
+    f.fire("PostToolUse", { ...event, tool_response: { ok: true } })
+    return "OMO ACK " + update.token
+  })
+  f.fire("PostToolUse", {
+    tool_name: "collaborationwait_agent",
+    tool_response: { status: { [f.worker]: { completed: lines[1] } } },
+  })
+  const delivered = () => f.status({ detail: "updates" }).items.map((row) => row.delivered)
+  assert.deepEqual(delivered(), [false, false])
+  assert.throws(() => f.update(), /undelivered/i)
+  for (const last_assistant_message of lines) {
+    f.fire("SubagentStop", { agent_id: "child", last_assistant_message })
+    assert.deepEqual(delivered(), [true, false])
+  }
+})
+
 test("an unacknowledged update expires without a scheduler", (t) => {
   const f = activePool(t)
   const start = Date.now()
@@ -714,6 +851,45 @@ test("an unacknowledged update expires without a scheduler", (t) => {
   f.update({ ttl: 1 })
   t.mock.method(Date, "now", () => start + 1000)
   assert.equal(f.status({ detail: "updates" }).items[0].status, "expired")
+})
+
+test("send results and worker receipts survive every ordering with a terminal wait", (t) => {
+  for (const order of ["wsa", "was", "swa", "saw", "aws", "asw"]) {
+    const f = activePool(t)
+    const { send, update } = f.update()
+    const event = { tool_name: "collaborationsend_message", tool_use_id: "send-" + order, tool_input: send }
+    const receipt = () => f.status({ detail: "updates" }).items[0]
+    f.fire("PreToolUse", event)
+    let sent = false
+    let ack = false
+    for (const step of order) {
+      if (step === "w") {
+        f.fire("PostToolUse", {
+          tool_name: "collaborationwait_agent",
+          tool_response: { status: { [f.worker]: "completed" } },
+        })
+      } else if (step === "s") {
+        sent = true
+        f.fire("PostToolUse", { ...event, tool_response: { ok: true } })
+      } else {
+        ack = true
+        f.fire("SubagentStop", { agent_id: "child", last_assistant_message: "OMO ACK " + update.token })
+      }
+      assert.equal(receipt().delivered, sent && ack, order + " after " + step + " " + receipt().status)
+    }
+  }
+})
+
+test("a failed host send envelope cannot establish delivery with an otherwise valid worker receipt", (t) => {
+  const f = activePool(t)
+  const { send, update } = f.update()
+  const event = { tool_name: "collaborationsend_message", tool_use_id: "denied", tool_input: send }
+  f.fire("PreToolUse", event)
+  f.fire("PostToolUse", { ...event, denied: true, tool_response: { ok: true } })
+  f.fire("SubagentStop", { agent_id: "child", last_assistant_message: "OMO ACK " + update.token })
+  const [receipt] = f.status({ detail: "updates" }).items
+  assert.equal(receipt.delivered, false)
+  assert.equal(receipt.status, "failed")
 })
 
 test("worker bindings cannot inspect private plan or research ledgers", (t) => {

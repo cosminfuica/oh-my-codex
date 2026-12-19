@@ -21,6 +21,8 @@ Record the build or content hash, capture time, viewport, state and scale for ea
 
 ## Capture tools
 
+For each authorized web surface, run the [frontend detector](../frontend/references/perfection/detect.md) with reflow checks when available. Preserve its JSON beside the captures. Resolve errors and warnings on the relevant checklist items, then repeat those checks. On an interactive control compare the box and its neighbors at rest, on pointer hover and on keyboard focus. A `hover-layout-shift` finding warrants a check of border width, spacing and type metrics. If browser automation or the detector is unavailable, exercise the supported checks manually and identify missing measurements.
+
 Resolve `SKILL_DIR` to this installed skill directory. Capture a real terminal transcript and the intended column count. The first helper checks ANSI-stripped visible widths and overflows. For a PNG reference and matching render, the second helper reports pixel differences and spatial hotspots. Check the actual images as well as the numeric result.
 
 ```sh

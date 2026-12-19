@@ -4,6 +4,10 @@ Use only the host's available, permitted agent tools. Obey restrictions on deleg
 
 ## Named Codex workers
 
+Check `dispatchEnabled` and any `dispatchHold` in `omo_status` detail `routes` before using a worker suggestion. Honor `taskLimits` in detail `controls`. Pending starts count against concurrency. A missing handle or an interrupt request alone cannot release a slot. If full, wait for a terminal host result. A host policy hold requires resolution before dispatch. Never change a setting to bypass it.
+
+For isolated assignments, use a separate Codex worktree for each lead. From outside Codex the user can run `node "<plugin>/bin/omc.mjs" launch --worktree`. Verify the checkout, base, required files and settings before starting. Keep runs local to their own checkout. Inspect the delta and recheck the destination before any authorized integration. Preserve interrupted work for review. Never pass a cross-worktree worker handle as proof of this run.
+
 When the tool has `task_name` and `fork_turns`, use the public task name for dispatch. The desktop app can protect the assignment text from hooks. A role marker inside that text can reach the child literally. Treat every `[omo:role:category]` in another guide as shorthand for selecting that role and category here.
 
 1. For a graph, use the `spawn` object returned by `omo_task` after claiming a unit. For a standalone worker use `omo_role` with a role, optional category, unique lowercase task suffix and the full assignment. For a one-shot plan reviewer use only the `spawn` from `omo_plan` action `launch`. This requires user-requested planning and an observed plan file.

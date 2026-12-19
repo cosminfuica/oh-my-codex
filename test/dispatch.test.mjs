@@ -21,6 +21,72 @@ test("Native variant sets the actual launch effort unless reasoning overrides it
   }
 })
 
+test("configured task lanes reserve pending starts until the host observes termination", (t) => {
+  const f = desktop(t)
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", {
+    task: { global_concurrency: 2, default_concurrency: 1, model_concurrency: { ["openai/" + sol]: 2 } },
+  })
+  f.put(".oh-my-codex/settings.jsonc", { task: { global_concurrency: 0, default_concurrency: 0 } })
+  const next = (id, selected = model) => f.pre("omo_explore__quick__" + id, { model: selected })
+  const first = next("a")
+  assert.equal(first.result.permissionDecision, "allow")
+  assert.match(next("b").result.permissionDecisionReason, /model.*limit/i)
+  f.post(first)
+  f.start(first.tool_input.task_name, "lane-a")
+  const second = next("c", sol)
+  assert.equal(second.result.permissionDecision, "allow")
+  assert.match(next("d", sol).result.permissionDecisionReason, /global.*limit/i)
+  f.fire("PostToolUse", {
+    tool_name: "collaborationinterrupt_agent",
+    tool_input: { target: "/root/" + first.tool_input.task_name },
+    tool_response: { ok: true },
+  })
+  assert.match(next("d", sol).result.permissionDecisionReason, /global.*limit/i)
+  f.fire("SubagentStop", { agent_id: "lane-a", status: "interrupted" })
+  assert.equal(next("d", sol).result.permissionDecision, "allow")
+  const active = f.bound().dispatches.filter((job) => !job.terminal)
+  assert.equal(active.length, 2)
+  assert.ok(active.every((job) => job.requestedModel === sol))
+})
+
+test("shared provider limits never guess a provider or override opt-outs", (t) => {
+  const f = setup(t, { task: { provider_concurrency: { codex: 1 } } })
+  assert.equal(f.pre({ task_name: reader }).permissionDecision, "allow")
+  assert.match(f.pre({ task_name: executor, model: sol }).permissionDecisionReason, /provider.*limit/i)
+  assert.match(
+    f.pre({ task_name: "plain", message: "[omo:explore] Investigate" }).permissionDecisionReason,
+    /named/,
+  )
+  for (const task of [{ max_depth: 0 }, { allowedProviders: [] }, { allowedProviders: ["openai"] }]) {
+    f.save({ task })
+    f.put(".oh-my-codex/settings.jsonc", { task: { max_depth: 1 } })
+    assert.equal(f.call("status", { detail: "routes" }, f.ctx()).dispatchEnabled, false)
+    assert.throws(() => f.role("explore", { task_name: "next", task: "Inspect" }), /depth|provider/i)
+    assert.match(f.pre({ task_name: executor }).permissionDecisionReason, /depth|provider/i)
+  }
+})
+
+test("a tighter task policy takes effect between dispatch and the child start", (t) => {
+  const f = desktop(t)
+  const launch = f.pre(reader)
+  f.post(launch)
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", { task: { max_depth: 0 } })
+  assert.match(f.start(reader, "late-reader"), /stop without acting.*max_depth/i)
+  assert.ok(!f.bound().dispatches[0].confirmed)
+  assert.equal(f.edit("late-reader", "index.mjs"), "deny")
+})
+
+test("isolated work never silently falls back to a shared Codex worker", (t) => {
+  const f = setup(t, { task: { isolation: { enabled: true } } })
+  f.put(".oh-my-codex/settings.jsonc", { task: { isolation: { enabled: false } } })
+  const routes = f.call("status", { detail: "routes" }, f.ctx())
+  assert.equal(routes.dispatchEnabled, false)
+  assert.match(routes.dispatchHold, /worktree/)
+  assert.match(f.pre({ task_name: reader }).permissionDecisionReason, /worktree/)
+  f.workflow("start", { nodes: [{ id: "local", prompt: "Check the selected checkout" }] }, f.ctx())
+  assert.equal(f.task("claim", {}, f.ctx()).assignments[0].dispatchHold, routes.dispatchHold)
+})
+
 test("desktop routes a protected assignment without rewriting it and certifies only a bound launch", (t) => {
   const f = desktop(t)
   const call = f.pre(reviewer)

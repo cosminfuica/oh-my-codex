@@ -8,7 +8,7 @@ Use `omo_status` detail `controls` to see effective values. To opt out, set a fe
 | --------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `omo-senpi-disabled`                          | `Codex`                   | Disable this plugin in the client. A running process may persist until the next thread.                  |
 | `omo-senpi-config-startup-disabled`           | `presets`                 | Suppress model-specific startup instructions. Safety and privacy settings are always read.               |
-| `omo-senpi-model-profile-disabled`            | `profiles`                | Disable interactive routing selection and weighted routing. Explicit pins still apply.                   |
+| `omo-senpi-model-profile-disabled`            | `profiles`                | Disable lead profiles and weighted worker routing. Explicit worker pins still apply.                     |
 | `omo-senpi-bundled-skills-disabled`           | `skills`                  | Disable bundled skill expansion in this plugin. The host owns discovery.                                 |
 | `omo-senpi-skill-commands-disabled`           | `commands`                | Suppress forwarded command guidance. Whole-workflow keyword recognition has its own control.             |
 | `omo-senpi-native-badge-disabled`             | `progress`                | Suppress the automatic progress line. Manual inspection remains available.                               |

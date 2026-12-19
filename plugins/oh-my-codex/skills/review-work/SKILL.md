@@ -5,6 +5,8 @@ description: "Audit an implemented change against its original requirements with
 
 # Gate review
 
+For changes to queues, locks, retries or shared state across awaits, trace callback ordering, cancellation and ownership. Exercise both orders with a deterministic test. In projects using formal models, check the relevant model and invariants against the change. Flag missing coverage or an invariant weakened to pass a check.
+
 Read [the manual QA matrix and gate rubric](references/review.md). Review only the requested change. Reuse earlier artifacts only if the underlying files and relevant execution context are unchanged. Keep one independent gate reviewer when delegation is allowed.
 
 Recover the agreed outcome, constraints and acceptance criteria. Inspect the base, staged and unstaged diffs, new files, directly affected callers, tests and user documentation. Record any pre-existing failures separately. Review-only requests remain read-only.

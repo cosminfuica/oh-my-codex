@@ -51,6 +51,7 @@ function item(ctx, key, settings) {
     total: Object.values(counts).reduce((s, n) => s + n, 0),
     ready: run.ready.length,
     running: counts.running ?? 0,
+    active: progress.active.map((id) => slug(id)),
     blocked: (counts.blocked ?? 0) + (counts.failed ?? 0),
     pendingStops: run.workersToStop?.length ?? 0,
     next: next.id ? { id: slug(next.id), action: next.action } : { hold: next.hold },
@@ -156,7 +157,7 @@ export function fallbackHint(state, event, settings) {
     return
   }
   job.fallbackShown = true
-  const canAdvise = !settings.personas.agents.architect?.disable && settings.allowedModels === undefined
+  const canAdvise = !settings.personas.agents.architect?.disable && !settings.restricted
   return [
     "OMO observed a technical launch failure. Check the original attempt, host stop and any partial work.",
     job.claimed && job.routing?.alternatives?.length

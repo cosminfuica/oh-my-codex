@@ -18,6 +18,7 @@ const cases = [
 function workerSettings(set) {
   return {
     oh_my_codex: { allowed_models: [luna, sol, parent] },
+    task: { global_concurrency: 5, default_concurrency: 2, model_concurrency: { [luna]: 1 } },
     agents: {
       explore: {
         models: [
@@ -97,6 +98,7 @@ export async function desktopChecks(harness) {
   const results = []
   for (const [index, batch] of [cases, [["explore", "quick", luna, "high"]]].entries()) {
     writeFileSync(settings, JSON.stringify(workerSettings(index)))
+    assert.equal((await call("omo_status", { detail: "controls" })).taskLimits.global, 5)
     const rows = []
     for (const [i, [role, category, model, effort]] of batch.entries()) {
       const task = "Inspect disposable item " + index + "_" + i + "."

@@ -255,18 +255,31 @@ test("rename records files outside its first snapshot and asks the server again 
   assert.equal(get("vendor/c.ts"), "void better\n")
 })
 
-for (const failure of ["cancellation", "transport error"]) {
+for (const failure of ["cancellation", "transport error", "directory cancellation"]) {
   test(`language server exit is awaited after ${failure}`, { timeout: 8000 }, async (t) => {
     const { ctx, root, home, put } = setup(t)
     put("main.go", "package main\n")
-    const cancel = failure === "cancellation"
+    const cancel = failure !== "transport error"
+    const page = failure === "directory cancellation"
+    if (page) {
+      put("pkg/main.go", "package sample\n")
+      put("pkg/other.go", "package sample\n")
+    }
     write(
       home,
       "gopls",
       `#!${process.execPath}
 process.on("SIGTERM", () => {})
 setTimeout(() => process.exit(1), 12000)
-process.stdin.once("data", () => {
+let started = false
+process.stdin.on("data", (chunk) => {
+  if (${page} && chunk.includes('"initialize"')) {
+    const body = JSON.stringify({jsonrpc: "2.0", id: 1, result: { capabilities: { diagnosticProvider: {} } }})
+    process.stdout.write("Content-Length: " + Buffer.byteLength(body) + "\\r\\n\\r\\n" + body)
+    return
+  }
+  if (started || (${page} && !chunk.includes("textDocument/diagnostic"))) return
+  started = true
   const fs = require("node:fs")
   fs.writeFileSync("starting", String(process.pid))
   fs.renameSync("starting", "pid")
@@ -283,7 +296,9 @@ process.stdin.once("data", () => {
     process.env.PATH = home
     try {
       await assert.rejects(
-        language(ctx, "lsp_symbols", { filePath: "main.go", scope: "document" }, controller.signal),
+        page
+          ? language(ctx, "lsp_diagnostics", { filePath: "pkg" }, controller.signal)
+          : language(ctx, "lsp_symbols", { filePath: "main.go", scope: "document" }, controller.signal),
         cancel ? { name: "AbortError" } : /Invalid LSP response size/,
       )
       const pid = Number(readFileSync(join(root, "pid"), "utf8"))
@@ -358,6 +373,69 @@ test("stdio refuses project executables, private inputs and overrides of profile
   write(home, ".codex/oh-my-codex/settings.json", { "[codex]": { oh_my_codex: { lsp: false } } })
   for (const [name, args] of requests) call(name, args, /disabled/i)
   assert.deepEqual(state(), before)
+})
+
+test("one diagnostic page shares a server but never reuses it across requests or after errors", (t) => {
+  const f = setup(t)
+  const { home, put } = f
+  for (const id of ["a", "b", "c", "d", "e"]) put("pkg/" + id + ".go", "package sample\n")
+  write(
+    home,
+    "gopls",
+    `#!${process.execPath}
+const fs = require("node:fs")
+const events = process.env.HOME + "/events"
+const log = (event) => fs.appendFileSync(events, process.pid + " " + event + "\\n")
+const reply = (id, result) => {
+  const body = JSON.stringify({jsonrpc: "2.0", id, result})
+  process.stdout.write("Content-Length: " + Buffer.byteLength(body) + "\\r\\n\\r\\n" + body)
+}
+let bytes = Buffer.alloc(0)
+const texts = new Map()
+process.stdin.on("data", (chunk) => {
+  bytes = Buffer.concat([bytes, chunk])
+  while (true) {
+    const end = bytes.indexOf("\\r\\n\\r\\n")
+    if (end < 0) return
+    const size = Number(bytes.toString("utf8", 0, end).slice("Content-Length: ".length))
+    if (bytes.length < end + 4 + size) return
+    const {id, method, params} = JSON.parse(bytes.toString("utf8", end + 4, end + 4 + size))
+    bytes = bytes.subarray(end + 4 + size)
+    if (method === "initialize") {
+      log("start")
+      reply(id, {capabilities: {diagnosticProvider: {}}})
+    } else if (method === "textDocument/didOpen") {
+      texts.set(params.textDocument.uri, params.textDocument.text)
+    } else if (method === "textDocument/diagnostic") {
+      const {uri} = params.textDocument
+      log("diagnose")
+      const position = {line: 0, character: 0}
+      const error = {message: "broken", severity: 1, range: {start: position, end: position}}
+      const text = texts.get(uri)
+      reply(id, text === "malformed" ? null : {kind: "full", items: text === "broken" ? [error] : []})
+    } else if (method === "shutdown") reply(id, null)
+    else if (method === "exit") {
+      log("stop")
+      process.exit(0)
+    }
+  }
+})
+`,
+  )
+  chmodSync(join(home, "gopls"), 0o700)
+  const run = (error) => stdio(f, home)("diagnostics", { filePath: "pkg" }, error)
+  const events = () => readFileSync(join(home, "events"), "utf8").trim().split("\n")
+  const count = (event) => events().filter((line) => line.endsWith(" " + event)).length
+  assert.equal(run().errorCount, 0)
+  assert.equal(count("diagnose"), 5)
+  assert.equal(count("start"), 1)
+  assert.equal(count("stop"), 1)
+  put("pkg/e.go", "broken")
+  assert.equal(run().diagnostics[0].file, "pkg/e.go")
+  put("pkg/a.go", "malformed")
+  run(/Incomplete diagnostic/)
+  assert.equal(count("start"), 3)
+  assert.equal(count("stop"), 3)
 })
 
 test("stdio rejects malformed diagnostic replies and recovers with an approved server", async (t) => {

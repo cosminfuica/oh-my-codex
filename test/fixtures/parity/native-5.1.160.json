@@ -1,0 +1,20 @@
+{
+  "base": "5.1.132",
+  "release": {
+    "version": "5.1.160",
+    "revision": "b907628c195c8cb5fce59bbe242f6298c53fca7e",
+    "senpi": "2026.12.19-8",
+    "extensionDigest": "8b9d30b4b0314b2785438d2a214972cd22b5f4d319e4fc1618d2259d07ab9c61",
+    "astDigest": "0bcf663e56e3813c8b6b9f5afbc0d7d2e94af34694a18d58f03ddabddb4b60b6"
+  },
+  "insertions": [
+    ["task", "events", "session_shutdown", 4, "task"],
+    ["thread", "tools", "thread_restart", 6, "thread"]
+  ],
+  "followup": {
+    "version": "5.1.162",
+    "revision": "0127ab7510740b761336aeba45b404a02112020c",
+    "senpi": "2026.12.19-10",
+    "extensionDigest": "df41c58b0311b08c64014b04aefeb0b4910389a4bc83a7fbc5336c185571b0bb"
+  }
+}

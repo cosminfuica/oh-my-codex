@@ -28,7 +28,7 @@ import { observeDecision, publishDenial } from "./decisions.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
 import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
-import { editStamp, patchInfo, projectRules } from "./rules.mjs"
+import { editStamp, matchingRules, patchInfo, reference } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
 import { commentFeedback } from "./comments.mjs"
 import { graphCheck, readGuidance } from "./handoffs.mjs"
@@ -48,8 +48,9 @@ import { liveClaim, syncClaims } from "./worker-claim.mjs"
 import { observeVerdict } from "./plan-dispatch.mjs"
 import { observeCheck, observeCompletion } from "./memory/learning.mjs"
 import { matchWorker, prepareWorker, workerRecall } from "./memory/recall.mjs"
-import { reference, currentRun, sessionGuidance } from "./session-guidance.mjs"
+import { currentRun, sessionGuidance } from "./session-guidance.mjs"
 import { stop } from "./stop.mjs"
+import { observeNotepad } from "./recovery.mjs"
 import { workerFeedback } from "./feedback.mjs"
 import { clearRetry, missingResult, observeShell } from "./feedback-signals.mjs"
 import { fallbackHint, progressHint, recordActivity } from "./overview.mjs"
@@ -99,31 +100,6 @@ function editInfo(root, input = {}) {
   return patchInfo(root, typeof text === "string" ? text : "", input)
 }
 
-function matchingRules(ctx, state, files, agent) {
-  if (!files.length) return ""
-  const budget = {}
-  const seen = new Set(state.rules)
-  const fresh = []
-  for (const rule of projectRules(ctx.root, files, budget)) {
-    const key = digest(JSON.stringify([agent, rule]))
-    if (seen.has(key)) continue
-    if (JSON.stringify([...fresh, rule]).length > 4800) {
-      budget.incomplete = true
-      break
-    }
-    fresh.push(rule)
-    seen.add(key)
-  }
-  state.rules = [...seen].slice(-100)
-  return [
-    reference("Matching OMO rules", fresh),
-    budget.incomplete &&
-      "Rule coverage incomplete. Inspect applicable CONTEXT.md and .oh-my-codex/rules files directly.",
-  ]
-    .filter(Boolean)
-    .join("\n")
-}
-
 function editFeedback(ctx, state, event, settings, plugin) {
   if (
     /^(?:(?:collaboration|multi_agent_v1)(?:[.:/]|__)?)?wait_agent$|^multi_agent_v1(?:[.:/]|__)?wait$/.test(
@@ -164,6 +140,7 @@ function editFeedback(ctx, state, event, settings, plugin) {
   if (event.tool_name === "Bash") {
     const command = event.tool_input?.command
     if (typeof command !== "string") return []
+    if (settings.keywords && !settings.disabledSkills.includes("ultrawork")) observeNotepad(state, event)
     if (settings.checks && !event.agent_id) observe(ctx, state, event)
     const hint = !event.agent_id && observeCheck(ctx, state, event, settings)
     if (
@@ -397,7 +374,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
           : noAction
       if (!output.decision && event.agent_id) {
         if (state.children) state.children = state.children.filter((id) => id !== event.agent_id)
-        if (!failure && !job?.terminal && !job?.revoked) {
+        if (!failure && !job?.stopped && !job?.revoked && (!job?.terminal || job.status === "stopped")) {
           if (
             settings.feedback &&
             !settings.invalid &&

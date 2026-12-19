@@ -1,6 +1,6 @@
 # Oh My Codex
 
-The Oh My Codex **0.7.2 candidate** adapts **OMO Native** workflows from [oh-my-openagent 5.1.132](https://github.com/code-yeongyu/oh-my-openagent/tree/8917105d166d7290ae9d0faa288b307af469d183/packages/omo-senpi) for OpenAI models. It packages locally maintained GPT presets, agent prompts, planning and execution skills, a goal loop, review guards and evidence checks. Codex runs the model and its agents. The plugin runs locally with Node.
+Oh My Codex **0.8.1** brings [OMO Native 5.1.162](https://github.com/code-yeongyu/oh-my-openagent/tree/0127ab7510740b761336aeba45b404a02112020c/packages/omo-senpi) workflows to Codex. Ask for `ulw` to implement and verify a change, `ulw-plan` to design one, or `mass ulw` to coordinate dependent work. Codex runs the model and its agents. The plugin supplies 30 skills, 12 lifecycle hooks, a local workflow ledger and 22 tools on four local servers.
 
 **Standalone since 0.2.0.** The [plugin directory](plugins/oh-my-codex) includes the complete runtime. It never launches OMO, reads its settings or checks for upstream updates. Installing, updating or removing OMO leaves Oh My Codex unchanged. Fresh installations work with built-in defaults. Optional personal settings live in `~/.codex/oh-my-codex/settings.jsonc` and project files live under `.oh-my-codex/`.
 
@@ -10,7 +10,7 @@ The Oh My Codex **0.7.2 candidate** adapts **OMO Native** workflows from [oh-my-
 
 With Git, Node.js 22.14+ and a Codex CLI that supports plugins and hooks on your PATH, run these commands from any directory. No manual clone, `npm install`, OMO runtime or extra model credentials are required.
 
-**Use a disposable Codex profile while 0.7.2 is under review.** If you already use a local checkout, the first command switches the marketplace source to GitHub. [Pause and back up your work before upgrading](docs/operations.md#upgrade-and-rollback).
+**For an unpublished candidate, [install from this checkout](#install-from-this-checkout) in a disposable profile.** The GitHub commands install the published source. If you already use a local checkout, the first command switches the marketplace source to GitHub. [Pause and back up your work before upgrading](docs/operations.md#upgrade-and-rollback).
 
 ```sh
 codex plugin marketplace add cosminfuica/oh-my-codex
@@ -38,9 +38,13 @@ The terminal doctor checks local files and configuration. After reviewing hooks,
 
 **Upgrading from 0.6.x?** The 0.6.1 candidate failed [authorization checks](docs/operations.md#decisions-and-evidence-retention). In 0.6.2, restoring an old run could revive a [stale worker assignment](docs/operations.md#upgrade-and-rollback), and [filtered Node tests](docs/coverage.md#reading-the-evidence) could produce misleading receipts.
 
+Before replacing an active version, pause work and verify worker stops. For versions with `omo_status` detail `restart`, inspect outstanding callbacks and file changes first. [Upgrade and rollback](docs/operations.md#upgrade-and-rollback) explains the recovery checks.
+
 ## Choose worker settings
 
-A fresh specialist can use its own prompt, listed Codex model and reasoning effort. See [worker profiles and desktop verification](docs/dispatch.md) for a settings example and fallback order. With trusted hooks, ask “Use fresh Explore and Gate Reviewer workers with my configured profiles. Verify their public OMO receipts and report the model and effort for each.” The lead should check the returned handles against `omo_status` detail `workers` and the app's settings. A role preview alone creates no worker.
+For a new lead, preview a [model profile](docs/dispatch.md#select-the-lead-model) with `npm run omc -- --model-profile geeky-heavy`. Use `npm run omc -- launch geeky-heavy` from a terminal to start Codex in this checkout. For another project run the installed CLI by absolute path from that project.
+
+Run `npm run omc -- doctor --models` to preview all roles and categories. From a bound thread, `omo_status` detail `routes` also knows the lead model. A fresh specialist can use its own prompt, listed Codex model and reasoning effort. See [worker profiles and desktop verification](docs/dispatch.md) for a settings example and fallback order. With trusted hooks, ask “Use fresh Explore and Gate Reviewer workers with my configured profiles. Verify their public OMO receipts and report the model and effort for each.” The lead should check the returned handles against `omo_status` detail `workers` and the app's settings. A role preview alone creates no worker.
 
 ## Remember project decisions
 
@@ -82,11 +86,13 @@ The 30 [packaged skills](plugins/oh-my-codex/skills) include [chat handoff](plug
 
 Use `stop` or `pause` to disarm continuation. For a durable handoff, ask the lead to pause the run, account for workers and report the run key. Resume by key in the same project. Resume a native loop in its original thread.
 
+For an owned run, use `omo_status` detail `notepad` to read notes. Use the [dashboard](docs/operations.md#monitor-a-team) to follow a run in the terminal or explore its dependencies in a local HTML file.
+
 ## What matches OMO
 
 The [implementation map](docs/native.md) identifies source modules, Codex adaptations and limits. It includes the [agent dispatch contract](plugins/oh-my-codex/skills/ultrawork/references/agents.md), [workflow protocol](plugins/oh-my-codex/skills/ultrawork/references/runs.md) and [goal loop](plugins/oh-my-codex/skills/ulw-loop/SKILL.md). The [settings and state guide](docs/operations.md) covers private role settings, opt-outs, project files, permissions and recovery. The `omo_*` tool names and `[omo:role]` markers refer to this plugin's own handlers.
 
-**Current output comparison is inconclusive.** The [0.6.0 diagnostic](docs/coverage.md#reading-the-evidence) covered only a staged Codex workflow. Comparative quality for 0.7.2 remains unmeasured. Two earlier single-agent tasks against Native 5.1.118 using the `gpt-6.3-astra` label at `high` passed 33 of 33 checks on each client. The first Codex run had two denied checkpoint writes. The second completed the workflow. The upstream model snapshot behind the Native proxy was unverified. See [the historical comparison, source patches and caveats](test/benchmark/README.md).
+[Six signed-in CLI pairs](docs/cli-comparison.md) compared a frozen 0.8.0 test build with OMO Native 5.1.162. Both passed 33 independent coding checks and returned the expected values for all 30 structured fields. The candidate returned strict JSON on four of four tasks and OMO on two. The clients used different provider routes. General output parity, multi-agent quality and later changes to the candidate remain outside that sample. See the [earlier measurements](docs/coverage.md#reading-the-evidence) for other host and quality results.
 
 ## Verify the checkout
 

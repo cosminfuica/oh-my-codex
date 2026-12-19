@@ -2,6 +2,7 @@ import { check } from "./storage.mjs"
 import { calibration, categoryPrompt, rolePrompt } from "./prompts.mjs"
 import { resolveSkills } from "./skills.mjs"
 import { resolveRouting } from "./routing.mjs"
+import { leadProfiles } from "./model-profiles.mjs"
 import { launchArgs, taskSuffix } from "./dispatch-name.mjs"
 import { buildSubagentPrompt, dependencyBrief, readGuidance } from "./handoffs.mjs"
 
@@ -175,6 +176,29 @@ export function workerProfile(request, settings, parent) {
   return { ...p, ...route }
 }
 
+// Use the dispatch resolver without exposing personal prompts or granting a review.
+export function routes(settings, parent) {
+  function preview(request) {
+    try {
+      const { routing } = workerProfile(request, settings, parent)
+      return routing
+    } catch (error) {
+      return { unavailable: error.message }
+    }
+  }
+  const agents = Object.keys({ ...roles, ...settings.personas.agents })
+  return {
+    parent: parent ?? null,
+    lead: leadProfiles(settings),
+    dispatchEnabled: settings.tasks && !settings.taskLimits.hold,
+    ...(settings.taskLimits.hold && { dispatchHold: settings.taskLimits.hold }),
+    agents: Object.fromEntries(agents.map((role) => [role, preview({ role })])),
+    categories: Object.fromEntries(
+      Object.keys(categories).map((category) => [category, preview({ category })]),
+    ),
+  }
+}
+
 // Named Native agents receive their identity and instructions before the
 // task. Category workers receive the task followed by the category appendix.
 export function workerMessage(p, task, options = {}) {
@@ -198,7 +222,7 @@ export function workerMessage(p, task, options = {}) {
 
 export function brief(node, run, settings, model) {
   const p = workerProfile(node, settings, model)
-  const { loaded, missing } = resolveSkills(node.skills, settings.disabledSkills)
+  const { loaded, missing } = resolveSkills(node.skills, settings)
   const tag = node.skills.length ? `[skills:${node.skills.join(",")}] ` : ""
   const fallback = [
     loaded.length &&
@@ -231,6 +255,7 @@ export function brief(node, run, settings, model) {
     dependencyHash: dependencies?.hash,
     skillDigests: loaded.map(({ name, sha256 }) => ({ name, sha256 })),
     missingSkills: missing,
+    ...(settings.taskLimits.hold && { dispatchHold: settings.taskLimits.hold }),
     spawn,
     dispatch: `${p.marker} ${tag}${assignment}\n[claim:${spawn.task_name}]`,
     message: workerMessage(p, [fallback, assignment].filter(Boolean).join("\n\n")),

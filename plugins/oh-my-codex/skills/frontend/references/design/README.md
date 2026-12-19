@@ -10,9 +10,9 @@ Restraint with a visible hierarchy. The brief's primary action is the one promin
 ## Two layers, one from each
 
 - **Layer A, taste skills (12 files, named `-skill.md` or `imagegen-`):** how to execute. Discipline, spacing, motion physics, anti-slop guardrails, output completeness.
-- **Layer B, design systems (70 brand files):** what it looks like. Concrete colour, type, and component tokens for one brand.
+- **Layer B, design systems (153 brand and style files):** what it looks like. Concrete colour, type, and component tokens for the selected direction.
 
-`_INDEX.md` lists all 83 with mood-to-brand mappings and stacking rules; read it when routing is not obvious. Most non-trivial tasks load one from each layer. For a brand or style outside the curated set, or when the user says "Open Design", use the nexu-io/open-design library (https://github.com/nexu-io/open-design), 150+ design systems, as the expanded library; this file keeps routing discipline, the `DESIGN.md` gate, and execution quality.
+`_INDEX.md` lists these references with mood-to-brand mappings and stacking rules; read it when routing is not obvious. Most non-trivial tasks load one from each layer. For a brand or style outside the curated set, or when the user says "Open Design", use the nexu-io/open-design library (https://github.com/nexu-io/open-design), 150+ design systems, as the expanded library; this file keeps routing discipline, the `DESIGN.md` gate, and execution quality.
 
 ## Phase 0: Design System Gate (before routing, before any UI code)
 

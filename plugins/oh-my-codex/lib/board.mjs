@@ -5,6 +5,7 @@ import { teamPage } from "./team.mjs"
 function tasks(ctx, run, settings) {
   const rows = []
   let cursor, revision
+  let edges = 0
   do {
     const page = teamPage(ctx, { key: run.key, detail: "dag", cursor, revision }, settings.concurrency)
     check(
@@ -30,7 +31,9 @@ function tasks(ctx, run, settings) {
       )
       row.count += dependsOn.length
       check(row.count <= 1000, "Too many dependencies")
-      row.deps.push(...dependsOn.slice(0, 8 - row.deps.length).map((dep) => slug(dep)))
+      edges += dependsOn.length
+      const limit = edges <= 8192 ? dependsOn.length : Math.max(0, 8 - row.deps.length)
+      row.deps.push(...dependsOn.slice(0, limit).map((dep) => slug(dep)))
     }
     cursor = page.nextCursor
   } while (cursor !== null)
@@ -61,10 +64,24 @@ function cells(row) {
     return `<td data-label="Done">${row.completed} / ${row.total}</td>
       <td>${row.running} running · ${row.ready} ready · ${row.blocked} blocked</td><td data-label="Next step">${nextStep(row)}</td>`
   }
-  const deps =
-    row.deps.join(", ") +
-    (row.count > row.deps.length ? " and " + (row.count - row.deps.length) + " more" : "")
+  const deps = row.deps.slice(0, 8).join(", ") + (row.count > 8 ? " and " + (row.count - 8) + " more" : "")
   return `<td data-label="Attempt">${row.attempt || "—"}</td><td data-label="Depends on">${deps || "None"}</td>`
+}
+
+function dependencyMap(rows, next) {
+  const count = rows.reduce((n, row) => n + row.count, 0)
+  if (!count) return ""
+  if (count > 8192) {
+    return "<p>This run exceeds the map limit of 8,192 dependencies. Use the DAG pages in omo_status for the complete list.</p>"
+  }
+  const ids = new Map(rows.map(({ id }, index) => [id, index]))
+  const edges = rows.map((row) => row.deps.map((id) => ids.get(id)))
+  const index = ids.get(next.id) ?? rows.findIndex((row) => row.count)
+  return `<section class="panel map" hidden aria-label="Explore dependencies" data-edges='${JSON.stringify(edges)}' data-index="${index}">
+<div><h2>Depends on</h2><div class="links"></div></div>
+<div class="selected"><label>Selected task<select></select></label><span aria-live="polite"></span></div>
+<div><h2>Unlocks</h2><div class="links"></div></div>
+</section>`
 }
 
 const filters = `
@@ -83,6 +100,38 @@ form.addEventListener("input", () => filter(form.elements.query.value.trim().toL
 form.addEventListener("reset", () => filter())
 form.hidden = false
 filter()
+const map = document.querySelector(".map")
+if (map) {
+  const edges = JSON.parse(map.dataset.edges)
+  const children = edges.map(() => [])
+  edges.forEach((deps, i) => deps.forEach(parent => children[parent].push(i)))
+  const select = map.querySelector("select")
+  const [before, after] = map.querySelectorAll(".links")
+  function button(i, status) {
+    const node = document.createElement("button")
+    node.type = "button"
+    node.textContent = select.options[i].text
+    node.className = "jump"
+    if (status) node.append(" ", rows[i].cells[1].firstElementChild.cloneNode(true))
+    node.addEventListener("click", () => { show(i); select.focus() })
+    return node
+  }
+  function show(i) {
+    select.selectedIndex = i
+    map.querySelector("[aria-live]").replaceChildren(rows[i].cells[1].firstElementChild.cloneNode(true))
+    for (const [group, indexes] of [[before,edges[i]], [after,children[i]]]) {
+      group.replaceChildren(...(indexes.length ? indexes.map(index => button(index,true)) : ["None"]))
+      group.scrollTop = 0
+    }
+  }
+  rows.forEach((row,i) => {
+    select.add(new Option(row.cells[0].textContent))
+    row.cells[0].replaceChildren(button(i))
+  })
+  select.addEventListener("change", () => show(select.selectedIndex))
+  show(Number(map.dataset.index))
+  map.hidden = false
+}
 `
 
 export function board(ctx, settings, runs, key, unreadable) {
@@ -142,6 +191,7 @@ ${key ? `<div class="next">${badge(runs[0].status)} Next step · ${nextStep(runs
 ${total ? `<div class="meter"><div class="ring" style="--pct:${percent}%"><b>${percent}%</b></div>${done} of ${total} ${total === 1 ? "task" : "tasks"} complete</div>` : ""}
 </section>
 ${unreadable ? `<p>Unreadable run records omitted · ${unreadable}</p>` : ""}
+${key ? dependencyMap(rows, runs[0].next) : ""}
 ${
   rows.length
     ? `
@@ -190,6 +240,17 @@ button:hover { background:#e4efe8 }
 :focus-visible { outline:3px solid #2164b7; outline-offset:2px }
 output { margin-left:auto; padding-bottom:11px }
 .panel { background:white; overflow:hidden; border:1px solid #d6dfdb; border-radius:14px }
+.map:not([hidden]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:44px; margin-top:20px; padding:22px; align-items:center }
+.map h2,.selected label { font-size:14px; font-weight:600; color:#526662; margin:0 0 6px }
+.selected { padding:16px; border-radius:12px; background:#edf6f1; position:relative }
+.selected select { width:100%; min-width:0; color:#163631; font-weight:600 }
+.selected::before,.selected::after { content:"→"; color:#517c6d; font-size:24px; position:absolute; top:50%; transform:translate(-50%,-50%); left:-22px }
+.selected::after { left:calc(100% + 22px) }
+.links { max-height:192px; overflow:auto; color:#526662 }
+.jump { color:#176153; border:0; height:auto; font-size:15px; font-weight:600; padding:4px 0; text-align:left; overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:3px }
+.links .jump { display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; padding:7px; text-decoration:none; border-top:1px solid #e1e9e5; border-radius:0 }
+.links .badge { flex:none }
+.links :focus-visible { outline-offset:-3px }
 table { width:100%; text-align:left; border-spacing:0 }
 th,td { padding:15px 20px; vertical-align:middle }
 thead { background:#e8eeea; color:#475e58 }
@@ -204,6 +265,9 @@ tbody tr:hover { background:#f7faf8 }
 .stopping,.paused { color:#77420a; background:#ffedd2 }
 footer { margin:22px 0 36px }
 @media(max-width:780px) {
+  .map:not([hidden]) { grid-template-columns:minmax(0,1fr); padding:18px; gap:32px }
+  .selected::before,.selected::after { content:"↓"; top:-16px; left:50% }
+  .selected::after { top:calc(100% + 16px) }
   .hero { padding:24px; flex-direction:column; align-items:start }
   .meter { display:flex; align-items:center; gap:14px; max-width:100% }
   .ring { width:72px; height:72px; margin:0; flex:none }

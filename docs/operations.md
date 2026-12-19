@@ -2,7 +2,7 @@
 
 ## Optional settings
 
-The [configuration reader](../plugins/oh-my-codex/lib/config.mjs) works with no settings files. It checks `$CODEX_HOME/oh-my-codex/settings.jsonc` (normally `~/.codex/oh-my-codex/settings.jsonc`) and then `.oh-my-codex/settings.jsonc` in the active workspace. It falls back to `settings.json` within each directory. It supports JSON strings, comments and trailing commas. Layers inside each file apply in order, from top level through `"[native]"` to `"[codex]"`. The OpenCode layer is ignored.
+The [configuration reader](../plugins/oh-my-codex/lib/config.mjs) works with no settings files. It checks `$CODEX_HOME/oh-my-codex/settings.jsonc` (normally `~/.codex/oh-my-codex/settings.jsonc`) and then `.oh-my-codex/settings.jsonc` in the active workspace. It falls back to `settings.json` within each directory. It supports JSON strings, comments and trailing commas. Layers inside each file apply in order, from top level through `"[native]"` to `"[codex]"`. A personal `oh_my_codex.profile` can select [named overlays](dispatch.md#inspect-or-select-a-named-profile). The OpenCode layer is ignored.
 
 These are independent files. There is no automatic import, synchronization or fallback to another host's settings, sessions or executables. Use `npm run omc -- doctor` in this checkout to check which files are present and which reasoning grades apply. It reports names of customized roles without printing their prompts.
 
@@ -45,25 +45,27 @@ The following optional layer shows the defaults. Merge only the settings you wan
 
 Use `omo_status` with `{"detail":"controls"}` for current features, disabled skills, listed models, routing and a settings revision. A project can narrow personal opt-outs. Set a boolean under `oh_my_codex` to `false` to suppress the associated operation.
 
-| Setting                               | Scope                                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `skills`, `commands`                  | Packaged skill expansion and guidance for commands forwarded in user text. Codex controls its own menus.      |
-| `tasks`, `profiles`                   | Worker dispatch and project routing. Cancellation, pause and essential cleanup remain available.              |
-| `progress`, `reminders`, `fallback`   | Progress lines, planning reminders and technical failure suggestions.                                         |
-| `feedback`, `handoff`                 | Local reports. `feedback` also controls [default local incident capture](feedback.md). No automatic transfer. |
-| `retention`, `decisions`              | Evidence cleanup and new decision requests. Pending decisions keep their original conditions.                 |
-| `comments`, `attribution`             | Optional external comment checks and explicitly requested Git attribution.                                    |
-| `ast`, `remote`, `lsp`, `diagnostics` | Optional integrations and diagnostic operations. See [server controls](#mcp-servers).                         |
+| Setting                               | Scope                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `skills`, `commands`                  | Packaged skill expansion and guidance for commands forwarded in user text. Codex controls its own menus.        |
+| `tasks`, `profiles`                   | Worker dispatch, lead profiles and project routing. Cancellation, pause and essential cleanup remain available. |
+| `progress`, `reminders`, `fallback`   | Progress lines, planning reminders and technical failure suggestions.                                           |
+| `feedback`, `handoff`                 | Local reports. `feedback` also controls [default local incident capture](feedback.md). No automatic transfer.   |
+| `retention`, `decisions`              | Evidence cleanup and new decision requests. Pending decisions keep their original conditions.                   |
+| `comments`, `attribution`             | Optional external comment checks and explicitly requested Git attribution.                                      |
+| `ast`, `remote`, `lsp`, `diagnostics` | Optional integrations and diagnostic operations. See [server controls](#mcp-servers).                           |
 
 Only a personal `oh_my_codex.activity: true` enables per-thread counts of observed events, failed tools and available model usage. A project can turn it off. A disabled overview hides those counts and the next processed event clears the tally. Counts can omit actions the client did not report. They exclude commands, arguments and response bodies. This is separate from task evidence and from the host's own policies.
 
 ### Change project routing
 
+For a future [lead launch](dispatch.md#select-the-lead-model), preview `{"action":"configure","configuration":{"modelProfile":"geeky-normal"}}`. Review the returned `target`. With the user's authorization, apply it using the same revision procedure as for workers below. `modelProfile: "reset"` restores the selection from settings. Change only one of `modelProfile` or `routing` at a time. Both preferences live in the same project file. Neither operation changes an active Codex model.
+
 1. Preview with `omo_workflow` and `{"action":"configure","configuration":{"routing":"weighted"}}`. Choose `inherit` for the lead's model or `reset` for the policy from settings. These are project preferences for subsequent worker requests.
 2. If the user requested the change, send the same choice with `"apply":true` and the preview's `"revision"` inside `configuration`. This writes only `.oh-my-codex/routing.json`. Check `effective` and re-read controls. A different turn, modified profile or repeated apply can invalidate the preview. Preview again after a hold.
 3. Check the actual dispatch separately. Model availability, explicit pins, limits and host approval still apply. No action changes the active lead or grants permission to retry a refused tool.
 
-The Native default records claim verdicts quietly. To request reminders about unsupported statements and flag them in gate-review assignments, set `oh_my_codex.claim_receipt_nudge` to `true` in the personal file. This flag leaves required evidence checks in place. `github_cli_reminder.enabled: false` suppresses the GitHub hint. `disabled_skills` accepts a list of names to suppress plugin-side command, mode and assignment expansion. Codex may still display an installed skill in its own catalog.
+The Native default records claim verdicts quietly. To request reminders about unsupported statements and flag them in gate-review assignments, set `oh_my_codex.claim_receipt_nudge` to `true` in the personal file. This flag leaves required evidence checks in place. `github_cli_reminder.enabled: false` suppresses the GitHub hint. `disabled_skills` accepts a list of names to suppress plugin-side command, mode and assignment expansion. Use `enabled_skills` for an explicit list of permitted skills. An empty list disables expansion. Each applied list narrows the previous one, and any disable wins. The `git-master` alias maps to `git`. This affects command pointers, worker assignments and plugin hints. Codex may still display an installed skill in its own catalog.
 
 For example, the following personal settings raise the effort of the search worker and add a review instruction. Edit only the relevant keys if the profile already has overrides. Keep the personal file private. No provider, API key or model path belongs here.
 
@@ -120,11 +122,11 @@ Use the [language skill](../plugins/oh-my-codex/skills/lsp-setup/SKILL.md) only 
 
 For JavaScript and TypeScript, both the CLI helper and MCP disable automatic type acquisition in TypeScript 7 and `typescript-language-server`. They set `npm_config_offline=true` only for TypeScript subprocesses. Missing local type declarations can affect results. Use the project's approved compiler check when needed. These settings do not sandbox project code.
 
-Directory diagnostics inspect up to 32 supported files per page. Supported dotfiles are included. A directory walk skips protected names, symlinks, hidden directories, `node_modules`, `vendor`, `build`, `target` and `dist`. The `excluded` summary counts skipped entries and names up to ten non-private examples relative to the selected directory. Any exclusion prevents a passing receipt. Check other in-scope sources individually. Discovery stops at 5,000 entries, 4 MiB per file or 128 MiB of supported sources. Repeat the request with `nextCursor` as `cursor` and the same `severity` and `revision` until the cursor disappears. Restart after a change. Individual pages, filtered or truncated output and push-only diagnostics cannot certify a clean check. Errors hidden by a severity filter still count. Symbol and reference results are capped at 200. `lsp_rename` previews by default. Applying a rename requires a matching preview in the same turn, `apply: true` and a live, writable thread. It accepts text edits within the workspace, up to 64 files, 4 MiB each and 16 MiB total. It rejects resource operations and linked files. Before asking the server, it records the content of the workspace's supported sources. If the edits reach a file outside that record, for example in a skipped directory or past the first 5,000 entries of a large workspace, it records that file and asks the server again. It rejects an edit to a file that changed after it was recorded. Cancelling a request still stops the language server. Both rename and AST mutations invalidate earlier verification. Recheck the affected sources before relying on them.
+Directory diagnostics inspect up to 32 supported files per page. Files using the same server share one process within the page. A new request starts fresh processes and each request waits for its servers to exit, including on cancellation. Supported dotfiles are included. A directory walk skips protected names, symlinks, hidden directories, `node_modules`, `vendor`, `build`, `target` and `dist`. The `excluded` summary counts skipped entries and names up to ten non-private examples relative to the selected directory. Any exclusion prevents a passing receipt. Check other in-scope sources individually. Discovery stops at 5,000 entries, 4 MiB per file or 128 MiB of supported sources. Repeat the request with `nextCursor` as `cursor` and the same `severity` and `revision` until the cursor disappears. Restart after a change. Individual pages, filtered or truncated output and push-only diagnostics cannot certify a clean check. Errors hidden by a severity filter still count. Symbol and reference results are capped at 200. `lsp_rename` previews by default. Applying a rename requires a matching preview in the same turn, `apply: true` and a live, writable thread. It accepts text edits within the workspace, up to 64 files, 4 MiB each and 16 MiB total. It rejects resource operations and linked files. Before asking the server, it records the content of the workspace's supported sources. If the edits reach a file outside that record, for example in a skipped directory or past the first 5,000 entries of a large workspace, it records that file and asks the server again. It rejects an edit to a file that changed after it was recorded. Cancelling a request still stops the language server. Both rename and AST mutations invalidate earlier verification. Recheck the affected sources before relying on them.
 
 ## Upgrade and rollback
 
-For a local marketplace upgrade from 0.5.1 to the 0.7.2 candidate, use one Codex profile throughout. The checkout, installed cache and processes in an open thread can all differ.
+For a local marketplace upgrade to the 0.8.1 candidate, use one Codex profile throughout. The checkout, installed cache and processes in an open thread can all differ.
 
 In 0.6.2, restoring a public run after a handoff could revive a previous Lead's assignment. On a transfer with private storage, 0.6.3 records the new Lead and a unique transfer ID under `PLUGIN_DATA/ownership/`, keyed by workspace root and run key. The public run must match both values. A CLI without that private record cannot verify a transferred run.
 
@@ -132,10 +134,10 @@ An interruption can leave the private record ahead of the public run. On a misma
 
 Maintainers can first rehearse the CLI state transition with `node .agents/skills/verify-oh-my-codex/verify.mjs --rev <trusted-commit> upgrade`. Replace the placeholder with a trusted previous release commit. This separate, opt-in check runs its code on disposable state and tests a paused run, malformed ledger and restoration. Verify the actual installation and hook trust separately.
 
-1. **Pause and inventory.** In the original thread record the run key and current attempts. Pause with `omo_workflow`, inspect outstanding workers and reconcile any pending external effects. Confirm the old Lead and all writers have stopped. Preserve the current plugin version, digest and matching marketplace source. Save a private backup of the project's `.oh-my-codex/`, the plugin's `PLUGIN_DATA` including [memory and identity files](memory.md#storage-and-recovery), personal plugin settings and any uncommitted project work. Verify the backup before proceeding.
-2. **Install.** Check `codex plugin marketplace list` for the local source. With the reviewed 0.7.2 checkout at that registered location, run `codex plugin add oh-my-codex@oh-my-codex`. Keep the old source separately. Avoid overwriting edits in a working checkout. From the new checkout run `npm run verify:installed`. Resolve missing or unexpected files before trusting commands.
-3. **Review and verify.** Inspect the twelve [hook declarations](../plugins/oh-my-codex/hooks/hooks.json) under `/hooks` or **Settings → Hooks**. Review changed or untrusted hooks individually. Run `npm run verify:installed -- --runtime --strict`. Require matching 0.7.2 digests, enabled and trusted hooks and matching enabled catalogs. A new version may start with no trusted hooks. Do not copy trust hashes across releases.
-4. **Open a fresh thread.** In the intended project, check that the onboarding skill and hook paths point to the 0.7.2 cache, then run onboarding and check the [active tools](#inspection-and-recovery). An older thread can retain earlier skills, hooks and servers after strict verification passes. The `omo_memory` action `preview` is also present in 0.6.0 and cannot identify the running version. Check the keyed ledger, evidence, current files, outstanding decisions and [next action or hold](#run-status-and-handoffs) before resuming the paused run by key. Inspect note status separately. Never infer worker termination or approval from a restored checkpoint.
+1. **Pause and inventory.** In a bound Lead with 0.8.0 or later, call `omo_status` with `{"detail":"restart"}` first. `workers_active` or `stop_pending` calls for reconciling handles and waiting for final callbacks. `already_current` compares plugin bytes only. `unknown_runtime` needs a check in the owning thread. For `reopen_required`, finish the checks below and use [same-thread resume](../plugins/oh-my-codex/skills/omo-relay/SKILL.md) when supported. This call never restarts Codex or sends messages. In the original thread record the run key and current attempts. Pause with `omo_workflow`, inspect outstanding workers and reconcile any pending external effects. Confirm the old Lead and all writers have stopped. Preserve the current plugin version, digest and matching marketplace source. Save a private backup of the project's `.oh-my-codex/`, the plugin's `PLUGIN_DATA` including [memory and identity files](memory.md#storage-and-recovery), personal plugin settings and any uncommitted project work. Verify the backup before proceeding.
+2. **Install.** Check `codex plugin marketplace list` for the local source. With the reviewed 0.8.1 checkout at that registered location, run `codex plugin add oh-my-codex@oh-my-codex`. Keep the old source separately. Avoid overwriting edits in a working checkout. From the new checkout run `npm run verify:installed`. Resolve missing or unexpected files before trusting commands.
+3. **Review and verify.** Inspect the twelve [hook declarations](../plugins/oh-my-codex/hooks/hooks.json) under `/hooks` or **Settings → Hooks**. Review changed or untrusted hooks individually. Run `npm run verify:installed -- --runtime --strict`. Require matching 0.8.1 digests, enabled and trusted hooks and matching enabled catalogs. A new version may start with no trusted hooks. Do not copy trust hashes across releases.
+4. **Open a fresh thread.** In the intended project, check that the onboarding skill and hook paths point to the 0.8.1 cache, then run onboarding and check the [active tools](#inspection-and-recovery). An older thread can retain earlier skills, hooks and servers after strict verification passes. The `omo_memory` action `preview` is also present in 0.6.0 and cannot identify the running version. Check the keyed ledger, evidence, current files, outstanding decisions and [next action or hold](#run-status-and-handoffs) before resuming the paused run by key. Inspect note status separately. Never infer worker termination or approval from a restored checkpoint.
 5. **Roll back if necessary.** On corrupt state, conflicting identity, disclosure of a revoked note or lost proof, stop writes. Preserve the failed state and newer edits separately. With all clients and writers stopped, return the registered source to the saved release and repeat the plugin add command. Restore only compatible plugin and project state from the matching backup, retaining newer work for reconciliation. Never feed an older runtime unverified newer ledgers or restore spent approvals. Review that release's hooks and verify against its checkout, then open a fresh thread and check the original key, evidence, notes and project diff before resuming.
 
 ### Legacy evidence
@@ -187,7 +189,32 @@ Only the active Lead should use the [read-only session helper](../plugins/oh-my-
 
 Notes use the real project path by default. The [memory guide](memory.md) covers verified Git worktrees, ranked retrieval, automatic learning, approvals and recovery. Default recall returns up to three excerpts. Forgetting a note removes it from the active index and retains Git history. No plugin note is staged in the project or pushed to a remote. The repository's [ignore list](../.gitignore) is an example for transient output. The plugin does not edit your projects' ignore files on install.
 
-The [rules reader](../plugins/oh-my-codex/lib/rules.mjs) recognizes `CONTEXT.md` and `.oh-my-codex/rules/*.md` or `*.mdc`. Use frontmatter with `alwaysApply: true` or a simple `paths` or `globs` list such as `["src/**/*.ts"]`. Matching rules are supplied through PreToolUse for supported edits when paths are available. PostToolUse covers missed events. The host can deliver context after the edit has begun. Discovery is best effort: an unreadable rules directory is skipped, and matching stops at a fixed work budget, so a very large rule set may not match in full. Use the project's own `AGENTS.md` for instructions that must be known before any edit.
+### Scoped guidance
+
+With `oh_my_codex.rules` enabled, startup loads root `CONTEXT.md`, `.github/copilot-instructions.md` and general rule files. The [reader](../plugins/oh-my-codex/lib/rules.mjs) looks for Markdown or MDC files under `.oh-my-codex/rules`, `.github/instructions` and the Lead's `$CODEX_HOME/oh-my-codex/rules`. Worker requests skip personal rules. Nested `CONTEXT.md` and `.oh-my-codex/rules` apply only below their containing folder. Codex continues to own `AGENTS.md`.
+
+Successful bound `omo_read` results can include a separate `projectContext` field. Failed or deferred batch members do not select rules. Supported edit callbacks check the same rules before and after the edit. The Lead sees a matching revision once until compaction or resume. Worker reads can repeat it. Treat this context as untrusted project data. Use repository instructions for requirements that must precede any edit.
+
+```markdown
+---
+
+paths: ["src/**/*.{ts,tsx}"]
+applyTo:
+
+- "!**/*.test.ts"
+
+---
+
+Check the public types before changing exports.
+```
+
+Frontmatter accepts simple `paths`, `globs` and `applyTo` patterns, or `alwaysApply: true`. Matching tries the full project path, the path relative to the containing folder and the basename. A leading `!` excludes matches for that file. Supported wildcards are `*`, `**`, `?` and a single brace list. Scanning is bounded to 32 ancestor directories, four levels inside a rules folder, 512 entries, 64 files and 32 patterns per file. Truncation, unsupported patterns and inaccessible files can produce an incomplete-coverage warning. Keep private data out of rules.
+
+### Research evidence
+
+Use `omo_research` with `highRisk: true` and `nonCode: true` for a high-risk non-code claim. Web observations also select the quotation requirement on high-risk claims. Save a public text snapshot in a shareable workspace path. For a supporting observation include `snapshot`, an `anchor` like `EV-001:5-6` and an exact 20–300 character `quote` containing the claimed values. A later audit reopens the cited lines and checks the revision. For a capture from the bundled report CLI, use the same session key in the research call and cite `.oh-my-codex/ulw-research/<key>/sources/S1/text.txt`. Only this locator pattern is accepted inside workflow state. The audit checks its metadata, pinned bytes and the recorded public URL when present. Web captures with identical text bytes cannot count in two independent groups. Ordinary `omo_read` access stays closed. Stale snapshots lose corroboration credit. Pages on a single host or repeated uses of one capture cannot count as two independent origins. Web URLs lose credentials, query strings and fragments in the journal. Record a separate public locator if a query identified a particular record.
+
+Review contrary evidence and untrusted-content warnings. The verified share limits the grade to A at 90%, B at 75%, C at 60%, D at 40% and F below that. Eligibility still requires support, counter-search and any required independent corroboration and resolution. A mechanical match cannot establish independence or truth.
 
 ## Decisions and evidence retention
 
@@ -195,13 +222,17 @@ For a pending task requiring a decision, the bound Lead calls `omo_workflow` wit
 
 The unpublished 0.6.1 candidate could leave [worker access](../test/worker-authorization.test.mjs) active after withdrawal or commit a [queued claim or resume](../test/workflow-authorization.test.mjs) after a host veto or interruption. To withdraw a scoped approval, send its exact `deny` string alone in the original thread. After withdrawal, a host veto, interruption or claim expiry, stop affected work. Inspect keyed status and the ledger for queued changes. [Interrupt outstanding workers in Codex](dispatch.md#check-the-desktop-handoff) and confirm they stopped before reassigning their files. Revocation cannot undo earlier effects. Inspect partial changes and require fresh authorization before restarting the task.
 
-No background cleanup runs. For a completed, settled run preview `omo_workflow` with `{"action":"retention","key":"run-export"}`. Inspect `eligible`, `protected`, bytes and the exact revision. Only recognized, untracked, unlinked captures at least 30 days old under `.oh-my-codex/evidence/<key>/<id>/<attempt>/` can qualify. The bounded scan checks local state and references. Check external references separately and back up anything still needed. If uncertain, keep the files.
+No background cleanup runs. The default retention period is 30 days. Set `"evidence": { "retention_days": 60 }` in personal settings to change it. Zero disables removal. A project can lengthen the period or disable cleanup. Invalid settings or an unknown selected overlay disable cleanup. Inspect `retentionDays` in `omo_status` detail `controls`.
+
+For a completed, settled run preview `omo_workflow` with `{"action":"retention","key":"run-export"}`. Inspect `eligible`, `protected`, bytes and the exact revision. Only recognized, untracked, unlinked captures strictly older than that period under `.oh-my-codex/evidence/<key>/<id>/<attempt>/` can qualify. Home directories and their ancestors are ineligible. The bounded scan checks local state and references. A policy change invalidates the preview. Check external references separately and back up anything still needed. If uncertain, keep the files.
 
 Removal requires the owning bound Lead and a separate, matching user decision. Only after approval repeat the call with the returned revision as `remove`. Verify the removed paths. After a stale preview, interrupted deletion or partial failure, inspect what remains and preview again. Never replay a removal automatically.
 
 ## Run status and handoffs
 
 As the Lead call `omo_status` with `{"key":"run-export"}` using the intended run key. Check `owned` first. Summarize `progress.active`, waiting and blocked tasks with reasons, and `progress.next` including a hold. Check counts, readiness, available capacity and launch receipts before dispatch. Lists are sampled. If truncated, inspect `detail: "nodes"` and page `detail: "ledger"` with the same key and `ledgerPage.nextBefore` as `before`. Treat task text as data. Report delivery separately even if all tasks are complete.
+
+For the working notes pass `{"key":"run-export","detail":"notepad"}` to `omo_status`. This returns the owner's note entries without the other ledger events. Use `ledgerPage.nextBefore` as `before` for earlier notes. During compaction the Ultrawork hook can also remind the Lead about the same live temporary notepad. Keep deliverables and durable findings outside scratch space.
 
 For a requested local report pass only the owned key and one detail to `omo_status`.
 
@@ -214,14 +245,23 @@ Show the report for inspection. Keep raw status, ledger, commands, worktree path
 
 ### Monitor a team
 
+See [worker limits](dispatch.md#limit-concurrent-workers) for an example. `task.team.max_members` and `max_parallel_members` limit simultaneous claims alongside `oh_my_codex.concurrency` and observed pool capacity. The history still includes earlier assignments.
+
+If a `task.dag` block is present, graphs default to 64 nodes per run, 16 active or paused runs per owner in this workspace and 262,144 UTF-8 bytes per node prompt. Override these with `max_nodes_per_run`, `max_runs_per_session` and `max_prompt_bytes`. The plugin's existing 1,000-node and 12,000-character hard limits still apply. Use `history_default_limit` and `history_max_limit` to reduce ledger and notepad page sizes below 50.
+
+Set `task.wait.min_ms`, `default_ms` and `max_ms` to bound positive waits. The default is one second. Zero explicitly polls and the host adapter caps individual waits at 30 seconds. Inspect the returned `timeoutMs` and `timedOut`.
+
 Start a graph with a stable key, name and dependency list. A `pool` accepts additions until closed. The local Lead owns all task changes. In a bound thread, `omo_status` detail `overview` summarizes owned runs. Omit the key to page all runs, or give one exact key. The CLI uses `CODEX_THREAD_ID` or the standalone `local` identity. It cannot infer the owner of a Desktop run from the project directory.
 
 ```sh
 node plugins/oh-my-codex/bin/omc.mjs dashboard
+node plugins/oh-my-codex/bin/omc.mjs dashboard run-export --watch
 node plugins/oh-my-codex/bin/omc.mjs dashboard run-export --html > progress.html
 ```
 
-Open the resulting file locally and filter by task ID or state. Regenerate it after changes. Keep project identifiers private. A snapshot of all runs displays up to 1,000 owned runs. A named view previews eight dependencies per task and counts the rest.
+The watch command samples every half second and prints changed summaries, including up to five active IDs. It exits when the run leaves active status, the bound thread is interrupted or vetoed, or you stop the command. No server starts. Use the ledger for a complete event history.
+
+Open the HTML file locally and filter by task ID or state. For a named run with up to 8,192 dependency edges, select a task to inspect its direct prerequisites and dependents. Choose a neighboring task to follow its branch. Larger graphs retain the table and paged DAG access. Regenerate it after changes. Keep project identifiers private. A snapshot of all runs displays up to 1,000 owned runs. A named view previews eight dependencies per task and counts the rest.
 
 | Request on an owned key             | Result                                                                                                                                                                                                                                                              |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -262,7 +302,7 @@ For other effects use one stable public slug for each distinct action. Keep that
 
 ## Inspection and recovery
 
-`npm run verify:installed` queries Codex's plugin, skill and hook catalogs and compares each bundled file with the local cache. Require both `complete` and `trusted`. The first checks local source and version, cache identity, enabled skill paths, hook declarations and declared MCP servers. The second checks that returned hooks are enabled and trusted or managed. Expect twelve hooks for 0.7.2. Use `npm run verify:installed -- --strict` to fail on missing trust. This inspection leaves trust untouched and starts no model turn. Check the running tools with `omo_status` and the onboarding skill in a new thread.
+`npm run verify:installed` queries Codex's plugin, skill and hook catalogs and compares each bundled file with the local cache. Require both `complete` and `trusted`. The first checks local source and version, cache identity, enabled skill paths, hook declarations and declared MCP servers. The second checks that returned hooks are enabled and trusted or managed. Expect twelve hooks for 0.8.1. Use `npm run verify:installed -- --strict` to fail on missing trust. This inspection leaves trust untouched and starts no model turn. Check the running tools with `omo_status` and the onboarding skill in a new thread.
 
 For a live process check, request only `{"detail":"runtime"}` from `omo_status` in the intended chat. Compare `startup.digest` and the current file `digest` to the verified release. If `stale` is true, start a fresh process. This diagnostic can run before workspace binding and exposes no thread, project or profile data. The standalone CLI returns disk identity only. Check hook trust and actual behavior separately.
 
@@ -281,11 +321,16 @@ Run the following examples at the root of the plugin checkout. To inspect anothe
 
 ```sh
 npm run omc -- doctor
+npm run omc -- --version
+npm run omc -- --list-models luna
+npm run omc -- --list-tips
 npm run omc -- help workflow
 npm run omc -- status
 npm run omc -- role '{"role":"explore"}'
 npm run omc -- help task
 ```
+
+Use `-h` or `--help` for tool arguments and `-v` or `--version` for the package version. `--list-models [filter]` lists eligible GPT model IDs and efforts in the local catalog. An empty list can indicate missing or stale catalog data. Use `doctor --models` for role-specific selections. `--list-tips` shows the invocation and description of each enabled packaged skill. These commands start no model turn.
 
 The CLI accepts a JSON argument or `-` for JSON on stdin. Standalone calls use `CODEX_THREAD_ID` when available and otherwise the session `local`. They do not inherit Codex's live permission state or automatically bind a thread. Use the MCP tools inside Codex for workflow ownership, live plan review, notes and automatic continuation.
 

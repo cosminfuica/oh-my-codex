@@ -167,6 +167,7 @@ export function detect(input, requests = userRequests(input), bound = binding(in
 }
 
 export function wantsStop(text) {
+  if (/^\s*(?:please\s+)?\/goal\s+(?:pause|clear)[.!]?\s*$/i.test(text)) return true
   return /^\s*(?:please\s+)?(?:\/?stop[- ]continuation|stop|cancel|pause|abort|stop working)(?:\b|$)/i.test(
     text,
   )

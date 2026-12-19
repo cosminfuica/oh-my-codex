@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { check, digest, locked, string } from "./storage.mjs"
 import { commit, getRun, lock, log } from "./run-store.mjs"
-import { targetJob } from "./worker-lifecycle.mjs"
+import { hostFailure, targetJob } from "./worker-lifecycle.mjs"
 import { verifierRoles } from "./roles.mjs"
 import { ready } from "./graph.mjs"
 
@@ -148,7 +148,7 @@ export function prepareUpdate(ctx, run, node, args) {
   return { send: { target: worker, message }, update: { ...update, status: "pending", delivered: false } }
 }
 
-function updates(run) {
+function updates(run, waitingForHost = false) {
   const table = new Map()
   for (const entry of run.ledger) {
     if (entry.event === "update") table.set(entry.token, { ...entry, status: "pending" })
@@ -169,7 +169,7 @@ function updates(run) {
     else if (
       ["paused", "cancelled"].includes(run.status) ||
       n?.attempt !== row.attempt ||
-      !active(n, row.worker, row.status === "received")
+      !active(n, row.worker, waitingForHost || row.status === "received")
     ) {
       row.status = "undelivered"
     }
@@ -180,6 +180,7 @@ function updates(run) {
 const send = /^(?:(?:collaboration|multi_agent_v1)(?:[.:/]|__)?)?send_message$/
 
 function sendResult(event) {
+  if (hostFailure(event)) return "failed"
   let response = event.tool_response
   // Codex 0.178 emits an empty completion for collaboration sends, with no queue receipt.
   if (response === "" && event.tool_name === "collaborationsend_message") return "awaiting-ack"
@@ -216,7 +217,7 @@ export function observeUpdate(state, event) {
   if (
     !job?.claimed ||
     !job.confirmed ||
-    (job.terminal && !(post && job.status === "stopped")) ||
+    (job.terminal && !((post || stop) && job.status === "stopped")) ||
     job.revoked ||
     job.failure ||
     (stop ? job.worker !== event.agent_id : job.handle !== input.target)
@@ -228,7 +229,7 @@ export function observeUpdate(state, event) {
     if (!run?.pool || run.session !== state.session || ["paused", "cancelled"].includes(run.status)) return
     const node = run.nodes.find((n) => n.id === job.id && n.attempt === job.attempt)
     if (
-      !active(node, job.handle, post) ||
+      !active(node, job.handle, post || stop) ||
       node.launch.tool !== job.tool ||
       node.launch.child !== job.worker
     ) {
@@ -237,7 +238,7 @@ export function observeUpdate(state, event) {
     const before = run.ledger.length
     const lines = stop ? new Set(event.last_assistant_message?.split(/\r?\n/)) : null
     const sha256 = stop ? null : digest(input.message)
-    for (const row of updates(run)) {
+    for (const row of updates(run, post || stop)) {
       if (row.id !== node.id || row.attempt !== node.attempt || row.worker !== job.handle) continue
       let status
       if (stop) {

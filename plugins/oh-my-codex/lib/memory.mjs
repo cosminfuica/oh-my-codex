@@ -7,7 +7,7 @@ import { scope } from "./memory/identity.mjs"
 import { updateMemory } from "./memory/learning.mjs"
 import { sensitive, stale } from "./memory/note.mjs"
 import { rank, rebuild, similar } from "./memory/rank.mjs"
-import { preview, expiredPreview } from "./memory/onboarding.mjs"
+import { preview, expiredPreview, understand } from "./memory/onboarding.mjs"
 import { exportNote } from "./memory/transfer.mjs"
 import { walkthrough } from "./memory/walkthrough.mjs"
 import { reviewQueue } from "./memory/review.mjs"
@@ -57,6 +57,7 @@ function active(ctx, write) {
 
 export function memory(ctx, args, settings) {
   const { action } = args
+  check(!args.candidates || action === "understand", "Use candidates only with understand")
   check(
     args.bundle === undefined || ["preview", "propose"].includes(action),
     "Only preview or propose a transfer",
@@ -111,7 +112,10 @@ export function memory(ctx, args, settings) {
     target.settings.memory && ctx.data,
     "Project memory is disabled or no plugin data directory is available",
   )
-  if (writing || ["health", "preview", "rebuild", "onboarding", "export", "browse"].includes(action)) {
+  if (
+    writing ||
+    ["health", "preview", "understand", "rebuild", "onboarding", "export", "browse"].includes(action)
+  ) {
     check(policy.valid !== false, "Memory disabled until privacy settings are valid")
   }
   // Git can outlive a policy change or a host interruption. Check again
@@ -121,7 +125,8 @@ export function memory(ctx, args, settings) {
     const fresh = scope(ctx, config(ctx.root, ctx.home, ctx.model), args.workspaceOnly)
     check(
       fresh.settings.memory &&
-        (action !== "onboard" || !fresh.settings.disabledSkills.includes("onboarding")) &&
+        (!["onboard", "understand"].includes(action) ||
+          !fresh.settings.disabledSkills.includes("onboarding")) &&
         target.project === fresh.project &&
         target.stamp === fresh.stamp &&
         fresh.settings.recall === target.settings.recall &&
@@ -179,7 +184,7 @@ function browse(ctx, repo, all, key) {
 function inspect(ctx, target, args, turn) {
   const { action } = args
   const policy = target.settings.memoryPolicy
-  if (["preview", "health", "rebuild", "export", "browse"].includes(action)) {
+  if (["preview", "understand", "health", "rebuild", "export", "browse"].includes(action)) {
     check(ctx.hostBound && turn, "An active Codex lead turn is required")
   }
   if (action === "onboarding") return walkthrough(target)
@@ -197,7 +202,10 @@ function inspect(ctx, target, args, turn) {
     all = notes(repo)
     check(repo && !repo.changed(), "Memory changed during read. Retry in the active turn.")
   }
+  if (args.kind && ["list", "search"].includes(action)) all = all.filter((n) => n.kind === args.kind)
   switch (action) {
+    case "understand":
+      return understand({ ctx: target, repo, all }, args, turn)
     case "browse":
       return browse(target, repo, all, args.key)
     case "export":

@@ -7,6 +7,17 @@ import { check, digest, read, safePath, slug, stat } from "./storage.mjs"
 const root = fileURLToPath(new URL("../skills/", import.meta.url))
 export const skillAlias = (name) => (name === "git-master" ? "git" : name)
 
+export function skillTips(disabledSkills) {
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !disabledSkills.includes(entry.name))
+    .map(({ name: id }) => {
+      const text = read(root, slug(id, "skill") + "/SKILL.md", 131_072)
+      const description = text?.match(/^description: (".*")\r?$/m)?.[1]
+      check(description, "Missing bundled skill description: " + id)
+      return { id, text: "$oh-my-codex:" + id + " — " + JSON.parse(description) }
+    })
+}
+
 // Codex owns its slash-command menu. Handle Native spellings only when the
 // host delivers the command as user text, never an embedded path or example.
 export function commandSkill(prompt) {
@@ -77,14 +88,17 @@ function hashes(name, text, budget) {
 // Only package-owned files are safe to expand in an installed hook. A
 // repository or a caller cannot substitute an arbitrary file or override a
 // reviewer. Other skills stay with the host's discovery and trust mechanism.
-export function resolveSkills(names = [], disabled = []) {
+export function resolveSkills(names = [], { disabledSkills = [], enabledSkills } = {}) {
   check(Array.isArray(names) && names.length <= 16, "Supply up to 16 skill names")
   const budget = referenceBudget()
   const loaded = [],
     missing = []
   for (const raw of new Set(names.map(skillAlias))) {
     const name = slug(raw, "skill")
-    check(!disabled.includes(name), "Disabled OMO skill: " + name)
+    check(
+      !disabledSkills.includes(name) && (!enabledSkills || enabledSkills.includes(name)),
+      "Disabled OMO skill: " + name,
+    )
     const file = name + "/SKILL.md"
     const text = read(root, file, 131_072)
     if (text === null) {
@@ -111,7 +125,7 @@ export function resolveSkills(names = [], disabled = []) {
   return { loaded, missing }
 }
 
-export function assignmentSkills(assignment, disabled) {
+export function assignmentSkills(assignment, settings) {
   if (!assignment.startsWith("[skills:")) return assignment
   const tag = assignment.match(/^\[skills:([^\]\r\n]{1,1400})\]\s*/)
   check(tag, "Malformed skills marker. Use [skills:programming,debugging]")
@@ -119,7 +133,7 @@ export function assignmentSkills(assignment, disabled) {
   check(task, "Supply the task after the skills marker")
   const { loaded, missing } = resolveSkills(
     tag[1].split(",").map((n) => n.trim()),
-    disabled,
+    settings,
   )
   const hint = missing.length
     ? `Host skills requested: ${missing.join(", ")}. Use authorized Codex skill discovery for these names and disclose any missing skill.\n\n`

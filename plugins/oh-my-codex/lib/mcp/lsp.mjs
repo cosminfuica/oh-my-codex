@@ -85,26 +85,32 @@ async function diagnose(ctx, target, args, signal, request, settings) {
     errorCount = 0
   const initial = canRun(ctx)
   let incomplete = excluded.total > 0 || files.length !== all.length || filter !== "all"
+  const clients = new Map()
   const run = async (file) => {
-    const reply = await request(ctx.root, { file, action: "diagnostics" }, signal, settings)
+    const reply = await request(ctx.root, { file, action: "diagnostics" }, signal, settings, clients)
     check(Array.isArray(reply.result), "Missing language server diagnostics")
     if (reply.incomplete) incomplete = true
     return { file, items: reply.result }
   }
-  for (let i = 0; i < files.length; i += 3) {
-    signal.throwIfAborted()
-    canRun(ctx)
-    const batch = await Promise.allSettled(files.slice(i, i + 3).map(run))
-    for (const result of batch) {
-      if (result.status === "rejected") throw result.reason
-      const { file, items } = result.value
-      for (const diagnostic of items) {
-        severities.add(diagnostic.severity)
-        if (diagnostic.severity === 1) errorCount++
-        if (filter !== "all" && diagnostic.severity !== severity.indexOf(filter)) continue
-        if (++totalDiagnostics <= 200) diagnostics.push({ file, diagnostic })
+  try {
+    for (let i = 0; i < files.length; i += 3) {
+      signal.throwIfAborted()
+      canRun(ctx)
+      const batch = await Promise.allSettled(files.slice(i, i + 3).map(run))
+      for (const result of batch) {
+        if (result.status === "rejected") throw result.reason
+        const { file, items } = result.value
+        for (const diagnostic of items) {
+          severities.add(diagnostic.severity)
+          if (diagnostic.severity === 1) errorCount++
+          if (filter !== "all" && diagnostic.severity !== severity.indexOf(filter)) continue
+          if (++totalDiagnostics <= 200) diagnostics.push({ file, diagnostic })
+        }
       }
     }
+  } finally {
+    const sessions = await Promise.allSettled(clients.values())
+    await Promise.all(sessions.map((s) => s.status === "fulfilled" && s.value.client.stop()))
   }
   signal.throwIfAborted()
   check(

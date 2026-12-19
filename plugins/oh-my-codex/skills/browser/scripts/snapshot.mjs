@@ -1,6 +1,7 @@
 import { config } from "../../../lib/config.mjs"
 import { readSource } from "../../../lib/mcp/read.mjs"
 import { check, digest, string } from "../../../lib/storage.mjs"
+import { webContent } from "../../../lib/web-content.mjs"
 
 // Only read a supplied workspace export. Never fetch URLs, run scripts or write a receipt.
 export function snapshot(skill, search) {
@@ -26,6 +27,7 @@ export function snapshot(skill, search) {
     console.log(
       JSON.stringify({
         live: false,
+        ...webContent(text),
         revision,
         matches: matches.slice(0, 20),
         truncated: matches.length > 20,

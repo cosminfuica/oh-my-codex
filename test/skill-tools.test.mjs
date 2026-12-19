@@ -17,6 +17,60 @@ import { execution } from "./fixtures/skills/execution.mjs"
 import { planning } from "./fixtures/skills/planning.mjs"
 import { native } from "./fixtures/skills/native.mjs"
 
+test("the frontend index resolves all 153 local systems and retains the additional reference bytes", () => {
+  const design = join(plugin, "skills/frontend/references/design")
+  const table = readFileSync(join(design, "_INDEX.md"), "utf8").split("## Layer B")[1]
+  const systems = [...table.matchAll(/^\| `([a-zA-Z0-9._-]+\.md)` \|/gm)].map((m) => m[1])
+  assert.equal(systems.length, 153)
+  assert.equal(new Set(systems).size, 153)
+  const prior = readFileSync(join(plugin, "licenses/skills.sha256"), "utf8")
+  const next = new Set(["taste-copywriting.md"])
+  for (const name of systems) {
+    assert.ok(statSync(join(design, name)).isFile())
+    if (!prior.includes("  frontend/references/design/" + name + "\n")) next.add(name)
+  }
+  assert.equal(next.size, 84)
+  const hash = createHash("sha256")
+  for (const name of [...next].sort()) hash.update(name + "\0").update(readFileSync(join(design, name)))
+  assert.equal(hash.digest("hex"), "afa85de97c2dd1c4976503a82800deed292226b461a1fd80b1925d2cd20ec3dd")
+})
+
+test("the packaged frontend detector reports interaction shifts in source and rendered snapshots", (t) => {
+  const { home } = fixture(t)
+  const probe = spawnSync(
+    "bun",
+    [
+      "--no-install",
+      "-e",
+      `
+    import { lintSnapshot, lintSources } from "./lint.ts"
+    import { buildSnapshot } from "./testing/build-snapshot.ts"
+    const css = "#jump:focus-visible {padding: 20px} #stable:hover {outline: 2px solid}"
+    const page = buildSnapshot(["jump","stable"].map(id => ({tag:"button", text:id, id})), {cssText:[css]})
+    const shifts = rows => rows.filter(row => row.ruleId === "hover-layout-shift").map(row => row.location)
+    console.log(JSON.stringify([shifts(lintSources([{path:"x.css", text:css}])), shifts(lintSnapshot(page))]))
+  `,
+    ],
+    {
+      cwd: join(plugin, "skills/frontend/scripts/detect"),
+      env: { HOME: home, PATH: process.env.PATH },
+      encoding: "utf8",
+      timeout: 10_000,
+    },
+  )
+  if (probe.error?.code === "ENOENT") return t.skip("Bun unavailable for the optional detector")
+  assert.equal(probe.status, 0, probe.stderr)
+  const [sources, elements] = JSON.parse(probe.stdout)
+  assert.deepEqual(
+    sources.map((s) => s.line),
+    [1],
+  )
+  assert.deepEqual(
+    elements.map((s) => s.selector),
+    ["#jump"],
+  )
+})
+
 function run({ root, home }, script, args, { input, cwd = root, pass = true } = {}) {
   const cmd = join(plugin, "skills", script)
   const { status, signal, stdout, stderr, error } = spawnSync(process.execPath, [cmd, ...args], {
@@ -109,6 +163,65 @@ languages: report en; sources en; quotes original (answered_by: default)
 identifier classes: version strings, package names, commit ids (answered_by: default)
 fallback: block-quote (answered_by: default)
 `
+
+test("research observations verify the report tool's own session captures without granting general private reads", (t) => {
+  const f = fixture(t)
+  const key = "study"
+  const dir = ".oh-my-codex/ulw-research/" + key
+  const quote = "The new sample covers 32 households."
+  const file = dir + "/sources/S1"
+  const snapshot = file + "/text.txt"
+  const call = (action, args = {}) => f.call("research", { key, action, id: "c", ...args })
+  const capture = (id) =>
+    run(f, "ulw-research/scripts/report-tools.mjs", [
+      "source",
+      "snapshot",
+      "--session-dir",
+      join(f.root, dir),
+      "--id",
+      id,
+      "--html",
+      join(f.root, "sample.html"),
+    ])
+  f.put("sample.html", "<p>" + quote + "</p>")
+  capture("S1")
+  assert.throws(() => f.call("read", { path: snapshot }), /private/i)
+  call("claim", { statement: quote, highRisk: true, nonCode: true })
+  const record = {
+    source: "https://example.org/study?ref=abc",
+    group: "lab",
+    primary: true,
+    stance: "supports",
+    evidence: "Sample",
+    anchor: "EV-001:1-1",
+    snapshot,
+    quote,
+  }
+  assert.throws(() => call("observe", { ...record, snapshot: file + "/meta.json" }), /private/i)
+  assert.throws(
+    () => call("observe", { ...record, snapshot: snapshot.replace(key, "other") }),
+    /private|session|existing/i,
+  )
+  assert.equal(call("observe", record).evidence.verified, 1)
+  const audit = () => call("audit", { detail: true })
+  assert.equal(audit().book.observations[0].content_origin, "https://example.org")
+  f.put(file + "/raw.bin", "<p>New source</p>")
+  assert.equal(audit().evidence.verified, 0)
+  assert.throws(() => call("observe", record), /source|snapshot/i)
+  capture("S2")
+  const second = snapshot.replace("S1", "S2")
+  f.put(second, quote + " Invented text.")
+  assert.throws(() => call("observe", { ...record, snapshot: second }), /mismatch|source|snapshot/i)
+  capture("S3")
+  const metadata = file.replace("S1", "S3") + "/meta.json"
+  const meta = JSON.parse(readFileSync(join(f.root, metadata), "utf8"))
+  f.put(metadata, JSON.stringify({ ...meta, url: "https://example.org/study?ref=123" }))
+  const third = { ...record, snapshot: snapshot.replace("S1", "S3") }
+  for (const source of ["https://example.org/other", "https://different.test/study", "local.txt"]) {
+    assert.throws(() => call("observe", { ...third, source }), /source URL/i)
+  }
+  assert.equal(call("observe", third).evidence.verified, 1)
+})
 
 test("research pipeline blocks an incomplete report and catches a silently changed number", (t) => {
   const info = fixture(t)

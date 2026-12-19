@@ -191,7 +191,8 @@ function finish(state, job, outcome, prelaunch = false) {
   // the reverse. persist records only the first terminal transition.
   if (job.terminal && !supersedes(job, outcome)) return
   delete job.technical
-  Object.assign(job, outcome, { terminal: true, stopped: true })
+  // A list or wait can establish termination before SubagentStop supplies the final reply.
+  Object.assign(job, outcome, { terminal: true })
   if (outcome.status !== "stopped" || job.revoked) {
     delete job.approved
     delete job.verdict
@@ -237,7 +238,10 @@ export function observeLaunch(state, job, response, early) {
     if (job.terminal) return finish(state, job, failure)
     Object.assign(job, failure)
   }
-  if (early && job.worker) return finish(state, job, early.outcome)
+  if (early && job.worker) {
+    job.stopped = true
+    return finish(state, job, early.outcome)
+  }
   if (
     response?.isError === true &&
     !job.worker &&
@@ -256,7 +260,10 @@ export function observeLaunch(state, job, response, early) {
 
 export function observeStop(state, job, worker, failure) {
   const outcome = failure ?? { status: "stopped", reason: "SubagentStop observed" }
-  if (job) return finish(state, job, outcome)
+  if (job) {
+    job.stopped = true
+    return finish(state, job, outcome)
+  }
   if (failure) rejectReview(state, (r) => r.worker === worker || r.child === worker)
   // A named startup can still be preparing notes when the host reports stop.
   const pending = [

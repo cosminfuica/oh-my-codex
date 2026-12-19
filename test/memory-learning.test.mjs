@@ -209,6 +209,61 @@ test("revoking memory while Git runs prevents both disclosure and branch updates
   }
 })
 
+test("understanding returns independent, evidence-backed previews and only the selected fact reaches review", (t) => {
+  const f = project(t)
+  const run = (action, args = {}) => f.memory(action, args, f.bound())
+  const sources = ["guide.md"]
+  const a = {
+    key: "migrations",
+    text: "Migration jobs use the primary database.",
+    kind: "fact",
+    tags: ["database"],
+  }
+  const b = { key: "releases", text: "A new version is tagged after review.", kind: "agreement" }
+  const first = "Run migrations against the primary database."
+  const last = "Tag each release after review."
+  const candidates = [
+    { ...a, quote: first, line: 1 },
+    { ...b, quote: last, line: 3 },
+  ]
+  f.put("guide.md", first + "\n\n" + last)
+  f.prompt("Check onboarding")
+  assert.throws(() => run("understand", { sources, candidates }), /select/i)
+  f.prompt("preview memory guide.md", "chosen")
+  const options = run("understand", { sources, candidates })
+  assert.equal(options.changed, false)
+  assert.equal(options.previews.length, 2)
+  const [one, two] = options.previews
+  assert.equal(one.id, run("preview", { ...a, sources }).id)
+  assert.equal(two.id, run("preview", { ...b, sources }).id)
+  assert.deepEqual(one.evidence, { line: 1, quote: first })
+  assert.ok(!existsSync(join(f.data, "memory")))
+  assert.throws(() => run("understand", { sources, candidates: [candidates[1], candidates[1]] }), /unique/i)
+  assert.throws(
+    () => run("understand", { sources, candidates: [{ ...candidates[1], line: 1 }] }),
+    /quote|source/i,
+  )
+  assert.throws(
+    () => run("understand", { sources, candidates: [{ ...candidates[0], quote: "unrelated project rule" }] }),
+    /quote|source/i,
+  )
+  assert.throws(() => run("understand", { sources: ["other.md"], candidates }), /select/i)
+  assert.throws(() => run("remember", { ...a, candidates }), /understand/i)
+  f.prompt("propose memory " + two.id, "select")
+  assert.throws(() => run("propose", { ...a, sources, id: two.id }), /preview/i)
+  const { pending } = run("propose", { ...b, sources, id: two.id })
+  assert.equal(run("review").pending.length, 1)
+  f.prompt("approve memory " + pending, "apply")
+  assert.ok(run("accept", { id: pending }).changed)
+  assert.deepEqual(run("list", { kind: "fact" }).keys, [])
+  assert.deepEqual(run("list", { kind: "agreement" }).keys, ["releases"])
+  assert.deepEqual(run("search", { query: "tagged", kind: "fact" }).matches, [])
+  assert.equal(run("search", { query: "tagged", kind: "agreement" }).matches.length, 1)
+  assert.match(f.prompt("Which releases are tagged?", "recall"), /tagged after review/)
+  f.put("guide.md", first)
+  assert.doesNotMatch(f.prompt("Which releases are tagged?", "expired"), /tagged after review/)
+})
+
 test("only an explicitly selected source can reach a pending import and a separately approved note", (t) => {
   const f = project(t)
   const run = (action, args = {}) => f.memory(action, args, f.bound())

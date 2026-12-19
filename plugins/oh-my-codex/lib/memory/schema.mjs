@@ -1,4 +1,4 @@
-import { str, many, oneOf, bool, number, tool } from "../tool-schema.mjs"
+import { str, many, oneOf, bool, number, object, tool } from "../tool-schema.mjs"
 
 export const memoryReads = new Set([
   "readiness",
@@ -6,6 +6,7 @@ export const memoryReads = new Set([
   "browse",
   "export",
   "preview",
+  "understand",
   "health",
   "rebuild",
   "status",
@@ -16,6 +17,8 @@ export const memoryReads = new Set([
   "read",
   "history",
 ])
+
+const kind = oneOf("fact", "lesson", "decision", "agreement")
 
 export const memoryTool = tool(
   "memory",
@@ -28,6 +31,7 @@ export const memoryTool = tool(
       "export",
       "onboard",
       "preview",
+      "understand",
       "propose",
       "health",
       "rebuild",
@@ -53,7 +57,25 @@ export const memoryTool = tool(
     query: str("Search terms"),
     id: str("Preview id for propose or pending review id for accept/reject"),
     mergeFrom: str("Consolidate this existing topic into key and retire it on approval"),
-    kind: oneOf("fact", "lesson", "decision", "agreement"),
+    kind,
+    candidates: {
+      type: "array",
+      minItems: 1,
+      maxItems: 4,
+      description:
+        "Only for understand after preview memory <file>. Submit separate facts supported by the selected public file. Propose just the selected preview without line or quote.",
+      items: object(
+        {
+          key: str("Distinct note key"),
+          text: str("One short durable fact"),
+          kind,
+          tags: many("Optional topic aliases"),
+          line: number("Line number in the selected file"),
+          quote: str("Exact supporting phrase of 16–240 characters from that line"),
+        },
+        ["key", "text", "line", "quote"],
+      ),
+    },
     tags: many("Up to 12 related terms or aliases for local retrieval"),
     workers: many(
       "Explicit recipients for relevant worker excerpts, e.g. explore, category:deep or *. Default lead only.",

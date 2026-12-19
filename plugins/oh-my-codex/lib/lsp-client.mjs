@@ -26,6 +26,8 @@ export function connect(root, [command, ...args], signal, env) {
   child.once("exit", (code) => finish(new Error(`${command} exited (${code}) ${stderr}`)))
   function send(obj) {
     if (closed) throw closed
+    // A project-wide push for another file may have arrived before its own didOpen.
+    if (obj.method === "textDocument/didOpen") diagnostics.delete(obj.params.textDocument.uri)
     const body = JSON.stringify({ jsonrpc: "2.0", ...obj })
     child.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
   }

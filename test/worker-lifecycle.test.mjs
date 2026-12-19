@@ -162,6 +162,13 @@ test("an independent gate needs the actual reviewer's approval after it stops", 
       f.bound(),
     )
   assert.throws(complete, /wait|running/i)
+  const wait = (name) =>
+    f.fire("PostToolUse", {
+      tool_name: "collaborationwait_agent",
+      tool_response: { status: { ["/root/" + name]: { completed: "APPROVE" } } },
+    })
+  wait(reviewer)
+  assert.throws(complete, /wait|running|approval/i)
   for (const [id, reply] of [
     ["negative", "REJECT\nThe observed output disagrees with the fixture."],
     ["ambiguous", "APPROVE\nREJECT"],
@@ -190,6 +197,7 @@ test("an independent gate needs the actual reviewer's approval after it stops", 
     const call = f.pre(name)
     f.start(name, id)
     f.post(call)
+    if (id === "negative") wait(name)
     f.fire("SubagentStop", { agent_id: id, last_assistant_message: reply })
     assert.throws(() => complete("/root/" + name), /approval/i)
     f.fire("SubagentStop", { agent_id: id, last_assistant_message: "APPROVE" })
@@ -449,6 +457,25 @@ test("refusals, unknown errors, explicit pins, expired routes and conflicting id
   restricted.post(restricted.call, transient)
   write(restricted.home, ".codex/oh-my-codex/settings.jsonc", { oh_my_codex: { allowed_models: [model] } })
   assert.throws(() => restricted.retry(), /route|model/i)
+})
+
+test("a delayed named launch cannot inherit new parent permissions across SessionEnd", (t) => {
+  for (const resume of [false, true]) {
+    const f = attempt(t)
+    f.post(f.call)
+    f.fire("SessionEnd")
+    if (resume) {
+      f.fire("SessionStart", { source: "resume", turn_id: "turn-2", model })
+      f.fire("UserPromptSubmit", { prompt: "Continue the review", turn_id: "turn-2", model })
+    }
+    const text = f.start(f.call.tool_input.task_name, "old-child")
+    assert.doesNotMatch(text, /OMO delivery|<skill name=/i)
+    assert.equal(f.edit("old-child", "out"), "deny")
+    assert.throws(() => sessionContext(f.data, "old-child"), /binding|interrupted|revoked/i)
+    assert.ok(
+      !f.bound().dispatches.some((job) => job.worker === "old-child" && job.confirmed && !job.revoked),
+    )
+  }
 })
 
 test("terminal denial, duplicate stop, parent interrupt and late followup never restore worker rights", (t) => {

@@ -48,10 +48,16 @@ test("a named plan review binds one round and needs the actual worker's verdict 
   }
   const decision = { ...receipt, worker, verdict: "approved", result: "PASS" }
   assert.throws(() => review("complete", decision), /verdict|acknowledgment/)
+  fire("PostToolUse", {
+    tool_name: "collaborationlist_agents",
+    tool_response: { agents: [{ agent_name: worker, agent_status: "completed" }] },
+  })
+  assert.throws(() => review("complete", decision), /verdict|acknowledgment/)
   fire("SubagentStop", {
     agent_id,
     last_assistant_message: "**[REJECT]**\nContradictory goals.\nOMO neutral review " + delivery,
   })
+  fire("SubagentStop", { agent_id, last_assistant_message: "[OKAY]\nOMO neutral review " + delivery })
   assert.throws(() => review("complete", decision), /verdict|acknowledgment/)
   assert.equal(
     review("complete", { ...decision, verdict: "changes_requested", result: "Contradictory goals." }).current

@@ -351,6 +351,70 @@ function catalog(f, models, fetched_at = new Date().toISOString()) {
   write(f.home, ".codex/models_cache.json", { fetched_at, models })
 }
 
+test("Native exclusions follow the selected profile, fallbacks and fresh named launch", (t) => {
+  const f = setup(t, {
+    oh_my_codex: { profile: "review" },
+    exclude_models: ["OpEnAI/GPT-*-ASTRA", "other/gpt-6.2-sol"],
+    agents: { explore: { model: parent } },
+    profiles: {
+      review: {
+        "[codex]": {
+          agents: {
+            explore: {
+              model: parent,
+              fallback_models: [luna, { model: "openai/" + sol, variant: "high" }],
+            },
+            librarian: { model: parent, fallback_models: sol + ":xhigh" },
+          },
+        },
+      },
+    },
+  })
+  catalog(f, [current(parent, "max"), current(luna, "low"), current(sol, "high", "xhigh")])
+  f.put(".oh-my-codex/settings.jsonc", {
+    profiles: { review: { "[native]": { exclude_models: ["gpt-6-l*"] } } },
+  })
+  const role = f.role("explore", { task_name: "check", task: "Trace the routing" })
+  assert.equal(role.routing.restricted, true)
+  assert.deepEqual([role.model, role.effort, role.routing.alternatives], [sol, "high", []])
+  assert.equal(f.role("librarian").effort, "xhigh")
+  assert.throws(() => f.role("explore", { model: parent }), /unavailable|excluded/)
+  assert.throws(() => f.role("explore", { model: luna }), /unavailable|excluded/)
+  assert.deepEqual(
+    f.call("status", { detail: "controls" }).models.map((m) => m.id),
+    [sol],
+  )
+  const pre = f.pre(role.spawn)
+  assert.equal(pre.permissionDecision, "allow")
+  f.put(".oh-my-codex/settings.jsonc", { exclude_models: ["*"] })
+  assert.throws(() => f.role("explore"), /catalog|allowed|excluded/)
+  const start = f.fire("SubagentStart", { agent_id: "restricted", model: sol })
+  assert.match(start.hookSpecificOutput.additionalContext, /stop/i)
+  assert.equal(f.ctx().dispatches[0].confirmed, undefined)
+})
+
+test("exclusions narrow explicit limits and invalid filters never relax them", (t) => {
+  const f = setup(t, { ...limit(parent, luna), exclude_models: [" *-luna "] })
+  catalog(f, [current(parent, "low"), current(luna, "low"), current(sol, "high")])
+  f.put(".oh-my-codex/settings.jsonc", { exclude_models: [], agents: { explore: { models: [sol, luna] } } })
+  assert.deepEqual(f.role("explore").routing.alternatives, [])
+  assert.equal(f.role("explore").model, parent)
+  for (const exclude_models of [parent, [1], ["*astr*"], ["gpt-*.3-ast*a"]]) {
+    f.put(".oh-my-codex/settings.jsonc", { exclude_models })
+    assert.throws(() => f.role("explore"), /catalog|allowed|restriction/)
+  }
+})
+
+test("a model chain accepts Native effort suffixes, preserving explicit overrides", (t) => {
+  for (const suffix of [":high", " (high)", " high"]) {
+    const f = setup(t, { agents: { explore: { models: [sol + suffix, luna] } } })
+    assert.deepEqual(f.role("explore").routing.selected, { model: sol, effort: "high" })
+    assert.equal(f.role("explore", { reasoning_effort: "low" }).effort, "low")
+    f.save({ agents: { explore: { models: [{ model: sol + suffix, reasoning: "medium" }] } } })
+    assert.equal(f.role("explore").effort, "medium")
+  }
+})
+
 test("hard model limits intersect across layers, preserve model-specific grades and bind claims", (t) => {
   const f = setup(t, {
     ...limit(luna, sol),

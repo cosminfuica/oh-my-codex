@@ -1,12 +1,61 @@
 // Runs in the disposable home and loopback model supplied by codex-smoke.
 import assert from "node:assert/strict"
-import { readFileSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { digest } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { distribution } from "../plugins/oh-my-codex/lib/distribution.mjs"
 
-export async function outcomeChecks({ home, cwd, call, newThread, turn }, archive) {
+export async function restartChecks({ call, turn, newThread, installed, goal }, reopen) {
+  await newThread("Keep this attempt for the resume check", [], { thread_unload_delay_secs: 1 })
+  const key = "resume-proof"
+  const check = () => call("omo_status", { detail: "restart" })
+  const before = await check()
+  const workflow = (action, fields = {}) => call("omo_workflow", { action, key, ...fields })
+  await workflow("start", { nodes: [{ id: "keep", prompt: "Retain the attempt" }] })
+  await call("omo_task", { key, action: "claim" })
+  await call("omo_task", { key, id: "keep", attempt: 1, action: "note", evidence: "Keep one claim" })
+  await workflow("pause")
+  const objective = "Keep the synthetic attempt paused for resume"
+  const paused = await goal("set", { origin: "user", objective, status: "paused" })
+  assert.equal(paused.goal.status, "paused")
+  const file = join(installed, "NOTICE.md")
+  const original = readFileSync(file, "utf8")
+  try {
+    writeFileSync(file, original + "\n")
+    const changed = await check()
+    assert.equal(changed.reason, "reopen_required")
+    assert.equal(changed.restarted, false)
+    await reopen()
+    await turn("Inspect the existing attempt after reopening")
+    const after = await check()
+    assert.equal(after.thread, before.thread)
+    const restored = await goal("get")
+    assert.equal(restored.goal.objective, objective)
+    assert.equal(restored.goal.status, "paused")
+    assert.equal(restored.goal.threadId, before.thread)
+    assert.equal((await goal("clear", { origin: "user" })).cleared, true)
+    assert.equal((await goal("get")).goal, null)
+    assert.equal(after.reason, "already_current")
+    assert.equal(after.startup.digest, changed.plugin.digest)
+    assert.notEqual(after.startup.digest, before.startup.digest)
+    assert.equal((await call("omo_status", { key })).status, "paused")
+    await workflow("resume")
+    const run = await call("omo_status", { key, detail: "ledger" })
+    assert.equal(run.ledger.filter((r) => r.event === "claimed").length, 1)
+    assert.equal(run.ledger.find((r) => r.event === "note").text, "Keep one claim")
+    assert.equal(run.running[0].attempt, 1)
+    await workflow("cancel")
+    process.stdout.write(
+      "Verified Codex unload and resume with the same thread, new runtime, paused host goal and retained attempt\n",
+    )
+  } finally {
+    writeFileSync(file, original)
+  }
+}
+
+export async function outcomeChecks({ home, cwd, call, newThread, turn, installed }, archive) {
   writeFileSync(join(home, "oh-my-codex/settings.jsonc"), JSON.stringify({ oh_my_codex: { activity: true } }))
   const key = "desk-proof"
   const status = (detail, params = {}) => call("omo_status", { key, detail, ...params })
@@ -40,15 +89,23 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn }, archiv
   assert.equal(observation.localOnly, true)
   process.stdout.write("Verified default local feedback in the disposable Codex profile\n")
   assert.equal(runtime.stale, false)
+  const restart = await call("omo_status", { detail: "restart" })
+  assert.equal(restart.reason, "already_current")
+  assert.equal(restart.plugin.digest, runtime.digest)
+  assert.equal(restart.restarted, false)
   assert.equal(runtime.startup.digest, distribution().digest)
   assert.equal(runtime.skills, 30)
-  const { results } = await call("omo_read", {
+  const rules = join(cwd, ".github/instructions")
+  mkdirSync(rules, { recursive: true })
+  writeFileSync(join(rules, "types.instructions.md"), '---\napplyTo: "**/*.{ts,tsx}"\n---\nScopeTulip84')
+  const { results, projectContext } = await call("omo_read", {
     files: [
       { path: "fresh.txt", limit: 1 },
       { path: "library.ts" },
       { path: ".oh-my-codex/runs/desk-proof.json" },
     ],
   })
+  assert.match(projectContext, /ScopeTulip84/)
   assert.equal(results[0].text, "ReadCobalt71\n")
   assert.equal(results[1].text, readFileSync(join(cwd, "library.ts"), "utf8"))
   assert.match(results[2].error, /private/i)
@@ -90,6 +147,29 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn }, archiv
   const controls = await call("omo_status", { detail: "controls" })
   assert.equal(controls.routing, "weighted")
   assert.equal(controls.features.activity, true)
+  const routes = await call("omo_status", { detail: "routes" })
+  assert.deepEqual(routes.agents.explore, (await call("omo_role", { role: "explore" })).routing)
+  const profile = { modelProfile: "daily-normal" }
+  const choice = await call("omo_workflow", { action: "configure", configuration: profile })
+  assert.equal(choice.applied, false)
+  assert.equal(choice.target.model, "gpt-6.2-sol")
+  assert.equal(choice.target.effort, "medium")
+  const saved = await call("omo_workflow", {
+    action: "configure",
+    configuration: { ...profile, apply: true, revision: choice.revision },
+  })
+  assert.equal(saved.effective, "daily-normal")
+  assert.equal((await call("omo_status", { detail: "controls" })).routing, "weighted")
+  assert.equal((await call("omo_status", { detail: "routes" })).parent, "gpt-6.3-astra")
+  const target = JSON.parse(
+    execFileSync(process.execPath, [join(installed, "bin/omc.mjs"), "--model-profile"], {
+      env: { HOME: home, CODEX_HOME: home },
+      cwd,
+      encoding: "utf8",
+      timeout: 5000,
+    }),
+  )
+  assert.deepEqual(target, choice.target)
   process.stdout.write(
     "Verified active runtime " +
       runtime.digest +
@@ -108,11 +188,26 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn }, archiv
   assert.equal(activity.usageReports, activity.models.completed)
   assert.equal(activity.tokens.total_tokens, 65 * activity.usageReports)
   const id = await archive()
+  assert.equal(restart.thread, id)
   const file = join(store, "threads", id + ".json")
   const state = () => JSON.parse(readFileSync(file, "utf8"))
   for (let i = 0; i < 80 && !state().ended; i++) await delay(50)
   assert(state().ended && state().interrupted)
   assert.equal(state().activity.events.SessionEnd, 1)
+  const [next] = await newThread(
+    "Inspect the selected model",
+    [],
+    { model_reasoning_effort: target.effort },
+    target.model,
+  )
+  assert.equal(JSON.parse(next).model, target.model)
+  assert.equal(JSON.parse(next).reasoning.effort, target.effort)
+  const active = await call("omo_status", { detail: "routes" })
+  assert.equal(active.parent, target.model)
+  assert.deepEqual(active.lead.selected, target)
+  process.stdout.write(
+    "Verified new lead profile and actual next-thread model and effort " + target.command + "\n",
+  )
   process.stdout.write(
     "Verified onboarding hold, browse, opt-in request counts and one real SessionEnd on archive\n",
   )

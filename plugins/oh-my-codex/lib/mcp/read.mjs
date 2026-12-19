@@ -3,12 +3,13 @@ import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } fro
 import { relative } from "node:path"
 import { privatePart } from "../memory/note.mjs"
 import { observe } from "../receipts.mjs"
+import { matchingRules } from "../rules.mjs"
 import { check, digest, locked, parts, safePath, sessionFile, stat, write } from "../storage.mjs"
 import { canRun } from "./workspace.mjs"
 
 // Bound both the file and the returned page. Reopen on every call, including
 // after an atomic save that replaces a file without changing its size.
-function snapshot(root, path) {
+export function snapshot(root, path, binary = false) {
   const file = safePath(root, path.replace(/^\.[/\\]/, ""))
   const info = stat(file)
   check(info?.isFile() && info.nlink === 1, "Expected an existing regular workspace file without links")
@@ -40,7 +41,7 @@ function snapshot(root, path) {
         current.ino === opened.ino,
       "File changed while reading",
     )
-    check(!bytes.includes(0) && isUtf8(bytes), "Expected UTF-8 text without binary data")
+    if (!binary) check(!bytes.includes(0) && isUtf8(bytes), "Expected UTF-8 text without binary data")
     let revision
     const version = () => (revision ??= digest(JSON.stringify([name, opened.dev, opened.ino, digest(bytes)])))
     return { bytes, version }
@@ -80,6 +81,12 @@ function page({ bytes, version }, { offset = 1, limit, revision }, remaining) {
   }
 }
 
+export function sourceRange(source, offset, limit) {
+  const range = page(source, { offset, limit })
+  check(range.lines === limit, "Incomplete snapshot line range")
+  return { text: range.text, revision: source.version() }
+}
+
 function lookup(root, args) {
   const { files } = args
   if (!files) {
@@ -108,25 +115,37 @@ function lookup(root, args) {
   return { results }
 }
 
+function readContext(ctx, args, result, state) {
+  const paths = args.files
+    ? args.files.filter((_, i) => result.results[i].text !== undefined).map((range) => range.path)
+    : [args.path]
+  const files = paths.map((path) => parts(path.replace(/^\.[/\\]/, "")).join("/"))
+  return matchingRules(ctx, state, files, ctx.child && ctx.session)
+}
+
 export function readSource(ctx, args, settings) {
   // CLI and child lookups must never contribute evidence to the lead.
   if (!ctx.hostBound || ctx.child) {
     canRun(ctx)
-    return lookup(ctx.root, args)
+    const result = lookup(ctx.root, args)
+    const projectContext = ctx.child && settings?.rules && readContext(ctx, args, result)
+    return projectContext ? { projectContext, ...result } : result
   }
   const file = sessionFile(ctx.session)
   return locked(ctx.data, file + ".lock", () => {
     const state = canRun(ctx)
     const result = lookup(ctx.root, args)
+    const projectContext = settings.rules && readContext(ctx, args, result, state)
+    let dirty = Boolean(projectContext)
     if (settings.checks && state.turn) {
       // Consecutive lookups share a receipt until another event or turn intervenes.
       const last = state.timeline?.checks.at(-1)
-      if (last?.kind === "lookup" && last.turn === state.turn && last.at === state.timeline.clock) {
-        return result
+      if (last?.kind !== "lookup" || last.turn !== state.turn || last.at !== state.timeline.clock) {
+        observe(ctx, state, { tool_name: "omo_read" })
+        dirty = true
       }
-      observe(ctx, state, { tool_name: "omo_read" })
-      write(ctx.data, file, state)
     }
-    return result
+    if (dirty) write(ctx.data, file, state)
+    return projectContext ? { projectContext, ...result } : result
   })
 }

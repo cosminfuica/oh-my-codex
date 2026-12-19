@@ -1,10 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync, symlinkSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cli, fixture } from "./fixture.mjs"
 import { sessionContext, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { withLaunchProfile } from "../plugins/oh-my-codex/lib/model-profiles.mjs"
 
 const project = ".oh-my-codex/routing.json"
 const user = ".codex/oh-my-codex/settings.jsonc"
@@ -35,6 +36,40 @@ const catalog = (f) =>
     })),
   })
 
+test("doctor --models and the lead's routes report match worker selection without prompts", (t) => {
+  const f = fixture(t)
+  catalog(f)
+  write(f.home, user, {
+    agents: {
+      explore: { models: ["gpt-6-luna", "gpt-6.3-astra"], prompt_append: "PRIVATE WORDS" },
+      librarian: { disable: true },
+    },
+    categories: { quick: { model: "gpt-6-luna:high" } },
+  })
+  const report = f.call("status", { detail: "routes" })
+  assert.equal(report.parent, null)
+  assert.deepEqual(report.agents.explore, f.call("role", { role: "explore" }).routing)
+  assert.match(report.agents.librarian.unavailable, /disabled/)
+  assert.deepEqual(report.categories.quick, f.call("role", { role: "executor", category: "quick" }).routing)
+  const result = local(f, "local", "doctor", "--models")
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout), report)
+  assert.doesNotMatch(result.stdout, /PRIVATE WORDS|instructions/)
+  assert.deepEqual(JSON.parse(local(f, "local", "--list-models", "LuNa").stdout), [
+    { id: "gpt-6-luna", efforts: ["low", "high"] },
+  ])
+  write(f.home, user, { enabled_skills: ["git-master"], exclude_models: ["*luna"] })
+  assert.deepEqual(JSON.parse(local(f, "local", "--list-models", "gpt").stdout), [
+    { id: "gpt-6.3-astra", efforts: ["low", "high"] },
+  ])
+  assert.deepEqual(
+    JSON.parse(local(f, "local", "--list-tips", "").stdout).map((tip) => tip.id),
+    ["git"],
+  )
+  assert.throws(() => f.call("status", { detail: "routes" }, { child: true }), /worker/i)
+  assert.throws(() => f.status({ detail: "routes" }), /Unexpected/)
+})
+
 test("project routing preview has no side effects and takes effect on the next role request", (t) => {
   const f = fixture(t)
   catalog(f)
@@ -58,6 +93,157 @@ test("project routing preview has no side effects and takes effect on the next r
   choose(f, "reset", reset.revision)
   assert.equal(role(), ctx.model)
   assert.equal(controls(f).projectRouting, null)
+})
+
+const lead = (f) => f.call("status", { detail: "routes" }).lead
+const selectLead = (f, modelProfile, revision, ctx) =>
+  f.call(
+    "workflow",
+    {
+      action: "configure",
+      configuration: { modelProfile, ...(revision ? { apply: true, revision } : null) },
+    },
+    ctx,
+  )
+
+test("lead profiles keep settings overlays, project choices and worker routing independent", (t) => {
+  const f = fixture(t)
+  catalog(f)
+  write(f.home, user, {
+    oh_my_codex: { profile: "engineering" },
+    model_profile: "geeky-heavy",
+    profiles: {
+      engineering: {
+        model_profiles: { light: { models: ["gpt-9:low", { model: "openai/gpt-6-luna", variant: "low" }] } },
+      },
+    },
+  })
+  assert.equal(lead(f).selected.model, "gpt-6.3-astra")
+  const choice = selectLead(f, "light")
+  assert.equal(choice.applied, false)
+  assert.equal(choice.target.command, "/model gpt-6-luna --reasoning=low")
+  const command = local(f, "local", "--model-profile", "light")
+  assert.equal(command.status, 0, command.stderr)
+  assert.deepEqual(JSON.parse(command.stdout), choice.target)
+  const child = local(f, "local", "launch", "light")
+  assert.equal(child.status, 1)
+  assert.match(child.stderr, /outside Codex/)
+  assert.equal(existsSync(join(f.root, project)), false)
+  assert.throws(() => selectLead(f, "geeky-heavy", choice.revision), /stale/)
+  assert.throws(() => selectLead(f, "light", choice.revision, { permission: "read-only" }), /read-only/)
+  assert.throws(() => selectLead(f, "light", choice.revision, { child: true }), /Workers/)
+  assert.equal(selectLead(f, "light", choice.revision).effective, "light")
+  assert.equal(lead(f).selected.model, "gpt-6-luna")
+  assert.equal(controls(f).profile, "engineering")
+  assert.equal(controls(f).routing, "inherit")
+  const request = () => f.call("role", { role: "explore" }, { model: "gpt-6.3-astra" })
+  assert.equal(request().model, "gpt-6.3-astra")
+  choose(f, "weighted", choose(f, "weighted").revision)
+  assert.equal(request().model, "gpt-6-luna")
+  assert.equal(lead(f).selected.id, "light")
+  assert.equal(lead(f).project, "light")
+  const pin = selectLead(f, "codex/gpt-6.3-astra:high")
+  assert.equal(pin.target.source, "pin")
+  assert.equal(pin.target.command, "/model gpt-6.3-astra --reasoning=high")
+  selectLead(f, "reset", selectLead(f, "reset").revision)
+  assert.equal(lead(f).project, null)
+  assert.equal(lead(f).selected.id, "geeky-heavy")
+  assert.equal(controls(f).routing, "weighted")
+  assert.throws(() => selectLead(f, "reset", choice.revision), /stale/)
+})
+
+test("the interactive launcher uses a temporary Codex profile and preserves changed or replaced files", (t) => {
+  const f = fixture(t)
+  catalog(f)
+  const target = selectLead(f, "geeky-heavy").target
+  const home = join(f.home, ".codex")
+  for (const effect of ["normal", "error", "replaced", "edited"]) {
+    let path
+    const launch = () =>
+      withLaunchProfile(home, target, (args) => {
+        assert.deepEqual(args.slice(0, -1), ["--model", target.model, "--no-daemon", "--profile"])
+        assert.match(args.at(-1), /^omc-launch-[a-f0-9-]+$/)
+        path = join(home, args.at(-1) + ".config.toml")
+        const contents = readFileSync(path, "utf8")
+        assert.equal(contents, 'model_reasoning_effort = "high"\n')
+        if (effect === "error") throw new Error("Launch failed")
+        if (effect === "replaced") {
+          renameSync(path, path + ".previous")
+          writeFileSync(path, contents)
+        }
+        if (effect === "edited") writeFileSync(path, 'model_reasoning_effort = "xhigh"\n')
+        return 7
+      })
+    if (effect === "error") assert.throws(launch, /Launch failed/)
+    else assert.equal(launch(), 7)
+    assert.equal(existsSync(path), ["replaced", "edited"].includes(effect))
+  }
+  const pin = selectLead(f, "openai/gpt-6-luna").target
+  assert.deepEqual(
+    withLaunchProfile(home, pin, (args) => args),
+    ["--model", "gpt-6-luna"],
+  )
+})
+
+test("lead profiles reject ambiguity, hidden or stale choices, unknown providers and changed catalogs", (t) => {
+  const f = fixture(t)
+  const models = ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.10-astra", "gpt-6.9-astra"].map((slug) => ({
+    slug,
+    visibility: "list",
+    supported_reasoning_levels: [{ effort: "medium" }, { effort: "high" }],
+  }))
+  const putModels = (items) =>
+    write(f.home, ".codex/models_cache.json", { models: items, fetched_at: new Date().toISOString() })
+  putModels(models)
+  assert.equal(lead(f).selected.id, "daily-normal")
+  assert.equal(lead(f).selected.model, "gpt-6.2-sol")
+  const initial = selectLead(f, "geeky-heavy")
+  assert.equal(initial.target.model, "gpt-6.10-astra")
+  putModels(models.slice(0, 2))
+  assert.throws(() => selectLead(f, "geeky-heavy", initial.revision), /stale/)
+  assert.equal(existsSync(join(f.root, project)), false)
+  assert.throws(
+    () =>
+      f.call("workflow", {
+        action: "configure",
+        configuration: { routing: "reset", modelProfile: "geeky-heavy" },
+      }),
+    /exactly one/,
+  )
+  const pin = "openai/gpt-6.3-astra"
+  write(f.home, user, {
+    model_profile: "geeky-heavy",
+    model_profiles: {
+      "geeky-heavy": { display_name: "NO SILENT FALLBACK" },
+      unsupported: { models: ["gpt-6.2-sol:ultra"] },
+      external: { models: ["other/gpt-6.2-sol"] },
+    },
+    exclude_models: ["*astra"],
+  })
+  assert.equal(lead(f).selected.kind, "empty")
+  for (const id of [
+    "unknown",
+    pin,
+    "other/gpt-6.2-sol",
+    "geeky-heavy",
+    "unsupported",
+    "external",
+    "__proto__",
+  ]) {
+    assert.throws(() => selectLead(f, id), /profile/i, id)
+  }
+  write(f.home, user, { oh_my_codex: { profiles: false } })
+  assert.throws(() => selectLead(f, "geeky-heavy"), /disabled/)
+  assert.equal(lead(f).selected.kind, "disabled")
+  write(f.home, user, { model_profile: pin, exclude_models: ["*luna"] })
+  assert.equal(lead(f).selected.source, "pin")
+  putModels([...models, models[1]])
+  assert.throws(() => selectLead(f, pin), /unavailable/)
+  putModels([{ ...models[1], visibility: "hide" }])
+  assert.throws(() => selectLead(f, pin), /unavailable/)
+  write(f.home, ".codex/models_cache.json", { models, fetched_at: new Date(0).toISOString() })
+  assert.throws(() => selectLead(f, pin), /unavailable/)
+  assert.equal(selectLead(f, "reset").applied, false)
 })
 
 test("profile changes respect route restrictions, pinning and manually edited JSONC", (t) => {

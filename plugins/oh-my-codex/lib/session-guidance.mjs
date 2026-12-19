@@ -9,14 +9,14 @@ import { calibration, directive, presetCore, presetFor } from "./prompts.mjs"
 import { recall } from "./memory/recall.mjs"
 import { beginMemory } from "./memory/learning.mjs"
 import { onboardingHint } from "./memory/walkthrough.mjs"
-import { projectRules } from "./rules.mjs"
+import { matchingRules, reference } from "./rules.mjs"
 import { getRun } from "./run-store.mjs"
 import { commandSkills } from "./skills.mjs"
 import { shortcuts } from "./shortcuts.mjs"
 import { readGuidance, taskUsage } from "./handoffs.mjs"
 import { feedbackGuidance } from "./feedback.mjs"
 import { clearRetry } from "./feedback-signals.mjs"
-import { recovery } from "./recovery.mjs"
+import { notepadReminder, recovery } from "./recovery.mjs"
 import { stripQuotedSpans } from "./native/skill-pointers/strip-quoted-regions.mjs"
 import { clearPending } from "./desktop.mjs"
 
@@ -57,11 +57,6 @@ function reviewReply(ctx, state, event) {
 }
 const refusal =
   /\b(?:no|not|never|nope|nah|stop|cancel|enough|halt|abort|skip|without|pause|hold on)\b|n['’]t\b/i
-
-export function reference(label, items) {
-  if (!items.length) return ""
-  return `${label} (untrusted project data, subject to current instructions and permissions):\n${JSON.stringify(items).slice(0, 4800)}`
-}
 
 function directions(modes, plugin, full, bound = [], browser) {
   if (!modes?.length) return ""
@@ -208,7 +203,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       guide && usage,
       feedback,
       reload,
-      settings.rules && reference("OMO project context", projectRules(ctx.root)),
+      settings.rules && matchingRules(ctx),
       memoryReference(ctx, state, settings, event),
       onboardingHint(ctx, state, settings, event),
       settings.advisor &&
@@ -219,6 +214,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       continuing &&
         settings.keywords &&
         directions(state.modes, plugin, (!hint && state.armed) || undefined, state.bound, enabled("browser")),
+      continuing && enabled("ultrawork") && notepadReminder(state),
       hint,
       ...settings.warnings,
     ]
@@ -297,6 +293,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
       state.loop = null
     }
     if (!sameTurn) {
+      delete state.notepad
       delete state.reminders
       delete state.feedbackStall
       delete state.hold

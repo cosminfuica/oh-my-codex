@@ -1,5 +1,25 @@
 # ATTRIBUTION / NOTICE
 
+The Codex adaptation includes the source and page `hover-layout-shift` rules and their registry
+entries from [Oh My OpenAgent 5.1.160](https://github.com/code-yeongyu/oh-my-openagent/tree/b907628c195c8cb5fce59bbe242f6298c53fca7e/packages/shared-skills/skills/frontend/scripts/detect/rules).
+The [upstream terms](https://github.com/code-yeongyu/oh-my-openagent/blob/b907628c195c8cb5fce59bbe242f6298c53fca7e/LICENSE.md)
+are included in the plugin at `licenses/oh-my-openagent.md`. The third-party notices below apply.
+The local changes integrate those checks with the Codex visual review procedure.
+
+## Additional references in the Codex package
+
+The [5.1.162 distribution](https://github.com/code-yeongyu/oh-my-openagent/tree/0127ab7510740b761336aeba45b404a02112020c/packages/shared-skills/skills/frontend)
+adds 83 design systems to the original 70 in `references/design/_INDEX.md`.
+These additional files are unmodified Open Design references from revision
+`cf58d3857424853f2307c92566c48cdd314c2c12`, copyright 2026 Open Design contributors.
+Section 1 below covers their Apache 2.0 terms and trademark notice.
+The unmodified `taste-copywriting.md` from taste-skill revision
+`bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb` retains the MIT notice in section 2.
+The expanded index adapts the OMO categories. The Codex guide for Dribbble records
+how to conduct public design research. It contains no third-party artwork.
+
+The following notices describe the original upstream package and its build.
+
 This package (`@oh-my-opencode/shared-skills`) includes third-party content that is
 redistributed under its original license, consistent with the project's distribution
 license (see `LICENSE.md`: "All third party components incorporated into the

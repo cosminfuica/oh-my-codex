@@ -24,9 +24,9 @@ const all = (field) => inventory.components.flatMap((c) => c[field] ?? [])
 const sorted = (values) => values.toSorted()
 const names = (tools) => sorted(tools.map((t) => t.name))
 
-function registrationKeys() {
+function registrationKeys(source = inventory) {
   const keys = []
-  for (const c of [{ name: "host", ...inventory.host }, ...inventory.components]) {
+  for (const c of [{ name: "host", ...source.host }, ...source.components]) {
     if (c.factory) keys.push([c.name, "component", c.factory, 1])
     for (const [operation, values] of Object.entries(c)) {
       if (Array.isArray(values)) {
@@ -35,7 +35,7 @@ function registrationKeys() {
     }
   }
   for (const field of ["skills", "conditional"]) {
-    inventory[field].forEach((name, i) => keys.push(["bundled-skills", field, name, i + 1]))
+    source[field].forEach((name, i) => keys.push(["bundled-skills", field, name, i + 1]))
   }
   keys.push(["bundled-skills", "codex-only", "memory", 1])
   for (const [name, trigger, ordinal = 1] of [
@@ -53,8 +53,8 @@ function registrationKeys() {
   return keys
 }
 
-function checkIndex(rows) {
-  const expected = registrationKeys()
+function checkIndex(rows, source) {
+  const expected = registrationKeys(source)
   assert.equal(rows.length, expected.length, "registration count")
   for (const [i, row] of rows.entries()) {
     assert.equal(row.length, 5)
@@ -76,6 +76,53 @@ test("the parity index preserves every registration including repeated subscript
   const repeated = index.rows.findIndex(([name, field]) => name === "telemetry" && field === "events")
   assert.throws(() => checkIndex(index.rows.slice(1)), /registration count/)
   assert.throws(() => checkIndex(index.rows.with(repeated + 1, index.rows[repeated])), /registration \d+/)
+})
+
+test("the 5.1.160 and 5.1.162 deltas reproduce both Native captures and every new position", () => {
+  const { base, release, insertions, followup } = json(
+    new URL("./fixtures/parity/native-5.1.160.json", import.meta.url),
+  )
+  assert.equal(base, inventory.version)
+  const current = Object.assign(structuredClone(inventory), release)
+  const rows = structuredClone(index.rows)
+  for (const row of insertions) {
+    const [name, field, value, position] = row
+    const group = current.components.find((c) => c.name === name)
+    group[field].splice(position - 1, 0, value)
+    const at = rows.findIndex(([c, k, , i]) => c === name && k === field && i === position)
+    assert.ok(at >= 0)
+    for (const old of rows.slice(at)) {
+      if (old[0] === name && old[1] === field) old[3]++
+    }
+    rows.splice(at, 0, row)
+  }
+  assert.equal(
+    createHash("sha256")
+      .update(JSON.stringify(current, null, 2) + "\n")
+      .digest("hex"),
+    "ac909d300ee224d683c42682f6917dea78a651105c356aae532c7ae2a9921b67",
+  )
+  assert.equal(
+    createHash("sha256")
+      .update(JSON.stringify({ ...current, ...followup }, null, 2) + "\n")
+      .digest("hex"),
+    "582cb4c9d6001b58956716226d972ef2822957ae89501d5dfce11fc6f8a3f628",
+  )
+  assert.ok(coverage.includes(followup.revision + "/" + current.source))
+  checkIndex(rows, current)
+  assert.equal(rows.length, 460)
+  for (const [field, count] of [
+    ["events", 193],
+    ["tools", 41],
+    ["commands", 22],
+  ]) {
+    const entries = current.components.flatMap((c) => c[field] ?? [])
+    assert.equal(entries.length, count)
+    if (field === "tools") for (const name of entries) assert.ok(coverage.includes("`" + name + "`"), name)
+  }
+  assert.ok(coverage.includes(release.revision + "/" + current.source))
+  assert.ok(tools.find((t) => t.name === "omo_status").inputSchema.properties.detail.enum.includes("restart"))
+  assert.ok(json(join(plugin, "hooks/hooks.json")).hooks.SessionEnd.length)
 })
 
 test("coverage accounts for all Native registrations in the pinned source order", () => {

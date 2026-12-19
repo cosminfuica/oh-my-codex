@@ -15,6 +15,8 @@ Call `omo_workflow` with `action: "start"` and `mode: "graph"`. Use stable ids a
 
 Give each team a graph `name` and a unique run `key`. Use the same key with `omo_status`. Only the owning lead can read these views.
 
+Check `omo_status` detail `controls` for `taskLimits`. Size the graph within the node, prompt byte and active-run caps. Paused graphs keep their slot. Finish verified work before opening more graphs. A zero wait is an immediate poll. For other waits inspect the returned `timeoutMs` after applying configured bounds.
+
 - `detail: "team"` lists one row per claimed attempt, including prior members after retry. A dispatch name reserves an assignment. Check the actual worker and host observation before relying on delivery.
 - `detail: "dag"` pages tasks and dependencies. Join large dependency lists by task id and `dependencyOffset`. Follow `nextCursor` as `cursor` with the same `revision`. Restart on stale revision. After reading the last page, save `position` and pass it as `after` for later changes. A run-wide change can refresh the entire graph.
 - `detail: "wait"` with `id` waits for a task result or host stop. Omit `id` to wait for idle. Idle means no running assignments. Check `ready` and run status for work still needed. Supply `after` to wait for progress since that position instead. `timeoutMs` ranges from 0 to 30000 and defaults to 1000. A timeout leaves the work unchanged. Verify host results before completing tasks.

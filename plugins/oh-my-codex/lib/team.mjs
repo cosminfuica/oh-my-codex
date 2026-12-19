@@ -250,12 +250,13 @@ export function teamPage(ctx, args, concurrency) {
   }
 }
 
-export async function wait(ctx, args, concurrency, signal) {
-  const { id, after, timeoutMs = 1000 } = args
+export async function wait(ctx, args, concurrency, signal, bounds) {
+  const { id, after, timeoutMs: requested = bounds?.default ?? 1000 } = args
   check(
-    timeoutMs <= 30_000 && !args.before && args.cursor === undefined && !args.limit,
+    requested <= 30_000 && !args.before && args.cursor === undefined && !args.limit,
     "Wait up to 30000 ms without pagination",
   )
+  const timeoutMs = requested && bounds ? Math.max(bounds.min, Math.min(requested, bounds.max)) : requested
   const end = performance.now() + timeoutMs
   for (;;) {
     signal?.throwIfAborted()
@@ -269,7 +270,7 @@ export async function wait(ctx, args, concurrency, signal) {
           ? task.terminal || !["pending", "running", "stopping"].includes(task.status)
           : result.idle
     const remaining = end - performance.now()
-    if (done || remaining <= 0) return { ...result, task, timedOut: !done }
+    if (done || remaining <= 0) return { ...result, task, timedOut: !done, timeoutMs }
     await delay(Math.min(remaining, 100), undefined, { signal })
   }
 }

@@ -42,6 +42,7 @@ async function call(params, id) {
         startup && params.name === "omo_status" && args.detail === "runtime"
           ? { startup }
           : sessionContext(process.env.PLUGIN_DATA, params._meta?.threadId)
+      if (startup && params.name === "omo_status" && args.detail === "restart") ctx.startup = startup
     } catch (error) {
       if (server !== "oh_my_codex" || params.name !== "omo_role") throw error
     }

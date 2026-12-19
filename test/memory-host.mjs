@@ -19,6 +19,14 @@ export async function memoryChecks({ home, cwd, call, turn, newThread, send, rea
   const before = await note("status")
   assert.ok((await note("readiness")).ready)
   const preview = await note("preview", projectFact)
+  const options = await note("understand", {
+    sources: projectFact.sources,
+    candidates: [
+      { key: projectFact.key, text: projectFact.text, line: 1, quote: "manifest requires Marigold531" },
+    ],
+  })
+  assert.equal(options.previews[0].id, preview.id)
+  assert.equal(options.changed, false)
   assert.deepEqual(await note("status"), before)
   await assert.rejects(note("propose", { ...projectFact, id: preview.id }), /direct user/)
   await turn("propose memory " + preview.id)

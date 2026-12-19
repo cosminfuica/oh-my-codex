@@ -26,6 +26,12 @@ Final review checks earlier artifacts and produced outputs. Declare and claim th
 
 An evidence record is a claim tied to files. Capture actual output and inspect it. Never fabricate files or claim a missing review. Use `block` and report any unverified result. Use `omo_loop` for the separate `ulw-loop` protocol.
 
+## Resume from notes
+
+Append a finding with `omo_task` action `note`, the run key, task id, current attempt and an `evidence` string. After compaction, read `omo_status` with the owned key and `detail: "notepad"`. Pass each `ledgerPage.nextBefore` as `before` until null. Read pages from oldest to newest and reconcile the latest user request with the current claim. The full ledger also includes the other events.
+
+If you need a temporary Markdown notepad on a POSIX host, run `mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md` as a single command. When Codex reports the Bash result, the compact hook can restore the path of that same file in the host temp directory for this turn. Never guess a missing path. Leave requested outputs in durable storage.
+
 ## Example graph
 
 Call `omo_workflow` with this shape, substituting the actual objective, files and checks.

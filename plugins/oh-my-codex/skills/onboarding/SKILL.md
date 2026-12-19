@@ -41,6 +41,6 @@ On request use the same key with only `detail: "handoff"` or `detail: "feedback"
 
 ## Optional project fact
 
-Offer a preview only if wanted. For example, the user can send `preview memory docs/testing.md` on its own to select one existing public project file. Follow [the memory review steps](../memory/SKILL.md) to show a single fact, its source revision, conflicts and recipients. Stopping here leaves the store unchanged. A proposal and its approval each require another direct user message. Never use `remember` or `reflect` to bypass review.
+Offer a preview only if wanted. The user can send `preview memory docs/testing.md` on its own to select one existing public project file. Follow [the memory review steps](../memory/SKILL.md) to show a single fact or use `understand` for up to four independently selectable candidates from the same file. Check each cited line and show source revisions, conflicts and recipients. Stopping here leaves the store unchanged. A proposal and its approval each require another direct user message. Never use `remember` or `reflect` to bypass review.
 
 Keep a separately authorized [history lookup](../coding-agent-sessions/SKILL.md) read-only. For a durable fact, ask the user to select a public project file that independently supports it. Never create a transcript file or infer permission from setup, prior chats or automatic learning. Personal profiles, background imports and cross-device sync are unavailable.

@@ -30,7 +30,7 @@ function sourceName(path) {
   return segments.join("/")
 }
 
-export function snapshot(root, path, inspect = false) {
+export function sourceBytes(root, path, inspect) {
   const file = safePath(root, sourceName(path))
   const info = stat(file)
   check(
@@ -51,7 +51,11 @@ export function snapshot(root, path, inspect = false) {
     check(bytes.length && isUtf8(bytes) && !bytes.includes(0), "Select nonempty UTF-8 project text")
     check(!sensitive(bytes.toString()), "Private source contains credentials or transcripts")
   }
-  return { path, hash: digest(bytes) }
+  return bytes
+}
+
+export function snapshot(root, path, inspect = false) {
+  return { path, hash: digest(sourceBytes(root, path, inspect)) }
 }
 
 function fields(items = [], label, limit, max) {
