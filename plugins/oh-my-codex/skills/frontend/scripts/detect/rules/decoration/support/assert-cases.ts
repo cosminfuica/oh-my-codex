@@ -1,8 +1,8 @@
 import { expect } from "bun:test"
-import type { PageRule } from "../../../rule"
-import type { DetectConfig } from "../../../types"
-import { buildSnapshot, type NodeSpec } from "../../../testing/build-snapshot"
-import { lintSnapshot } from "../../../lint"
+import type { PageRule } from "../../../rule.ts"
+import type { DetectConfig } from "../../../types.ts"
+import { buildSnapshot, type NodeSpec } from "../../../testing/build-snapshot.ts"
+import { lintSnapshot } from "../../../lint.ts"
 export function assertCases(
   rule: PageRule,
   nodes: readonly NodeSpec[],

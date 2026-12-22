@@ -14,7 +14,7 @@ node "$OMC" launch geeky-heavy
 
 The first two commands only inspect local settings. The last opens interactive Codex from a terminal outside Codex. It sends no prompt. For an existing session, use the returned [`/model` command](https://learn.chatgpt.com/docs/developer-commands?surface=cli) in the CLI or choose the same model and effort in the app. Check `/status`. In a bound Lead, `omo_status` with `{"detail":"routes"}` reports the observed `parent` model separately from the proposed `lead.selected`.
 
-The [Native profile table](https://github.com/code-yeongyu/oh-my-openagent/blob/0127ab7510740b761336aeba45b404a02112020c/packages/omo-senpi/src/components/model-profile/builtin-profiles.ts) puts Claude or Kimi in the two Daily slots. The Codex port uses Sol for those slots. Without an explicit selection it tries the following profiles in order, as does the older `recommended` name unless you defined it yourself.
+The [Native profile table](https://github.com/code-yeongyu/oh-my-openagent/blob/d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690/packages/omo-senpi/src/components/model-profile/builtin-profiles.ts) puts Claude or Kimi in the two Daily slots. The Codex port uses Sol for those slots. Without an explicit selection it tries the following profiles in order, as does the older `recommended` name unless you defined it yourself.
 
 | Profile        | Eligible GPT models in order                                                            | Effort |
 | -------------- | --------------------------------------------------------------------------------------- | ------ |
@@ -55,26 +55,40 @@ Merge the keys you want into `$CODEX_HOME/oh-my-codex/settings.jsonc` (normally 
         { "model": "gpt-6.2-sol", "reasoning": "medium" }
       ]
     },
-    "librarian": { "model": "gpt-6.2-sol", "reasoning": "medium" },
     "gate-reviewer": { "model": "gpt-6.3-astra", "reasoning": "xhigh" }
   },
   "categories": {
     "quick": { "model": "gpt-6-luna", "reasoning": "low" },
     "deep": { "model": "gpt-6.2-sol", "reasoning": "high" },
-    "ultrabrain": { "model": "gpt-6.3-astra", "reasoning": "max" }
+    "architect": { "model": "gpt-6.3-astra", "reasoning": "max" }
   }
 }
 ```
 
 - A single `model` or an ordered `models` list selects the first available entry. Only the bare GPT id is sent to Codex. The plugin checks listed ids in `models_cache.json` and the current lead model. No credentials, endpoints, model calls or background catalog refreshes are involved. A missing catalog keeps the lead unless the caller supplies an explicit override. A cache can be stale. Review warnings and verify actual launches. Runtime provider failures need a fresh, authorized dispatch.
-- With no configured model, the default is to inherit the lead. Optional `"oh_my_codex": { "model_routing": true }` prefers a listed Luna for Explore, Librarian and Quick, Sol for unspecified-low, Writing and Git, and Astra otherwise. Explicit per-role and category entries work without that switch. It leaves the lead unchanged.
+- With no configured model, the default is to inherit the lead. Optional `"oh_my_codex": { "model_routing": true }` prefers a listed Luna for Explore and Quick, Sol for unspecified-low, and Astra otherwise. Explicit per-role and category entries work without that switch. It leaves the lead unchanged.
 - Choose the role and category before claiming work. A named role prefers its own model list, then its category. Its effort uses a matching model entry, agent setting, built-in named effort, category setting, then the category default. An executor prefers the category settings to a common `agents.executor` value for each field. In a higher configuration layer a direct grade can override a lower layer's per-model grades while retaining the model order.
 - When copying a Native profile, `variant` can set the effort on an agent, category or individual model entry. An explicit `reasoning` or `reasoning_effort` on the same entry takes precedence. Check the resolved model and effort with `omo_role` before dispatch.
 - A graph node or direct `omo_role` request can specify `model` and `reasoning_effort`. A Markdown plan can specify `Model: gpt-6.2-sol` and `Reasoning effort: high` on separate indented lines. These override the defaults. Preserve the resulting settings when launching that attempt. Never override a user restriction.
 - Codex levels include `low`, `medium`, `high`, `xhigh`, `max`, `ultra` and `persistent` where the selected model supports them. Unsupported settings produce warnings. A configured level between available levels uses the lower one, bounded by the listed minimum and maximum. Without a known list the plugin uses conservative family limits. Invalid explicit levels fail. Older UUID workers can require inherited effort.
-- An explicit category wins. Without one, a named role has its own default. Unlabeled executor tasks use the title and write paths. Proofs of invariants or complexity suggest `ultrabrain`, root-cause or concurrency investigations suggest `deep`, writes across top-level paths suggest `unspecified-high`, and mechanical spelling changes suggest `quick`. Other requests use `unspecified-low`. This is a fallback. Specify a category for a better-informed choice, including non-English task descriptions.
+- An explicit category wins. Without one, a named role has its own default. Unlabeled executor tasks use the title and write paths. Proofs of invariants or complexity and root-cause or concurrency investigations suggest `deep`, writes across top-level paths suggest `unspecified-high`, and mechanical spelling changes suggest `quick`. Other requests use `unspecified-low`. This is a fallback. Specify a category for a better-informed choice, including non-English task descriptions.
 
-Only the personal file may define extra roles. For example, `"agents": { "schema-reader": { "extends": "explore", "prompt_append": "Report each affected schema and consumer.", "reasoning": "medium" } }` creates a read-only specialist. Use lowercase letters and single hyphens, at most 32 characters. Extend `explore`, `librarian` or `executor`. The base role sets the scope. A custom role cannot issue reviewer credentials. Set `prompt` to replace its persona, `prompt_append` to add to it or `disable` to switch it off.
+Only the personal file may define extra roles. For example, `"agents": { "schema-reader": { "extends": "explore", "prompt_append": "Report each affected schema and consumer.", "reasoning": "medium" } }` creates a read-only specialist. Use lowercase letters and single hyphens, at most 32 characters. Extend `explore` or `executor`. The base role sets the scope. A custom role cannot issue reviewer credentials. Set `prompt` to replace its persona, `prompt_append` to add to it or `disable` to switch it off.
+
+### Upgrading existing worker settings
+
+Use `explore` for both repository and external research. Ask for paths and line numbers for local findings, or official documentation and revision-specific links for external claims. Existing `librarian` requests use the Explore instructions, effort and model. The old role name remains on a compatibility request so a private memory grant does not silently expand. A personal opt-out still applies. Move any intended custom instructions into your own Explore settings after checking the wider audience.
+
+Use the current category in new plans. Earlier names still work in saved work, settings and direct requests.
+
+| Earlier category                      | Current category     |
+| ------------------------------------- | -------------------- |
+| `deep-low`, `deep-high`, `ultrabrain` | `deep`               |
+| `artistry`                            | `visual-engineering` |
+| `writing`                             | `unspecified-low`    |
+| `git`                                 | `quick`              |
+
+Within one settings layer the current name wins. Otherwise the first earlier spelling in file order wins. Resolution leaves the original settings and plan text intact. The `git` skill still handles Git work.
 
 ### Inspect or select a named profile
 
@@ -120,7 +134,7 @@ Use a fresh named OMO worker. The plugin sends the selected model even when it m
 
 ## Limit concurrent workers
 
-The [Native task settings](https://github.com/code-yeongyu/oh-my-openagent/blob/0127ab7510740b761336aeba45b404a02112020c/docs/reference/omo-json.md#task) below apply to OMO workers in one Codex thread. Inspect `taskLimits` in `omo_status` detail `controls`. Other threads and standalone Codex agents have separate budgets.
+The [Native task settings](https://github.com/code-yeongyu/oh-my-openagent/blob/d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690/docs/reference/omo-json.md#task) below apply to OMO workers in one Codex thread. Inspect `taskLimits` in `omo_status` detail `controls`. Other threads and standalone Codex agents have separate budgets.
 
 ```json
 {
@@ -144,7 +158,7 @@ Codex hooks identify the model without attesting to its upstream provider. An ex
 
 From a terminal outside Codex, run `node "$OMC" launch geeky-normal --worktree` to open a new interactive Codex lead in a [managed Git worktree](https://learn.chatgpt.com/docs/developer-commands?surface=cli). You can omit the profile name. Check the directory and base revision before editing. Uncommitted work, ignored settings and local evidence in the original checkout may be absent.
 
-The [Native task runner](https://github.com/code-yeongyu/oh-my-openagent/blob/0127ab7510740b761336aeba45b404a02112020c/docs/guide/senpi-task.md) can clone a checkout per worker. Codex's named spawn interface has no per-worker checkout argument. With `task.isolation.enabled: true`, shared OMO delegation stays on hold. Use a separate worktree and lead for each independent assignment, keep its checks and results there and bring back only reviewed changes. On interruption, inspect the worktree and retain unmerged work. The plugin never merges, commits or removes that checkout automatically.
+The [Native task runner](https://github.com/code-yeongyu/oh-my-openagent/blob/d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690/docs/guide/senpi-task.md) can clone a checkout per worker. Codex's named spawn interface has no per-worker checkout argument. With `task.isolation.enabled: true`, shared OMO delegation stays on hold. Use a separate worktree and lead for each independent assignment, keep its checks and results there and bring back only reviewed changes. On interruption, inspect the worktree and retain unmerged work. The plugin never merges, commits or removes that checkout automatically.
 
 ## Check the desktop handoff
 
@@ -164,6 +178,10 @@ The [plan review protocol](../plugins/oh-my-codex/skills/ulw-plan/references/rev
 For an independent checkpoint, finish the work and record the evidence before requesting review. Use the current task's `running[].reviewPrefix` plus a unique suffix for the verifier's task name. Ask the verifier to put `APPROVE` or `REJECT` on the first line of its final answer and give its evidence below. On named launches, `confirmed` records local launch confirmation and `approved` records the observed decision. Read the report before completing the task. Approval is single use for this attempt. If missing, negative, ambiguous or stale, resolve the issue and obtain a fresh review.
 
 The claim's `routing.alternatives` lists remaining model IDs compatible with the original request. A pin has no alternatives. Preserve this list from the claim before passing its explicit spawn arguments. A later attempt still requires current authorization, a fresh availability check and the original effort constraints. These hints grant no permission to retry.
+
+### Following up with an ordinary Codex worker
+
+A stopped worker loses access to the project reader. Codex can start another turn on an ordinary child with `followup_task` without firing another `SubagentStart`. The plugin waits up to two seconds for a matching lead request and host response before allowing that child's first read. A message alone grants no access. A new user instruction or host veto cancels a pending confirmation. Compaction retains it. Interrupted, conflicting and guarded assignments cannot use this path. One-shot reviewers and completed claims still require a fresh authorized attempt.
 
 ## Send an advisory update and verify receipt
 

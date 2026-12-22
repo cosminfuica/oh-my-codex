@@ -1,4 +1,4 @@
-import type { DetectConfig, ElementSnapshot, PageSnapshot, RuleMeta, Severity, SourceFile } from "./types"
+import type { DetectConfig, ElementSnapshot, PageSnapshot, RuleMeta, Severity, SourceFile } from "./types.ts"
 
 export type PageHit = {
   readonly element: ElementSnapshot | null

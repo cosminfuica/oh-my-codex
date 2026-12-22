@@ -1,6 +1,6 @@
-import { childrenOf, descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { fillDiffers } from "./support/cards"
+import { childrenOf, descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { fillDiffers } from "./support/cards.ts"
 import {
   alpha,
   borders,
@@ -13,8 +13,8 @@ import {
   outOfFlow,
   painted,
   right,
-} from "./support/geometry"
-import { continuedFill, glyphBand, paddingBackdrop, paddingFill, paddingScale, uncut } from "./support/padding"
+} from "./support/geometry.ts"
+import { continuedFill, glyphBand, paddingBackdrop, paddingFill, paddingScale, uncut } from "./support/padding.ts"
 
 export const crampedPadding: PageRule = {
   meta: {

@@ -1,6 +1,6 @@
-import { classifyColor, looksLikeColor } from "./color"
-import { type Declaration, splitTopLevel } from "./css-parse"
-import { isBackground, MAX_BAR_PX, parseLength } from "./declarations"
+import { classifyColor, looksLikeColor } from "./color.ts"
+import { type Declaration, splitTopLevel } from "./css-parse.ts"
+import { isBackground, MAX_BAR_PX, parseLength } from "./declarations.ts"
 
 type Stop = { readonly chromatic: boolean; readonly positions: readonly string[] }
 type Edge = { readonly near: number } | { readonly far: number }

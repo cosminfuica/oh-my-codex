@@ -66,6 +66,7 @@ uv run textual run --dev counter.py
 Textual's `reactive()` descriptor turns a class attribute into something that watches assignments and re-renders automatically. Replaces the manual `query_one` + `update` dance.
 
 ```python
+from textual import events
 from textual.app import App, ComposeResult
 from textual.reactive import reactive
 from textual.widgets import Label
@@ -80,7 +81,7 @@ class CounterApp(App[None]):
     def compose(self) -> ComposeResult:
         yield CountWidget()
 
-    def on_key(self, event) -> None:
+    def on_key(self, event: events.Key) -> None:
         if event.key == "space":
             self.query_one(CountWidget).count += 1
 ```
@@ -95,7 +96,7 @@ NEVER block the event loop. For network/disk/CPU work, use `@work` (creates a wo
 import httpx
 from textual.app import App, ComposeResult
 from textual.widgets import Input, Static
-from textual.work import work
+from textual import work
 
 class FetchApp(App[None]):
     def compose(self) -> ComposeResult:
@@ -121,7 +122,7 @@ class FetchApp(App[None]):
 Bind keys to method calls via `BINDINGS` and `action_*` methods.
 
 ```python
-class App(App):
+class EditorApp(App[None]):
     BINDINGS = [
         ("ctrl+s", "save", "Save"),
         ("ctrl+r", "reload", "Reload"),

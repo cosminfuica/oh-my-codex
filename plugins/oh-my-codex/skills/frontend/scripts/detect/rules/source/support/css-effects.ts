@@ -1,6 +1,6 @@
-import { luminance } from "../../../core/color"
-import { cssScopes, declarations } from "./css-scopes"
-import { authoredColor, authoredColors } from "./source-color"
+import { luminance } from "../../../core/color.ts"
+import { cssScopes, declarations } from "./css-scopes.ts"
+import { authoredColor, authoredColors } from "./source-color.ts"
 
 export function resolveValues(text: string): string {
   const tokens = new Map([...text.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)/g)].map((m) => [m[1] ?? "", m[2] ?? ""]))

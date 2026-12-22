@@ -1,6 +1,6 @@
-import type { SourceRule } from "../../rule"
-import { cssScopes } from "./support/css-scopes"
-import { sourceExtensions, sourceHit, sourcePasses } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { cssScopes } from "./support/css-scopes.ts"
+import { sourceExtensions, sourceHit, sourcePasses } from "./support/source-text.ts"
 
 export const codexGridBackground: SourceRule = {
   meta: {

@@ -1,8 +1,8 @@
-import type { PageRule } from "../../rule"
-import { shortSnippet, styleOf } from "../../core/page"
-import { visible, splitTop } from "./support/appearance"
-import { geometricPolygon, roundedPath } from "./support/clip-geometry"
-import { cssCandidates, matchesSelector } from "./support/css-candidates"
+import type { PageRule } from "../../rule.ts"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import { visible, splitTop } from "./support/appearance.ts"
+import { geometricPolygon, roundedPath } from "./support/clip-geometry.ts"
+import { cssCandidates, matchesSelector } from "./support/css-candidates.ts"
 export const organicClipPath: PageRule = {
   meta: {
     id: "organic-clip-path",

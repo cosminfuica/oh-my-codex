@@ -5,7 +5,7 @@ description: "Audit an implemented change against its original requirements with
 
 # Gate review
 
-For changes to queues, locks, retries or shared state across awaits, trace callback ordering, cancellation and ownership. Exercise both orders with a deterministic test. In projects using formal models, check the relevant model and invariants against the change. Flag missing coverage or an invariant weakened to pass a check.
+For changes to queues, locks, retries or shared state across awaits, [check event order](../programming/references/tla.md). Trace cancellation and ownership. Verify a failing order against the implementation. Check the original invariants, the explored schedules and any missing states. Flag missing coverage or a weakened invariant.
 
 Read [the manual QA matrix and gate rubric](references/review.md). Review only the requested change. Reuse earlier artifacts only if the underlying files and relevant execution context are unchanged. Keep one independent gate reviewer when delegation is allowed.
 

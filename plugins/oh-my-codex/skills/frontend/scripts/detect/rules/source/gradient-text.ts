@@ -1,5 +1,5 @@
-import type { SourceRule } from "../../rule"
-import { lineCheck, sourceExtensions } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { lineCheck, sourceExtensions } from "./support/source-text.ts"
 
 export const gradientText: SourceRule = {
   meta: {

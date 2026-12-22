@@ -8,7 +8,7 @@ It runs after the draft builds and before `$oh-my-codex:visual-qa`. `check-draft
 
 ## Run it
 
-From code (the primary interface). Import `index.ts`; importing does nothing until you call a function:
+The SDK takes an optional renderer. This example uses Bun.WebView. In Node, pass an authorized `renderer` to `detectPage` or use the CLI below.
 
 ```ts
 const detect = await import(`${SKILL_DIR}/scripts/detect/index.ts`)
@@ -26,13 +26,16 @@ if (detect.hasFailures(findings)) console.log(detect.formatFindingsText(findings
 - `renderer`: pass your own `Renderer` to reuse a browser you already drive; the default is `Bun.WebView` (system WebKit on macOS, installed Chrome elsewhere; `createWebViewRenderer({ backend: "chrome" })` matches the upstream engine most closely).
 - Every finding carries `ruleId`, `severity` (`error`, `warning`, `advisory`), `category`, `message`, `fixHint`, and a `location`: an element (`selector`, `rect`, `viewport`), a source position (`file`, `line`, `column`), or the page.
 
-From a shell, the CLI is a thin wrapper over the same calls:
+Node runs the source checks without a browser. Use `--experimental-strip-types` on Node 22.14 through 22.17. File traversal skips links and refuses an explicitly selected link. Use exact targets in the authorized project.
 
 ```bash
-bun $SKILL_DIR/scripts/detect/cli.ts [--json] [--reflow] [--config detect.json] <file-or-dir-or-url>...
+node --experimental-strip-types "$SKILL_DIR/scripts/detect/cli.ts" --json src/styles.css
+node --experimental-strip-types "$SKILL_DIR/scripts/detect/cli.ts" --playwright --json --reflow index.html
 ```
 
-Exit 0: no error or warning findings. Exit 1: at least one. Exit 2: usage error or a page that failed to render.
+Use `--playwright` only with permission to execute a trusted project’s installed Playwright and Chromium. It loads the package from the working project only for page targets, launches a separate headless browser, uses a new page for each viewport and closes the browser on completion or failure. HTML and URLs can run scripts and load resources. Restrict them to the approved scope. Bun remains an alternative with `bun "$SKILL_DIR/scripts/detect/cli.ts" --reflow index.html`. Neither command installs a browser.
+
+Exit 0 permits advisory findings. Exit 1 indicates an error or warning. Exit 2 indicates invalid input or a failed render. If no renderer is available, mark browser checks unverified and use the permitted Codex browser for manual checks.
 
 ## Config
 

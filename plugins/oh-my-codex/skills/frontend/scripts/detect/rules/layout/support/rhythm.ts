@@ -1,7 +1,7 @@
-import { childrenOf, descendants, fontSizePx, isHeading, parentOf, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { cardLike, fillDiffers } from "./cards"
-import { alpha, borders, bottom, chain, length, outOfFlow, painted, right, textLines } from "./geometry"
+import { childrenOf, descendants, fontSizePx, isHeading, parentOf, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { cardLike, fillDiffers } from "./cards.ts"
+import { alpha, borders, bottom, chain, length, outOfFlow, painted, right, textLines } from "./geometry.ts"
 
 export const paintsEdge = (el: ElementSnapshot, side: string): boolean =>
   alpha(el, "background-color") > 0.05 ||

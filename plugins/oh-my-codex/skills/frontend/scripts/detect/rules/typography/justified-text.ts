@@ -1,7 +1,7 @@
-import { ancestors, fontSizePx, px, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { letters, visibleText } from "./support/text-context"
-import { mergedLines, phrasingNodes } from "./support/text-lines"
+import { ancestors, fontSizePx, px, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { letters, visibleText } from "./support/text-context.ts"
+import { mergedLines, phrasingNodes } from "./support/text-lines.ts"
 
 export const justifiedText: PageRule = {
   meta: {

@@ -1,12 +1,12 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Scaffold a new TypeScript project with ultra-strict defaults.
  *
  * ─── How to run ───
- * 1. Install Bun: curl -fsSL https://bun.sh/install | bash
+ * 1. Use Node.js 22.14 or newer, or Bun.
  * 2. Run:
- *      bun run scripts/new-project.ts my-api
- *      bun run scripts/new-project.ts my-api --path ./projects
+ *      node scripts/new-project.ts my-api
+ *      node scripts/new-project.ts my-api --path ./projects
  * ──────────────────
  *
  * Creates:
@@ -20,12 +20,13 @@
  *     .gitignore
  */
 
-import { cpSync, mkdirSync, writeFileSync, existsSync } from "node:fs"
+import { cpSync, mkdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { reserveProject } from "../shared/run-tool.ts"
 
 const { values, positionals } = parseArgs({
-  args: Bun.argv.slice(2),
+  args: process.argv.slice(2),
   options: {
     path: { type: "string", default: "." },
     help: { type: "boolean", short: "h", default: false },
@@ -35,7 +36,7 @@ const { values, positionals } = parseArgs({
 })
 
 if (values.help || positionals.length === 0) {
-  console.log(`Usage: bun run new-project.ts <name> [--path <dir>]
+  console.log(`Usage: node new-project.ts <name> [--path <dir>]
 
 Arguments:
   name        Project directory name (kebab-case)
@@ -50,7 +51,7 @@ const name = positionals[0]
 if (!name) throw new Error("Project name is required")
 const root = resolve(values.path ?? ".", name)
 
-if (existsSync(root)) {
+if (!reserveProject(root)) {
   console.error(`Error: ${root} already exists`)
   process.exit(1)
 }
@@ -76,32 +77,48 @@ const pkg = {
     test: "bun test",
   },
   dependencies: {
-    hono: "^4.12.5",
+    hono: "^5.0.3",
     zod: "^4.0.0",
   },
   devDependencies: {
     "@types/bun": "latest",
-    oxfmt: "0.74.0",
-    oxlint: "1.89.0",
-    "oxlint-tsgolint": "7.0.2005",
-    typescript: "^5.8.0",
+    oxfmt: "0.83.0",
+    oxlint: "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    typescript: "^7.1.2",
   },
 }
 writeFileSync(join(root, "package.json"), JSON.stringify(pkg, null, 2) + "\n")
 
 // Copy the formatted strict configs and plugin documented in oxc-lint.md.
-cpSync(join(import.meta.dir, "oxc"), root, { recursive: true })
+const oxc = join(import.meta.dirname, "oxc")
+for (const item of ["lint", "tsconfig.json", "oxfmtrc.json", "oxlintrc.json"]) {
+  const dest = item.startsWith("ox") ? "." + item : item
+  cpSync(join(oxc, item), join(root, dest), { recursive: true })
+}
 
 // ── src/index.ts ──
 const indexTs = `import { Hono } from "hono";
 
-const app = new Hono();
+export const app = new Hono();
 
 app.get("/", (c) => c.json({ status: "ok" }));
 
 export default app;
 `
 writeFileSync(join(root, "src/index.ts"), indexTs)
+
+const indexTestTs = `import { expect, test } from "bun:test";
+import { app } from "./index";
+
+test("GET / returns the health response", async () => {
+  const response = await app.request("/");
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: "ok" });
+});
+`
+writeFileSync(join(root, "src/index.test.ts"), indexTestTs)
 
 // ── .gitignore ──
 const gitignore = `node_modules/

@@ -1,6 +1,6 @@
-import { parseColor } from "../../../core/color"
-import { fontSizePx, styleOf } from "../../../core/page"
-import type { ElementSnapshot } from "../../../types"
+import { parseColor } from "../../../core/color.ts"
+import { fontSizePx, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot } from "../../../types.ts"
 
 const safeTags = new Set([
   "blockquote",

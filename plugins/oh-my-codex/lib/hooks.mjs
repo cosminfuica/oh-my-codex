@@ -10,6 +10,7 @@ import {
   interruptFile,
   json,
   locked,
+  retain,
   safePath,
   sessionFile,
   stat,
@@ -27,7 +28,7 @@ import { bindVerifier, completedResult, observe, observeVerifier } from "./recei
 import { observeDecision, publishDenial } from "./decisions.mjs"
 import { profile } from "./roles.mjs"
 import { TODO_FANOUT_REMINDER } from "./native/todo-fanout-reminder/reminder.mjs"
-import { lineRunsGh } from "./native/github-cli-reminder/detect.mjs"
+import { githubCommand } from "./native/github-cli-reminder/detect.mjs"
 import { editStamp, matchingRules, patchInfo, reference } from "./rules.mjs"
 import { postEditHint } from "./post-edit.mjs"
 import { commentFeedback } from "./comments.mjs"
@@ -36,6 +37,7 @@ import { checkStartupSettings, clearPending, desktopResult, startWorker } from "
 import { childIdentity } from "./worker-identity.mjs"
 import {
   deliverLaunch,
+  observeFollowup,
   observeLaunch,
   observeStop,
   reconcile,
@@ -67,29 +69,23 @@ function extra(event, fragments) {
 // A repository's boulder file or a different thread can never arm the hook.
 export function bindRun(ctx, result, settings, args) {
   if (!ctx.data || (!ctx.turn && !ctx.hostBound)) return
-  locked(
-    ctx.data,
-    threadLock(ctx.session),
-    () => {
-      const file = sessionFile(ctx.session)
-      const state = json(ctx.data, file)
-      if (state?.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
-      if (ctx.turn) {
-        const keys = new Set(state.active ?? [])
-        keys.delete(result.key)
-        if (result.status === "active") keys.add(result.key)
-        state.active = [...keys]
-        state.key = state.active.at(-1) ?? result.key
-        if (state.delivery && !state.deliveryKeys?.includes(result.key)) {
-          state.deliveryKeys = [...(state.deliveryKeys ?? []), result.key]
-        }
-      }
-      syncClaims(state, result)
-      observeCompletion({ ctx, state, settings }, result, args)
-      write(ctx.data, file, state)
-    },
-    ctx.deadline,
-  )
+  // withRunWriter still holds the thread lock during registration.
+  const file = sessionFile(ctx.session)
+  const state = json(ctx.data, file)
+  if (state?.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
+  if (ctx.turn) {
+    const keys = new Set(state.active ?? [])
+    keys.delete(result.key)
+    if (result.status === "active") keys.add(result.key)
+    state.active = [...keys]
+    state.key = state.active.at(-1) ?? result.key
+    if (state.delivery && !state.deliveryKeys?.includes(result.key)) {
+      state.deliveryKeys = [...(state.deliveryKeys ?? []), result.key]
+    }
+  }
+  syncClaims(state, result)
+  observeCompletion({ ctx, state, settings }, result, args)
+  write(ctx.data, file, state)
 }
 
 const partial =
@@ -137,31 +133,27 @@ function editFeedback(ctx, state, event, settings, plugin) {
     observePlanning(ctx, state, event)
     if (state.planClock !== before) observePlanRevision(ctx, state, before ?? 0)
   }
-  if (event.tool_name === "Bash") {
-    const command = event.tool_input?.command
-    if (typeof command !== "string") return []
-    if (settings.keywords && !settings.disabledSkills.includes("ultrawork")) observeNotepad(state, event)
-    if (settings.checks && !event.agent_id) observe(ctx, state, event)
-    const hint = !event.agent_id && observeCheck(ctx, state, event, settings)
-    if (
-      settings.checks &&
-      settings.githubReminder &&
-      !settings.disabledSkills.includes("github") &&
-      !state.githubHint &&
-      !event.agent_id &&
-      !state.interrupted &&
-      !state.hostVeto &&
-      (!event.turn_id || state.turn === event.turn_id) &&
-      /\bgh\b/i.test(command) &&
-      lineRunsGh(command.slice(0, 32_768))
-    ) {
-      state.githubHint = true
-      return [
-        hint,
-        `OMO GitHub reminder. Use the connected GitHub tools where available. For missing operations use the approved CLI. See ${join(plugin, "skills/github/SKILL.md")} for review, evidence and head checks.`,
-      ]
+  const operation =
+    settings.checks &&
+    settings.githubReminder &&
+    !settings.disabledSkills.includes("github") &&
+    !event.agent_id &&
+    !state.interrupted &&
+    !state.hostVeto &&
+    (!event.turn_id || state.turn === event.turn_id) &&
+    githubCommand(event)
+  if (event.tool_name === "Bash" || operation) {
+    let hint
+    if (event.tool_name === "Bash" && typeof event.tool_input?.command === "string") {
+      if (settings.keywords && !settings.disabledSkills.includes("ultrawork")) observeNotepad(state, event)
+      if (settings.checks && !event.agent_id) observe(ctx, state, event)
+      hint = !event.agent_id && observeCheck(ctx, state, event, settings)
     }
-    return [hint]
+    if (!operation) return [hint]
+    return [
+      hint,
+      `OMO GitHub reminder for gh ${operation.command}. Prefer the connected GitHub operation when available. ${operation.advice} See ${join(plugin, "skills/github/SKILL.md")} for the authorized CLI fallback.`,
+    ]
   }
   if (completedResult(event.tool_response).failed) return []
   const { files, warnings, incomplete } = editInfo(ctx.root, event.tool_input)
@@ -280,6 +272,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
     }
     if (vetoed) {
       state.hostVeto = true
+      for (const worker of state.ordinary ?? []) delete worker.pending
       state.hold = veto?.reason ?? "Host denied this turn"
       state.memoryTurn = { disabled: true }
       rejectReview(state, () => true)
@@ -307,7 +300,6 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
       clearRetry(ctx)
       state.ended = true
       for (const field of [
-        "githubHint",
         "claimReceipts",
         "rules",
         "postEdit",
@@ -335,6 +327,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
     } else if (type === "PreToolUse") {
       output = preTool(ctx, state, event, settings)
       if (output.hookSpecificOutput?.permissionDecision !== "deny") {
+        observeFollowup(ctx, state, event)
         if (
           settings.rules &&
           (["Edit", "Write", "apply_patch"].includes(event.tool_name) || event.tool_input?.apply === true)
@@ -352,6 +345,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
       trackLaunch(state, event, output.hookSpecificOutput)
       matchWorker(ctx, state, event, settings)
     } else if (type === "PostToolUse") {
+      observeFollowup(ctx, state, event)
       observeShell(ctx, state, event, settings)
       desktopResult(ctx, state, event)
       recordUpdate(ctx, state, event)
@@ -373,6 +367,11 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
           ? workerStop(state, event)
           : noAction
       if (!output.decision && event.agent_id) {
+        const plain = state.ordinary?.find((item) => item.worker === event.agent_id)
+        if (plain) {
+          delete plain.pending
+          plain.idle = !failure && !job && state.children?.includes(event.agent_id)
+        }
         if (state.children) state.children = state.children.filter((id) => id !== event.agent_id)
         if (!failure && !job?.stopped && !job?.revoked && (!job?.terminal || job.status === "stopped")) {
           if (
@@ -415,7 +414,7 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
         (prepared && childIdentity(event, home).name !== prepared.job.name)
       const startup = startWorker(ctx, state, event, { home, settings, conflict })
       const job = event.agent_id && state.dispatches?.findLast((j) => j.worker === event.agent_id)
-      bindChild(
+      const link = bindChild(
         ctx,
         state,
         event,
@@ -451,6 +450,14 @@ export function hook(event, { data, plugin, home, startedAt = performance.now() 
         role && profile(role, undefined, settings.efforts, event.model ?? state.model, settings.personas)
       // Plain Codex workers lack the role instructions delivered through the two OMO transports.
       const plain = !startup && !named && !state.workerRoles?.some((r) => r.worker === event.agent_id)
+      if (state.ordinary) state.ordinary = state.ordinary.filter((r) => r.worker !== event.agent_id)
+      if (plain && !job && link && !link.guarded && !link.conflict && state.children.includes(link.worker)) {
+        const identity = childIdentity(event, home)
+        if (identity.kind !== "invalid") {
+          const handle = identity.name && "/root/" + identity.name
+          state.ordinary = retain(state.ordinary, { worker: link.worker, handle }, (r) => !r.idle)
+        }
+      }
       output = extra(type, [
         startup,
         named && settings.presets && calibration(event.model ?? state.model, named.kind),

@@ -140,7 +140,7 @@ test("plan template shipped with the skill is executable", (t) => {
   assert.deepEqual(workflow("execute").ready, ["T1"])
   const { nodes } = status({ detail: "nodes" })
   assert.equal(nodes[0].criteria.length, 2)
-  assert.equal(nodes[1].category, "writing")
+  assert.equal(nodes[1].category, "unspecified-low")
   assert.equal(nodes[2].role, "gate-reviewer")
 })
 

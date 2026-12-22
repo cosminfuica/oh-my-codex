@@ -1,6 +1,6 @@
-import { descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../types"
+import { descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../types.ts"
 import {
   alpha,
   borders,
@@ -16,9 +16,9 @@ import {
   right,
   scrollsX,
   textLines,
-} from "./support/geometry"
-import { shell } from "./support/clipping"
-import { openingWidth } from "./support/motion"
+} from "./support/geometry.ts"
+import { shell } from "./support/clipping.ts"
+import { openingWidth } from "./support/motion.ts"
 
 const truncates = (el: ElementSnapshot): boolean =>
   !["inline", "contents"].includes(styleOf(el, "display")) &&

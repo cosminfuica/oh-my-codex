@@ -154,7 +154,7 @@ function connectTransport(write, read, close = read) {
 function connectSocket(socket) {
   connectTransport(socket, socket, socket)
 }
-async function startAdapter(spec) {
+async function startAdapter(spec, adapterArgs = []) {
   if (isTcpAdapterSpec(spec)) {
     const separator = spec.lastIndexOf(":")
     if (!["127.0.0.1", "::1"].includes(spec.slice(0, separator))) throw new Error("local adapter required")
@@ -169,7 +169,7 @@ async function startAdapter(spec) {
     // fixture adapter); any other spec is an adapter executable (lldb-dap, debugpy, dlv)
     // spawned directly with its own argv.
     const isScript = /\.(mjs|cjs|ts)$/.test(spec)
-    const [cmd, argv] = isScript ? [process.execPath, [spec]] : [spec, []]
+    const [cmd, argv] = isScript ? [process.execPath, [spec, ...adapterArgs]] : [spec, adapterArgs]
     const child = spawn(cmd, argv, { stdio: ["pipe", "pipe", "inherit"] })
     connectTransport(child.stdin, child.stdout, child)
     child.on("error", () => error("adapter-failed"))
@@ -201,10 +201,10 @@ function adapterIdFor(spec) {
   if (base.includes("gdb")) return "gdb"
   return "omo"
 }
-async function launch(adapter, program, args) {
+async function launch(adapter, program, args, adapterArgs) {
   if (transport) return error("adapter-error", "session already exists")
   try {
-    await startAdapter(adapter)
+    await startAdapter(adapter, adapterArgs)
     await request("initialize", {
       clientID: "omo-dap",
       adapterID: adapterIdFor(adapter),
@@ -212,28 +212,24 @@ async function launch(adapter, program, args) {
       columnsStartAt1: true,
       pathFormat: "path",
     })
-    // Send launch BEFORE awaiting `initialized`: debugpy's adapter defers/flushes the
-    // initialized event until further client activity, so waiting for it first
-    // deadlocks the handshake. DAP allows launch any time after the initialize
-    // response; `initialized` is only required before configurationDone.
-    // stopOnEntry yields an initial stopped event with a real threadId, so the client
-    // can set breakpoints and inspect from a valid stopped state before continuing.
-    // `console: "internalConsole"` is REQUIRED by debugpy (without it the launch never
-    // spawns the debug server -> "Server is not available"); lldb-dap ignores it.
-    // lldb-dap reports the launch response success unreliably (false even when the
-    // process started and stopped); the process/stopped EVENTS are the real signal,
-    // so a non-success launch response is tolerated, not fatal.
-    await request("launch", {
+    // debugpy defers its launch response until the client sends configurationDone.
+    const launched = request("launch", {
       program,
       args,
       console: "internalConsole",
       justMyCode: false,
       stopOnEntry: true,
-    }).catch(() => null)
+    }).then(
+      () => null,
+      (failure) => failure,
+    )
     await waitInitialized()
-    await request("configurationDone").catch(() => null)
-    // Best-effort: lldb-dap stops at entry, other adapters run to the first breakpoint.
+    await request("configurationDone")
+    const failure = await launched
+    // lldb-dap can reject launch even when an entry stop proves the process started.
+    if (failure && adapterIdFor(adapter) !== "lldb-dap") throw failure
     await waitForStop(false, 2000)
+    if (failure && !currentStop) throw failure
     line("READY: launch")
   } catch (e) {
     error(
@@ -292,7 +288,14 @@ async function command(input) {
     transport?.destroy?.()
     process.exit(0)
   }
-  if (cmd === "launch") return launch(parts.shift(), parts.shift(), parts)
+  if (cmd === "launch") {
+    const adapter = parts.shift()
+    const split = parts.indexOf("--")
+    const flags = split < 0 ? [] : parts.slice(0, split)
+    const [program, ...args] = parts.slice(split + 1)
+    if (!adapter || !program || (flags.length && isTcpAdapterSpec(adapter))) return error("invalid-args")
+    return launch(adapter, program, args, flags)
+  }
   if (cmd === "attach") {
     const spec = (parts.shift() || "").replace(/^\[::1\]:/, "::1:")
     if (!isTcpAdapterSpec(spec)) return error("invalid-args")

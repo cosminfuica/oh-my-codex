@@ -1,0 +1,187 @@
+{
+  "revision": "d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690",
+  "recall": {
+    "seed": 85183,
+    "count": 1500,
+    "sha256": "a2040fa7f8b8a367eff922730511a9b5f9b6545b1eb3c28e7a9851ca8ce652fb"
+  },
+  "programs": [
+    {
+      "script": "typescript/new-project",
+      "args": [
+        "sample"
+      ],
+      "files": {
+        "sample/.gitignore": "c1a892e17606f8c6b7bb45058893daf2d40f71705231292c1b3053db08d7f28a",
+        "sample/.oxfmtrc.json": "9a867a43e6a1db638eb541bd37355173411c376246664dadf6a7fb514024d532",
+        "sample/.oxlintrc.json": "6a94d840202641757a7e09a4ba50e25c5b5a878f89dce79f4da5341eee280457",
+        "sample/package.json": "5c08459d2f66e0d0038c856af223ad9a4423f3add351a3026b24535a864fb926",
+        "sample/tsconfig.json": "393637563a31f6e7733beccaed79790f5e06f707898cced48900857855d48591",
+        "sample/src/index.test.ts": "89c0a57bc331aa86fa1a7e805f0e875addd8ed6d4217b1a1a5e3fce34a32791c",
+        "sample/src/index.ts": "9e373cfa86bfd0ab0e3beb26e9f3be773a9734f1922b9560076777ff8626cd90",
+        "sample/lint/oxlint-plugin/LICENSE": "935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43",
+        "sample/lint/oxlint-plugin/index.js": "d0600716088ced9552c863ab1eb9c43f1a2afcb36636be1db593412acd058bca",
+        "sample/lint/oxlint-plugin/no-em-dash-copy.js": "5fc36613cfc3e3351ea4ad2c0585c5373cc8c8568e4db82d43627981bbb8c782",
+        "sample/lint/oxlint-plugin/require-suppression-reason.js": "5cb9795870fe3fe0f54584efca03cb4c7866dbf805addf80c74f86a0aaac39d5"
+      }
+    },
+    {
+      "script": "go/new-project",
+      "args": [
+        "sample",
+        "--module",
+        "example.com/walk/sample",
+        "--purpose",
+        "shipping"
+      ],
+      "files": {
+        "sample/.editorconfig": "9e17077786f55b097bcce4b8b40cb7c8a5fc0595c94a8688ca8d1d56112638ef",
+        "sample/.gitignore": "f1c9290f151958ed89682eeb6a5358b92c1d23d63cbaf2ac9bacfdd63305e9f7",
+        "sample/.golangci.yml": "5357ec0d96e44168d15822bd944ea02a1e74fce09725cd8bc340b1382ba81d3a",
+        "sample/AGENTS.md": "fb435ca465d6adf6e4020dcbbc8d561256139f08160494825d750b48104b2b94",
+        "sample/README.md": "f5508da1b147d7b8909460b7b40536ec11334a592a86c54d80bfe194770e1bf5",
+        "sample/Taskfile.yml": "9943ab778bbefb580665c57e8bd061fd26c0681fc6a603aa22b6a99eabda5626",
+        "sample/go.mod": "7b5f8c21e473c16e50c1200b717ab8ed44a525e2c7ed540e52ae2793fefcc4a6",
+        "sample/.github/workflows/ci.yml": "9e699fd7e0e4a3b843263fe6eacf10d741a6888506e2a17c94b08d8f916c8e3f",
+        "sample/cmd/server/main.go": "c40e839e2111484e898b845c6c859f8cd8cec1d39b39b21efc7ab5c4d50fcb26",
+        "sample/internal/cmd/run.go": "445d46c7496747d2e5a9cd0a7b6190de75d39a1dfd041dba2f02ddb8e1421b88",
+        "sample/internal/config/config.go": "1c7fb6ceecd7e5df213758ab5df7b1e8f1ec512a87133b014cbc77d32cbe3fa1"
+      }
+    },
+    {
+      "script": "python/new-script",
+      "args": [
+        "sample",
+        "--output",
+        "script.py",
+        "--deps",
+        "polars",
+        "--py",
+        "3.13"
+      ],
+      "files": {
+        "script.py": "c742f21ff5b898fc5991abc0b04d16d739a40c307316db3e50ffc7c381cc405e"
+      }
+    },
+    {
+      "script": "python/new-project",
+      "args": [
+        "sample",
+        "--lib"
+      ],
+      "files": {
+        "sample/.gitignore": "295f93cfab6d10464d0888d5e53a380939ade61869e9023b957befcaf2624f82",
+        "sample/pyproject.toml": "c3e532ed1eefad53131005b6b3a9ff5f5553ce48a5335a7e3145acf39466fc88",
+        "sample/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sample/src/sample/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "script": "rust/new-project",
+      "args": [
+        "sample"
+      ],
+      "files": {
+        "sample/Cargo.toml": "43523754f8cbeb11afbab1ee16f5164b3246698b6aba764d580c43af5b2da11f",
+        "sample/deny.toml": "47bacdc85cf31c41de5db9352f11999b3466e48c66932a20fbbda68d98b6d820",
+        "sample/rust-toolchain.toml": "3313fd03d33a8d40387e7d2fa41fc9f2feb64a184b9dde975808a6b8fe014fe7",
+        "sample/rustfmt.toml": "0908f6699349f28e520955b7f8685c90a44903f99ffa8f9f0c367499608b58e7",
+        "sample/src/main.rs": "0cb5f512b50d6cf0bc8efe2294557ebc9f5aa9f7e6c72ca4e7808b1887cf0684"
+      }
+    }
+  ],
+  "frontend": [
+    {
+      "tool": "perfection/check-draft-guard",
+      "target": "draft-guard/positive",
+      "exit": 1,
+      "sha256": "631f66c9732014d7747cc9d840eb382423cf6ed51dfd1f88b24f336f8ffc6ed0"
+    },
+    {
+      "tool": "perfection/check-draft-guard",
+      "target": "draft-guard/negative",
+      "exit": 0,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "tool": "perfection/check-accent-stripes",
+      "target": "accent-stripes/positive",
+      "exit": 1,
+      "sha256": "ec07d6691a603533486afd5da6c360c05fa69c82c32169af52f6d802d4abe1e6"
+    },
+    {
+      "tool": "perfection/check-accent-stripes",
+      "target": "accent-stripes/negative",
+      "exit": 0,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  ],
+  "github": [
+    ["gh auth status && gh api graphql -f query=PRIVATE",null],
+    ["gh status || gh pr view 1",null],
+    ["gh extension list; gh issue view 1","issue view"],
+    ["gh codespace logs && gh pr view","pr view"],
+    ["gh auth setup-git && gh api graphql","api graphql"],
+    ["gh status; gh pr list",null],
+    ["sh -c 'gh status; gh pr view'",null],
+    ["gh pr view 2 && gh issue list","pr view"],
+    ["gh pr view 12","pr view"],
+    ["gh pr checks 12","pr checks"],
+    ["gh pr list 12","pr list"],
+    ["gh pr create 12","pr create"],
+    ["gh pr merge 12","pr merge"],
+    ["gh pr comment 12","pr comment"],
+    ["gh pr edit 12","pr edit"],
+    ["gh pr ready 12","pr ready"],
+    ["gh pr diff 12","pr diff"],
+    ["gh pr close 12","pr close"],
+    ["gh pr review 12","pr review"],
+    ["gh issue view 12","issue view"],
+    ["gh issue list 12","issue list"],
+    ["gh issue create 12","issue create"],
+    ["gh issue comment 12","issue comment"],
+    ["gh issue edit 12","issue edit"],
+    ["gh issue close 12","issue close"],
+    ["gh run view 12","run view"],
+    ["gh run list 12","run list"],
+    ["gh run rerun 12","run rerun"],
+    ["gh run watch 12","run watch"],
+    ["gh run cancel 12","run cancel"],
+    ["gh run download 12","run download"],
+    ["gh workflow run 12","workflow run"],
+    ["gh release view 12","release view"],
+    ["gh release list 12","release list"],
+    ["gh release create 12","release create"],
+    ["gh repo view 12","repo view"],
+    ["gh repo clone 12","repo clone"],
+    ["gh search issues 12","search issues"],
+    ["gh search prs 12","search prs"],
+    ["gh search code 12","search code"],
+    ["gh api graphql 12","api graphql"],
+    ["gh label list 12","label list"],
+    ["gh label create 12","label create"],
+    ["gh secret set 12","secret set"],
+    ["gh variable set 12","variable set"],
+    ["gh api repos/owner/name/pulls","api"],
+    ["gh auth login",null],
+    ["gh auth token --user a",null],
+    ["gh config get browser",null],
+    ["GH_TOKEN=fixture gh pr view 5",null],
+    ["env GITHUB_TOKEN=dummy gh run watch",null],
+    ["gh issue status","issue"],
+    ["gh pr status","pr"],
+    ["gh release verify v1",null],
+    ["gh release verify-asset asset",null],
+    ["gh repo set-default x/y",null],
+    ["if gh.exe issue list; then echo done; fi","issue list"],
+    ["echo gh pr list",null],
+    ["sh -lc 'gh pr checks 4'","pr checks"],
+    ["gh api graphql -f query=fixture","api graphql"],
+    ["gh extension list",null],
+    ["echo $(gh pr view --json title)","pr view"],
+    ["gh auth token && gh pr view 1","pr view"],
+    ["gh pr view 7","pr view"],
+    ["gh pr view 7","pr view"],
+    ["gh pr view 7","pr view"]
+  ]
+}

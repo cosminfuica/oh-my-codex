@@ -1,7 +1,17 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { chmodSync, existsSync, linkSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs"
-import { join } from "node:path"
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs"
+import { dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { fixture, plugin } from "./fixture.mjs"
 import { planEdits } from "../plugins/oh-my-codex/lib/post-edit.mjs"
@@ -125,10 +135,9 @@ test("formatter check and write pass an exact argv element and reject links, tra
   put(
     "node_modules/.bin/prettier",
     `#!/bin/sh
-[ "$#" = 2 ] || exit 4
 case "$1" in
-  --write) printf 'verified\\n' > "$2";;
-  --check) read -r line < "$2"; [ "$line" = "verified" ] || exit 1;;
+  "--stdin-filepath=src/file with spaces.js") [ "$#" = 1 ] || exit 4; printf 'verified\\n';;
+  --check) [ "$#" = 2 ] || exit 4; read -r line < "$2"; [ "$line" = "verified" ] || exit 1;;
   *) exit 2;;
 esac
 `,
@@ -153,6 +162,145 @@ esac
   const timedOut = fmt("check", "other.js")
   assert.equal(timedOut.status, 1)
   assert.match(JSON.parse(timedOut.stdout).results[0].detail, /ETIMEDOUT/)
+})
+
+test("formatter input respects project paths and never sends an ignored file under another name", (t) => {
+  for (const [tool, marker, name, args] of [
+    ["prettier", ".prettierrc", "a file.ts", "--stdin-filepath=src/a file.ts"],
+    ["biome", "biome.json", "a file.ts", "format --stdin-file-path=src/a file.ts"],
+    ["ruff", "ruff.toml", "a file.py", "format --stdin-filename=src/a file.py -"],
+    ["rustfmt", "rustfmt.toml", "main.rs", ""],
+  ]) {
+    const { root, home, put } = fixture(t)
+    const script = "node_modules/.bin/" + tool
+    const file = "src/" + name
+    put(marker, "")
+    put(file, "original")
+    put("src/helper.rs", "untouched")
+    put(
+      script,
+      `#!/bin/sh
+[ "$*" = "${args}" ] || exit 2
+${tool === "rustfmt" ? "[ -f helper.rs ] || exit 3" : ""}
+[ "$(/bin/cat)" = original ] || exit 4
+printf formatted
+`,
+    )
+    chmodSync(join(root, script), 0o755)
+    const result = spawnSync(process.execPath, [join(plugin, "bin/format.mjs"), "write", file], {
+      cwd: root,
+      env: { HOME: home, PATH: "" },
+      encoding: "utf8",
+    })
+    assert.equal(result.status, 0, result.stderr + result.stdout)
+    assert.equal(readFileSync(join(root, file), "utf8"), "formatted")
+    assert.equal(readFileSync(join(root, "src/helper.rs"), "utf8"), "untouched")
+  }
+})
+
+test("formatter failures, timeouts and intervening edits cannot replace the original file", (t) => {
+  const { root, home, put } = fixture(t)
+  const name = "src/a file.go"
+  const target = join(root, name)
+  put("go.mod", "module fixture\n")
+  put(name, "original")
+  chmodSync(target, 0o751)
+  const run = (script, timeoutMs = 3000) => {
+    put(".oh-my-codex/settings.jsonc", { formatOnMutation: { timeoutMs } })
+    put("node_modules/.bin/gofmt", "#!/bin/sh\n" + script + "\n")
+    chmodSync(join(root, "node_modules/.bin/gofmt"), 0o755)
+    const result = spawnSync(process.execPath, [join(plugin, "bin/format.mjs"), "write", name], {
+      cwd: root,
+      env: { HOME: home, PATH: "/usr/bin:/bin" },
+      encoding: "utf8",
+      timeout: 5000,
+    })
+    assert.ifError(result.error)
+    assert.deepEqual(readdirSync(join(root, "src")), ["a file.go"])
+    return result
+  }
+  const content = () => readFileSync(target, "utf8")
+  assert.equal(run('printf partial > "$2"; exit 1').status, 1)
+  assert.equal(content(), "original")
+  assert.equal(run('printf partial > "$2"; while :; do :; done', 120).status, 1)
+  assert.equal(content(), "original")
+  const conflict = run('printf "new edit" > "src/a file.go"; printf stale > "$2"')
+  assert.equal(conflict.status, 1)
+  assert.match(conflict.stdout, /changed/i)
+  assert.equal(content(), "new edit")
+  assert.equal(run('printf formatted > "$2"').status, 0)
+  assert.equal(content(), "formatted")
+  assert.equal(statSync(target).mode & 0o777, 0o751)
+  const same = statSync(target)
+  assert.equal(run("exit 0").status, 0)
+  assert.equal(statSync(target).ino, same.ino)
+  assert.equal(run('rm "$2" && ln -s "$HOME/private" "$2"').status, 1)
+  assert.equal(content(), "formatted")
+})
+
+test("a replacement during formatter, mutation or restoration flush survives publication", (t) => {
+  const { root, home, put } = fixture(t)
+  put(".prettierrc", "{}")
+  put("node_modules/.bin/prettier", "#!/bin/sh\nprintf formatted\n")
+  chmodSync(join(root, "node_modules/.bin/prettier"), 0o755)
+  put(
+    "during.mjs",
+    `import fs from "node:fs"
+import { syncBuiltinESMExports } from "node:module"
+const flush = fs.fsyncSync
+let calls = 0
+fs.fsyncSync = (fd) => {
+  flush(fd)
+  if (++calls !== Number(process.env.REPLACE_AT)) return
+  fs.writeFileSync("new.ts", "new edit")
+  fs.renameSync("new.ts", "src/a.ts")
+}
+syncBuiltinESMExports()
+`,
+  )
+  const mutation = [
+    "--experimental-strip-types",
+    join(plugin, "skills/programming/scripts/typescript/mutation-proof.ts"),
+    "--file",
+    "src/a.ts",
+    "--find",
+    "original",
+    "--replace",
+    "edited",
+    "--test",
+    "example=node --version",
+  ]
+  for (const [at, args] of [
+    [1, [join(plugin, "bin/format.mjs"), "write", "src/a.ts"]],
+    [1, mutation],
+    [2, mutation],
+  ]) {
+    put("src/a.ts", "original")
+    const result = spawnSync(process.execPath, ["--import", "./during.mjs", ...args], {
+      cwd: root,
+      env: { HOME: home, PATH: dirname(process.execPath), REPLACE_AT: String(at) },
+      encoding: "utf8",
+    })
+    assert.ifError(result.error)
+    assert.equal(readFileSync(join(root, "src/a.ts"), "utf8"), "new edit", result.stderr)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr + result.stdout, /changed/i)
+    assert.deepEqual(readdirSync(join(root, "src")), ["a.ts"])
+  }
+})
+
+test("files without a formatter or diagnostic need no Git probe or content read", (t) => {
+  const f = fixture(t)
+  f.put(".git/config", "")
+  f.put("plain.txt", "untouched")
+  f.put("pyproject.toml", "x".repeat(140_000))
+  const result = spawnSync(process.execPath, [join(plugin, "bin/format.mjs"), "inspect", "plain.txt"], {
+    cwd: f.root,
+    env: { HOME: f.home, PATH: "" },
+    encoding: "utf8",
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout).skipped, ["plain.txt"])
 })
 
 test("pre-edit rules, post-edit overflow and rechecking the same path", (t) => {

@@ -1,4 +1,4 @@
-import { cleanSelector, cssScopes, declarations, selectorHost, selectorMatches, type CssScope } from "./css-scopes"
+import { cleanSelector, cssScopes, declarations, selectorHost, selectorMatches, type CssScope } from "./css-scopes.ts"
 
 export type Corners = readonly (number | null)[]
 const zero = (): (number | null)[] => [0, 0, 0, 0]

@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, normalize } from "node:path"
 import { check, digest, read } from "./storage.mjs"
-import { categories, categoryAliases, roles } from "./roles.mjs"
+import { categories, categoryName, roleName, roles } from "./roles.mjs"
 import { skillAlias } from "./skills.mjs"
 import { checkModel, grades, modelCatalog, preference, readRoute } from "./routing.mjs"
 import { profileLayer, validProfile } from "./model-profiles.mjs"
@@ -39,8 +39,8 @@ function effort(entry, selected) {
 function categoryEntries(entries = {}) {
   const out = { ...entries }
   for (const key of Object.keys(out)) {
-    if (!Object.hasOwn(categoryAliases, key)) continue
-    const name = categoryAliases[key]
+    const name = categoryName(key)
+    if (name === key) continue
     if (!Object.hasOwn(out, name)) out[name] = out[key]
   }
   return out
@@ -64,19 +64,18 @@ function persona(entry, kind, current) {
 // permissions. An alias cannot create a review credential or bypass a plan gate.
 function personalAgents(entries, agents, warnings) {
   for (const [name, entry] of Object.entries(entries ?? {})) {
-    if (!entry?.extends || Object.hasOwn(roles, name)) continue
+    if (name === "librarian" && entry?.disable === true) agents[name] = { disable: true }
+    if (!entry?.extends || Object.hasOwn(roles, roleName(name))) continue
     const valid =
       name.length <= 32 &&
       /^[a-z]+(?:-[a-z]+)*$/.test(name) &&
       !name.startsWith("omo-") &&
       !Object.hasOwn(Object.prototype, name)
-    if (!valid || !["explore", "librarian", "executor"].includes(entry.extends)) {
-      warnings.push(
-        "Ignoring a custom role. Use a short lowercase name and extend explore, librarian or executor.",
-      )
+    if (!valid || !["explore", "executor"].includes(roleName(entry.extends))) {
+      warnings.push("Ignoring a custom role. Use a short lowercase name and extend explore or executor.")
       continue
     }
-    agents[name] = { ...agents[name], extends: entry.extends }
+    agents[name] = { ...agents[name], extends: roleName(entry.extends) }
   }
 }
 
@@ -253,6 +252,7 @@ export function config(root, home, model) {
         ]) {
           const entries = kind === "categories" ? categoryEntries(layer.categories) : layer.agents
           for (const name of Object.keys(known)) {
+            if (name === "librarian") continue
             const entry = entries?.[name] ?? (kind === "agents" ? entries?.["omo-native-" + name] : undefined)
             const grade = effort(entry, model)
             if (grade) efforts[kind][name] = grade

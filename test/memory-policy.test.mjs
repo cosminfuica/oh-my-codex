@@ -138,6 +138,28 @@ test("a private turn stays private through steering, compact and cached calls", 
   assert.throws(() => f.memory("read", { key: lesson.key }, old), /turn|changed/i)
 })
 
+test("a current lead memory request survives compaction but cannot act after same-turn steering", (t) => {
+  const f = project(t)
+  f.prompt("Remember the login rule")
+  const prior = f.bound()
+  f.fire("SessionStart", { source: "compact" })
+  assert.equal(f.memory("remember", lesson, prior).changed, true)
+  f.prompt("Explain the shipping calculation instead")
+  const key = lesson.key
+  for (const [action, args] of [
+    ["read", { key }],
+    ["forget", { key }],
+    ["remember", { ...lesson, key: "superseded" }],
+  ]) {
+    assert.throws(() => f.memory(action, args, prior), /changed/)
+  }
+  assert.equal(f.memory("read", { key }, f.bound()).text, lesson.text)
+  assert.deepEqual(
+    f.memory("list", {}, f.bound()).catalog.map((note) => note.key),
+    [key],
+  )
+})
+
 test("a denial on startup withholds pinned notes from the lead", (t) => {
   const f = project(t)
   f.memory("remember", { ...lesson, pinned: true })
@@ -172,13 +194,14 @@ test("a denial on startup withholds pinned notes from a named worker", (t) => {
   }
 })
 
-for (const reason of ["host denial", "turn change", "unidentified startup"]) {
+for (const reason of ["host denial", "turn change", "same-turn steering", "unidentified startup"]) {
   test("withhold worker excerpts after " + reason, (t) => {
     const f = project(t, { worker_recall: true }, desktop)
     f.memory("remember", { ...lesson, workers: ["explore"], pinned: true })
     f.prompt("Inspect login")
     f.post(f.pre(reader))
     if (reason === "turn change") f.prompt("Inspect another topic", "new")
+    if (reason === "same-turn steering") f.prompt("Investigate the shipping rate instead")
     if (reason === "host denial") {
       f.stop({ denied: true })
       assert.doesNotMatch(JSON.stringify(f.fire("SessionStart", { source: "compact" })), /session nonce/)

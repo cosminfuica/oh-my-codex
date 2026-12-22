@@ -1,7 +1,7 @@
-import { ancestors, childrenOf, isRendered, px, styleOf } from "../../../core/page"
-import type { ComputedStyle, ElementSnapshot, PageSnapshot, Rect } from "../../../types"
-import { effectiveOpacity, gradientStops, opacity } from "./gradients"
-import { textOpacity } from "./animation-opacity"
+import { ancestors, childrenOf, isRendered, px, styleOf } from "../../../core/page.ts"
+import type { ComputedStyle, ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
+import { effectiveOpacity, gradientStops, opacity } from "./gradients.ts"
+import { textOpacity } from "./animation-opacity.ts"
 
 export function contains(outer: Rect, inner: Rect): boolean {
   return (

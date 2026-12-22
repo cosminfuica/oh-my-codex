@@ -1,4 +1,4 @@
-import { parseColor, type Rgba } from "./color"
+import { parseColor, type Rgba } from "./color.ts"
 
 export type ShadowLayer = {
   readonly inset: boolean

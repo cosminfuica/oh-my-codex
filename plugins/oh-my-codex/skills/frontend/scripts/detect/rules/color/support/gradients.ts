@@ -1,6 +1,6 @@
-import { blend, parseColor, TRANSPARENT, WHITE, type Rgba } from "../../../core/color"
-import { ancestors, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { blend, parseColor, TRANSPARENT, WHITE, type Rgba } from "../../../core/color.ts"
+import { ancestors, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 export function splitLayers(value: string): readonly string[] {
   const parts: string[] = []

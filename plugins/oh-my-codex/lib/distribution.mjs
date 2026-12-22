@@ -34,8 +34,16 @@ export function fingerprint(files, cached = false) {
 }
 
 // Always inspect this module's own installation, never a caller-selected path.
-export function distribution() {
-  const files = inventory(resolve(import.meta.dirname, ".."))
+export function distribution(startup) {
+  const dir = resolve(import.meta.dirname, "..")
+  let files
+  try {
+    files = inventory(dir)
+  } catch (error) {
+    // Codex can retire the entire version directory while its stdio process is still running.
+    if (!startup || error.path !== dir || !["ENOENT", "ENOTDIR"].includes(error.code)) throw error
+    return { version: null, digest: null, unavailable: true }
+  }
   const manifest = (name) => JSON.parse(files.get(name).toString("utf8"))
   return {
     ...fingerprint(files),
@@ -55,21 +63,24 @@ export function restartCheck(ctx) {
   const pendingStops = jobs.filter((job) => job.worker && job.terminal && !job.stopped).length
   const busy = Boolean(
     state.children?.length ||
+      state.ordinary?.some((worker) => worker.pending) ||
       state.workerStarts?.length ||
       state.launchGroup?.calls?.length ||
       jobs.some((job) => !job.terminal || job.conflict),
   )
-  const { version, digest } = distribution()
+  const { version, digest, unavailable } = distribution(ctx.startup)
   const current = ctx.startup ? digest === ctx.startup.digest : null
   const reason = busy
     ? "workers_active"
     : pendingStops
       ? "stop_pending"
-      : current === null
-        ? "unknown_runtime"
-        : current
-          ? "already_current"
-          : "reopen_required"
+      : unavailable
+        ? "cache_unavailable"
+        : current === null
+          ? "unknown_runtime"
+          : current
+            ? "already_current"
+            : "reopen_required"
   return {
     thread: ctx.session,
     restarted: false,
@@ -80,10 +91,12 @@ export function restartCheck(ctx) {
     next:
       busy || pendingStops
         ? "Reconcile Codex handles and wait for SubagentStop before replacing this installation."
-        : current === null
-          ? "Check runtime in the owning Codex thread."
-          : current
-            ? "The running plugin matches its files. Check the Codex build separately."
-            : "Pause work, check queued messages, let this turn finish and reopen the same thread in Codex. Verify the thread and runtime digest before resuming.",
+        : unavailable
+          ? "The running version is no longer installed. Pause work, verify the replacement and its hook trust, then reopen this thread in Codex."
+          : current === null
+            ? "Check runtime in the owning Codex thread."
+            : current
+              ? "The running plugin matches its files. Check the Codex build separately."
+              : "Pause work, check queued messages, let this turn finish and reopen the same thread in Codex. Verify the thread and runtime digest before resuming.",
   }
 }

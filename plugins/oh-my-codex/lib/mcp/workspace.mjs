@@ -79,6 +79,7 @@ export function canEdit(ctx) {
   check(ctx.hostBound && !ctx.child, "Apply requires a Codex thread. Use the CLI for previews.")
   const live = canRun(ctx)
   editable(live)
+  check(ctx.inputId === live.inputId, "Thread changed before edit. Review the latest user request.")
   return live
 }
 
@@ -119,9 +120,10 @@ export function commitEdits(ctx, updates, renamePreview) {
       observe(ctx, state, {}, [...updates.keys()])
       write(ctx.data, file, state)
       for (const [path, { before, after, mode }] of updates) {
-        unchanged(path, before, mode)
-        check(!interrupted(ctx.data, state), "Thread is interrupted")
-        write(ctx.root, path, after, mode)
+        write(ctx.root, path, after, mode, () => {
+          unchanged(path, before, mode)
+          check(!interrupted(ctx.data, state), "Thread is interrupted")
+        })
         written.push(path)
         unchanged(path, after, mode)
       }
@@ -130,7 +132,7 @@ export function commitEdits(ctx, updates, renamePreview) {
         const { before, after, mode } = updates.get(path)
         const target = editableFile(ctx.root, path)
         if ((stat(target).mode & 0o777) === mode && readFileSync(target).equals(Buffer.from(after))) {
-          write(ctx.root, path, before, mode)
+          write(ctx.root, path, before, mode, () => unchanged(path, after, mode))
         }
       }
       throw error

@@ -52,7 +52,16 @@ function preview(ctx, { routing, modelProfile }, settings) {
     ...(target && { target }),
     file: routingFile,
     revision: digest(
-      JSON.stringify([ctx.root, ctx.session, ctx.turn, settings.revision, routing, modelProfile, target]),
+      JSON.stringify([
+        ctx.root,
+        ctx.session,
+        ctx.turn,
+        ctx.inputId,
+        settings.revision,
+        routing,
+        modelProfile,
+        target,
+      ]),
     ),
     applied: false,
   }

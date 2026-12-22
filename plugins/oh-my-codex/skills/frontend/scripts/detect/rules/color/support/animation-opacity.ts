@@ -1,7 +1,7 @@
-import { ancestors, styleOf } from "../../../core/page"
-import { cssBlocks } from "../../../core/source"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { opacity } from "./gradients"
+import { ancestors, styleOf } from "../../../core/page.ts"
+import { cssBlocks } from "../../../core/source.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { opacity } from "./gradients.ts"
 
 function opacityFrames(
   snapshot: PageSnapshot,

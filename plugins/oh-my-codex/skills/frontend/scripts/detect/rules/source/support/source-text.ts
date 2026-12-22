@@ -1,5 +1,5 @@
-import { extensionOf, lineAt, positionAt } from "../../../core/source"
-import type { SourceContext, SourceHit } from "../../../rule"
+import { extensionOf, lineAt, positionAt } from "../../../core/source.ts"
+import type { SourceContext, SourceHit } from "../../../rule.ts"
 
 export const sourceExtensions = [
   "css",

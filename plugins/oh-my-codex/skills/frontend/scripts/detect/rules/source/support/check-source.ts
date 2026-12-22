@@ -1,5 +1,5 @@
-import type { SourceHit, SourceRule } from "../../../rule"
-import type { DetectConfig } from "../../../types"
+import type { SourceHit, SourceRule } from "../../../rule.ts"
+import type { DetectConfig } from "../../../types.ts"
 
 export function checkSource(
   rule: SourceRule,

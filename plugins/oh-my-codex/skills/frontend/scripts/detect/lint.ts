@@ -1,8 +1,8 @@
-import { isIgnored } from "./core/page"
-import { extensionOf } from "./core/source"
-import type { PageRule, Rule, SourceRule } from "./rule"
-import { ALL_RULES } from "./rules"
-import type { DetectConfig, Finding, PageSnapshot, RuleMeta, Severity, SourceFile } from "./types"
+import { isIgnored } from "./core/page.ts"
+import { extensionOf } from "./core/source.ts"
+import type { PageRule, Rule, SourceRule } from "./rule.ts"
+import { ALL_RULES } from "./rules/index.ts"
+import type { DetectConfig, Finding, PageSnapshot, RuleMeta, Severity, SourceFile } from "./types.ts"
 
 export type LintOptions = {
   readonly config?: DetectConfig

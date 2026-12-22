@@ -1,10 +1,12 @@
 # Oh My Codex
 
-Oh My Codex **0.8.1** brings [OMO Native 5.1.162](https://github.com/code-yeongyu/oh-my-openagent/tree/0127ab7510740b761336aeba45b404a02112020c/packages/omo-senpi) workflows to Codex. Ask for `ulw` to implement and verify a change, `ulw-plan` to design one, or `mass ulw` to coordinate dependent work. Codex runs the model and its agents. The plugin supplies 30 skills, 12 lifecycle hooks, a local workflow ledger and 22 tools on four local servers.
+Oh My Codex **0.9.0** adapts [OMO Native 5.1.183](https://github.com/code-yeongyu/oh-my-openagent/tree/d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690/packages/omo-senpi) workflows to Codex. Ask for `ulw` to implement and verify a change, `ulw-plan` to design one, or `mass ulw` to coordinate dependent work. Codex runs the model and its agents. The plugin supplies 30 skills, 12 lifecycle hooks, a local workflow ledger and 22 tools on four local servers.
 
 **Standalone since 0.2.0.** The [plugin directory](plugins/oh-my-codex) includes the complete runtime. It never launches OMO, reads its settings or checks for upstream updates. Installing, updating or removing OMO leaves Oh My Codex unchanged. Fresh installations work with built-in defaults. Optional personal settings live in `~/.codex/oh-my-codex/settings.jsonc` and project files live under `.oh-my-codex/`.
 
 **Scope.** The [coverage audit](docs/coverage.md) maps all 38 Native components to their Codex implementation or limitation. Model instructions and worker messages can be checked directly. The clients differ in tool access, scheduling, memory, browser integration and host instructions. The plugin cannot guarantee identical reasoning or results.
+
+The 0.9.0 candidate combines local and external research in [Explore](docs/dispatch.md#upgrading-existing-worker-settings), preserves older category names on input and checks for changed instructions before applying a saved edit. See [the comparison](docs/coverage.md#registration-index-and-release-identity) for the reference versions and verification limits.
 
 ## Install from GitHub
 
@@ -90,7 +92,7 @@ For an owned run, use `omo_status` detail `notepad` to read notes. Use the [dash
 
 ## What matches OMO
 
-The [implementation map](docs/native.md) identifies source modules, Codex adaptations and limits. It includes the [agent dispatch contract](plugins/oh-my-codex/skills/ultrawork/references/agents.md), [workflow protocol](plugins/oh-my-codex/skills/ultrawork/references/runs.md) and [goal loop](plugins/oh-my-codex/skills/ulw-loop/SKILL.md). The [settings and state guide](docs/operations.md) covers private role settings, opt-outs, project files, permissions and recovery. The `omo_*` tool names and `[omo:role]` markers refer to this plugin's own handlers.
+The [5.1.183 comparisons](docs/coverage.md#replay-release-outputs) cover generated files, frontend findings, recall excerpts and GitHub reminders. The [implementation map](docs/native.md) identifies source modules, Codex adaptations and limits. It includes the [agent dispatch contract](plugins/oh-my-codex/skills/ultrawork/references/agents.md), [workflow protocol](plugins/oh-my-codex/skills/ultrawork/references/runs.md) and [goal loop](plugins/oh-my-codex/skills/ulw-loop/SKILL.md). The [settings and state guide](docs/operations.md) covers private role settings, opt-outs, project files, permissions and recovery. The `omo_*` tool names and `[omo:role]` markers refer to this plugin's own handlers.
 
 [Six signed-in CLI pairs](docs/cli-comparison.md) compared a frozen 0.8.0 test build with OMO Native 5.1.162. Both passed 33 independent coding checks and returned the expected values for all 30 structured fields. The candidate returned strict JSON on four of four tasks and OMO on two. The clients used different provider routes. General output parity, multi-agent quality and later changes to the candidate remain outside that sample. See the [earlier measurements](docs/coverage.md#reading-the-evidence) for other host and quality results.
 

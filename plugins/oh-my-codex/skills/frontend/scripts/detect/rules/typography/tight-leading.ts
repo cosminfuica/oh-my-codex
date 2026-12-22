@@ -1,8 +1,8 @@
-import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { caps, headingText, lineage, mono, pitch, visibleText } from "./support/text-context"
-import { itemsEachFitOneLine } from "./support/flex-runs"
-import { mergedLines, phrasingNodes, shownLines } from "./support/text-lines"
+import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { caps, headingText, lineage, mono, pitch, visibleText } from "./support/text-context.ts"
+import { itemsEachFitOneLine } from "./support/flex-runs.ts"
+import { mergedLines, phrasingNodes, shownLines } from "./support/text-lines.ts"
 
 export const tightLeading: PageRule = {
   meta: {

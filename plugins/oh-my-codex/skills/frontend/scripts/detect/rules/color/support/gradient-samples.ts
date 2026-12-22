@@ -1,7 +1,7 @@
-import { blend, TRANSPARENT, type Rgba } from "../../../core/color"
-import { px, styleOf } from "../../../core/page"
-import type { ElementSnapshot, Rect } from "../../../types"
-import { gradientStops, splitLayers } from "./gradients"
+import { blend, TRANSPARENT, type Rgba } from "../../../core/color.ts"
+import { px, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, Rect } from "../../../types.ts"
+import { gradientStops, splitLayers } from "./gradients.ts"
 
 function length(value: string, size: number): number | null {
   if (value.endsWith("%")) return (Number.parseFloat(value) * size) / 100

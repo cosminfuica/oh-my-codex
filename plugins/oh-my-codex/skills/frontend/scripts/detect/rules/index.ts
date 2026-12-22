@@ -1,10 +1,10 @@
-import type { Rule } from "../rule"
-import { COLOR_RULES } from "./color"
-import { TYPOGRAPHY_RULES } from "./typography"
-import { LAYOUT_RULES } from "./layout"
-import { DECORATION_RULES } from "./decoration"
-import { COPY_RULES } from "./copy"
-import { SOURCE_RULES } from "./source"
+import type { Rule } from "../rule.ts"
+import { COLOR_RULES } from "./color/index.ts"
+import { TYPOGRAPHY_RULES } from "./typography/index.ts"
+import { LAYOUT_RULES } from "./layout/index.ts"
+import { DECORATION_RULES } from "./decoration/index.ts"
+import { COPY_RULES } from "./copy/index.ts"
+import { SOURCE_RULES } from "./source/index.ts"
 
 export const ALL_RULES: readonly Rule[] = [
   ...COLOR_RULES,

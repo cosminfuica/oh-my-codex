@@ -25,7 +25,11 @@ This file holds what every language shares. Each README holds that language's ha
 
 ### Local execution in Codex
 
-Language recipes and installation examples assume an authorized project with those tools. Use the existing toolchain first. Never fetch dependencies to compensate for a missing helper without authorization. Bun, Python, uv and language-specific analyzers are optional. Use Node for the bundled test checker and mutation proof, project checks for the target language, and the linked rubrics for manual review. Report any unavailable checks and the evidence lost.
+For shared state, [check event order](references/tla.md). Test a failing interleaving against the real code or identify what serializes the actions.
+
+Use `node scripts/<language>/new-project.ts <name>` or `node scripts/python/new-script.ts <name> --output <new-file>` with a new destination. On Node 22.14–22.17 put `--experimental-strip-types` before each TypeScript script. Bun also works. Python projects need uv, Rust needs Cargo and the generated TypeScript app uses Bun. Without Go, the generator writes a fallback module.
+
+Use the existing project toolchain. Install dependencies only with authorization. Use Node for the bundled test checker and mutation proof, project checks for each language and the linked rubrics for manual review. Report unavailable checks and the evidence lost.
 
 ## 2. AXIOMS
 
@@ -66,7 +70,7 @@ Fix each, or carry it with a SPECIFIC stated reason. Rationale, workaround detec
    ```bash
    uv run scripts/python/check-no-excuse-rules.py <paths>
    bash scripts/rust/check-no-excuse-rules.sh <paths>
-   bun run scripts/typescript/check-no-excuse-rules.ts <paths>
+   node scripts/typescript/check-no-excuse-rules.ts <paths>
    bash scripts/go/check-no-excuse-rules.sh <paths>
    node scripts/typescript/check-test-junk.ts <test paths>   # any language
    ```

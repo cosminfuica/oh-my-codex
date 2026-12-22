@@ -246,6 +246,10 @@ test("escalating a stop to run cancellation yields the attempt only after the ma
   const stop = stdio(f, "workflow", { action: "cancel_task", ...cancel("a") })
   assert.equal(stop.cancellation.status, "stopping")
   assert.deepEqual(stdio(f, "workflow", { action: "cancel" }).workersToStop, [stop.cancellation.target])
+  for (const detail of ["pool", "dag", "team"]) {
+    const view = stdio(f, "status", { detail })
+    assert.equal(view.items.find((row) => row.id === "a").status, "stopping", detail)
+  }
   const first = results()
   assert.deepEqual(
     first.items.map((row) => row.id),
@@ -261,6 +265,10 @@ test("escalating a stop to run cancellation yields the attempt only after the ma
   assert.deepEqual(results(first.total).items, [])
   assert.throws(() => stdio(f, "workflow", { action: "retire" }), /termination/)
   f.fire("SubagentStop", { agent_id: "child", status: "interrupted" })
+  for (const detail of ["pool", "dag", "team"]) {
+    const view = stdio(f, "status", { detail })
+    assert.equal(view.items.find((row) => row.id === "a").status, "cancelled", detail)
+  }
   assert.doesNotMatch(restore(f), /run work/)
   assert.deepEqual(
     results(first.total).items.map((row) => [row.id, row.status]),
@@ -268,6 +276,41 @@ test("escalating a stop to run cancellation yields the attempt only after the ma
   )
   stdio(f, "workflow", { action: "retire" })
   assert.equal(results().total, 2)
+})
+
+test("repeated cancellation keeps its first reason, rejects failed host observations and settles once", (t) => {
+  const f = assignedPool(t)
+  const stop = (reason) => stdio(f, "workflow", { action: "cancel_task", ...cancel("a"), reason })
+  const { target } = stop("Original reason").cancellation
+  const agent = { agent_name: target, agent_id: "child", agent_status: "completed" }
+  const observe = (fields) =>
+    f.fire("PostToolUse", {
+      tool_name: "collaborationlist_agents",
+      tool_response: { agents: [agent] },
+      ...fields,
+    })
+  for (const failure of [
+    { status: "failed" },
+    { denied: true },
+    { timed_out: true },
+    { tool_response: { agents: [agent, agent] } },
+    { tool_response: { agents: [{ ...agent, agent_id: "other-generation" }] } },
+    { tool_response: { agents: [{ ...agent, agent_status: "not_found" }] } },
+  ]) {
+    observe(failure)
+    assert.equal(stop("Retry").cancellation.status, "stopping")
+    assert.equal(stdio(f, "status", { detail: "yield" }).total, 0)
+  }
+  observe()
+  assert.match(restore(f), /cancel_task.*row a attempt 1/)
+  assert.equal(stop("Final confirmation").cancellation.status, "cancelled")
+  f.fire("SubagentStop", { agent_id: "child" })
+  const results = stdio(f, "status", { detail: "yield" })
+  assert.equal(results.total, 1)
+  assert.equal(results.items[0].outcome, "Original reason")
+  const { ledger } = f.status({ detail: "ledger" })
+  assert.equal(ledger.filter((e) => e.event === "stop-requested").length, 1)
+  assert.equal(ledger.filter((e) => e.event === "worker-terminal").length, 1)
 })
 
 for (const action of ["cancel_task", "cancel"]) {

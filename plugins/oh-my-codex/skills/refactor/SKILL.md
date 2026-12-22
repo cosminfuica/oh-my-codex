@@ -5,6 +5,8 @@ description: "Plan and perform an OMO behavior-preserving refactor or migration 
 
 # Refactor from a contract
 
+If calls or events can overlap, [model the original ordering](../programming/references/tla.md) and preserve its invariants through the refactor. Verify a replacement library against the target version's official API and the actual callers.
+
 Read [the codemap and verification templates](references/codemap.md). Build the impact map before editing any public symbol. Use [LSP](../lsp-setup/SKILL.md) and [structural search](../ast-grep/SKILL.md) for references and previews where available.
 
 Define the behavior to preserve and any approved breaking change. Identify public entry points, implementation, adapters, callers, serialized names, tests, configuration and documentation. Verify the highest-risk references using [language tools](../lsp-setup/SKILL.md) or [structural search](../ast-grep/SKILL.md). Include dynamic loading and strings missed by a symbol rename.

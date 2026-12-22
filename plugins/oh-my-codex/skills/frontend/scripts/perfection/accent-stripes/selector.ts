@@ -1,4 +1,4 @@
-import { splitTopLevel } from "./css-parse"
+import { splitTopLevel } from "./css-parse.ts"
 
 export type Compound = {
   readonly tag: string

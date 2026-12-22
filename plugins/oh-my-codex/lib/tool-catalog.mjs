@@ -5,7 +5,7 @@ import { loopOperations } from "./loop.mjs"
 import { languageTools } from "./mcp/lsp.mjs"
 import { probes } from "./execution.mjs"
 import { operations, stages } from "./delivery.mjs"
-import { categories, categoryAliases, roles } from "./roles.mjs"
+import { categories, roles } from "./roles.mjs"
 import { grades } from "./routing.mjs"
 
 const key = str("Unique project run slug. Reuse for the same work only.")
@@ -16,7 +16,7 @@ const capacity = {
   minimum: 0,
 }
 const role = str("Built-in or personal role. Built-ins include " + Object.keys(roles).join(", "))
-const category = oneOf(...Object.keys(categories), ...Object.keys(categoryAliases))
+export const category = oneOf(...Object.keys(categories))
 const overrides = { model: str("Optional listed Codex GPT model id"), reasoning_effort: oneOf(...grades) }
 const scenario = str("Concrete, repeatable real-surface scenario")
 const expectedEvidence = str("Observable pass condition and evidence")
@@ -310,7 +310,7 @@ export const tools = [
   ),
   tool(
     "role",
-    "Preview a specialist. Pass task_name (a unique suffix beginning with the running task reviewPrefix when multiple checkpoints are active) and task for ready-to-use spawn arguments. Send the returned spawn object unchanged on named Codex hosts. Verify with omo_status detail workers. Use quick for mechanical edits, unspecified-low when unsure, unspecified-high for broad changes, deep for tracing one mechanism, ultrabrain for hard reasoning. Plan roles require user-requested planning and an observed draft. This tool does not launch a child.",
+    "Preview a specialist. Pass task_name (a unique suffix beginning with the running task reviewPrefix when multiple checkpoints are active) and task for ready-to-use spawn arguments. Send the returned spawn object unchanged on named Codex hosts. Verify with omo_status detail workers. Use explore for local code, library docs and upstream sources. Use quick for mechanical edits, unspecified-low when unsure, unspecified-high for broad changes and deep for a difficult problem. Plan roles require user-requested planning and an observed draft. This tool does not launch a child.",
     {
       role,
       category,

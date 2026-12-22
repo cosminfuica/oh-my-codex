@@ -1,6 +1,6 @@
-import { styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { keyframeSteps } from "../../decoration/support/keyframes"
+import { styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { keyframeSteps } from "../../decoration/support/keyframes.ts"
 
 const seconds = (value: string): number => {
   const match = /^([-+]?(?:\d*\.)?\d+)(ms|s)$/.exec(value)

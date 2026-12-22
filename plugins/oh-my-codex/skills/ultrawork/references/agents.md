@@ -27,7 +27,7 @@ The result contains `spawn.task_name` equal to `omo_explore__quick__trace_export
 
 Read `omo_status` with the run key and task id. Match the attempt, dispatch name and `task.launch` with the actual host handle and child. An unconfirmed launch may still be writing. Pause and cancel change the ledger only. Use the host to list workers, interrupt obsolete work and wait for a matching terminal result. A previous status, timeout, empty list, failed interrupt or mailbox wakeup leaves termination unconfirmed. If the host cannot supply a matching observation, keep the scope occupied and report the gap. A worker message cannot certify termination or effective effort.
 
-Collect a stopped, confirmed worker with `assign` even if it stopped before assignment. Inspect its actual changes and verify the acceptance criteria. Use follow-up only while the same assignment remains active. Never reuse a retired handle or approval.
+Collect a stopped, confirmed worker with `assign` even if it stopped before assignment. Inspect its actual changes and verify the acceptance criteria. For a claimed OMO assignment, use follow-up only while the assignment is active. Codex may resume an ordinary worker without another start event. Its first read waits for confirmation of the exact follow-up. Never reuse a retired handle or approval.
 
 After a structured transient failure, inspect partial edits, running commands and external effects. For a safe retry supply `omo_workflow` with action `retry`, key, id, current attempt, reason and an `inspection` describing what you verified. Reinspect if the files change. Claim the next attempt and use its returned route once within the original time and cost limits. If the replacement changes the model, offer an independent architectural check only when the user and host permit delegation and the budget covers it. Never retry a denial, refusal, interruption or model restriction. Report exhausted routes and unresolved effects to the user.
 
@@ -45,8 +45,8 @@ Use `_ast_grep` for local structural searches and the `oh_my_codex` LSP tools fo
 
 For completed graph workers, follow the verification directive supplied with the assignment, wait or status result. Match all deliverables to the task, inspect artifacts and send precise corrections through the worker's actual handle. An assignment alone never establishes completion.
 
-- `explore` traces the local codebase. `librarian` checks external primary sources and version compatibility.
-- `executor` with a category owns implementation. Available categories are `quick`, `unspecified-low`, `unspecified-high`, `deep`, `ultrabrain`, `architect`, `artistry`, `visual-engineering`, `writing` and `git`. Old plans using `deep-low` or `deep-high` dispatch as `deep`.
+- `explore` traces local callers and checks primary sources, library versions and upstream code. Request file and line references, official URLs or commit permalinks.
+- `executor` with a category owns implementation. Available categories are `quick`, `unspecified-low`, `unspecified-high`, `deep`, `architect` and `visual-engineering`. For prose use `unspecified-low`. For authorized Git work use `quick` with the `git` skill. Older category names resolve before dispatch.
 - `plan-consultant` and `plan-reviewer` require a user-requested planning session with a plan actually read or written, before execution. Use the [review protocol](../../ulw-plan/references/review.md).
 - `gate-reviewer` checks the integrated result. `code-reviewer` audits a diff. `qa-executor` exercises the product. A reviewer's assertion is a lead to verify.
 - `architect`, `skeptic`, `researcher`, `validator` and `creative` as **roles** are Hyperplan debate participants. `executor:architect` is the separate design category.

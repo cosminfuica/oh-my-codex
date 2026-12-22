@@ -21,14 +21,14 @@ If a section below conflicts with this section, this section wins.
 
 ## Design consultation (authoritative)
 
-When the task tool's available categories include `architect` and/or `ultrabrain`, ACTIVELY consult them as background advisory lanes while grounding and drafting the plan:
+When the task tool's available categories include `architect` and/or `unspecified-high`, ACTIVELY consult them as background advisory lanes while grounding and drafting the plan:
 
 | Lane | Category | Ask it for |
 | --- | --- | --- |
 | Big-picture design | `architect` | module boundaries, decomposition options, trade-offs, blast radius |
-| Detail design | `ultrabrain` | algorithms, edge cases, exact interfaces and contracts |
+| Detail design | `unspecified-high` | algorithms, edge cases, exact interfaces and contracts |
 
-For each permitted design lane use `[omo:executor:architect]` or `[omo:executor:ultrabrain]` with a read-only advisory assignment. Integrate their answers before presenting the approval brief.
+For each permitted design consultation use `[omo:executor:architect]` or `[omo:executor:unspecified-high]`. State the task, deliverable, read-only scope, verification and stop condition. Require recommendations as text with no edits. Verify the claims before presenting the approval brief.
 
 This section is an EXPLICIT EXCEPTION to the later rule "Never dispatch with `category=`": it authorizes exactly these two advisory lanes. Every other category dispatch stays forbidden. When neither category is listed as available, skip these lanes silently.
 
@@ -123,7 +123,7 @@ Fan out read-only research before deciding. Every delegated prompt names TASK / 
 [omo:explore] TASK: map the implementation surface. DELIVERABLE: ... SCOPE: ... VERIFY: ...
 ```
 
-Roles - the ONLY subagents you may spawn (all read-only; `plan-reviewer` also runs the high-accuracy review): `explore` (internal patterns/conventions/tests), `librarian` (external docs/contracts), `plan-consultant` (gap analysis), `plan-reviewer` (high-accuracy plan review). Never dispatch with `category=` - categories spawn implementers - and never instruct a child to edit files. Full delegation/wait/fallback discipline is in `references/full-workflow.md`.
+Roles - the ONLY subagents you may spawn (all read-only; `plan-reviewer` also runs the high-accuracy review): `explore` (local code, tests, official documentation and upstream contracts), `plan-consultant` (gap analysis), `plan-reviewer` (high-accuracy plan review). Never dispatch with `category=` - categories spawn implementers - and never instruct a child to edit files. Full delegation/wait/fallback discipline is in `references/full-workflow.md`.
 
 ## Stop rules
 

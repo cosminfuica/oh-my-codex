@@ -34,6 +34,11 @@ test("skill loading prepends package-owned bodies once per assignment and never 
   assert.doesNotMatch(message, /workspace-substitute|description: "Run OMO/)
   assert.ok(message.indexOf("</skill>") < message.indexOf("TASK: trace"))
   assert.ok(message.indexOf("TASK: trace") < message.indexOf("<Category_Context"))
+  const programming = readFileSync(join(plugin, "skills/programming/SKILL.md"), "utf8")
+    .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .trim()
+  const assigned = start("[skills:programming] TASK: check the implementation").updatedInput.message
+  assert.equal(assigned.split(programming).length, 2, "Deliver the complete programming skill exactly once")
   for (const bad of [
     "[skills:../x] TASK: nope",
     "[skills:debugging]",
@@ -223,7 +228,7 @@ test("the entire installed prompt set matches the pinned adaptations without acc
   assert.deepEqual(variants, new Set(Object.keys(expected.presets)))
   for (const group of ["agents", "categories", "presets"]) {
     const digests = expected[group]
-    assert.equal(Object.keys(digests).length, group === "presets" ? 17 : 12)
+    assert.equal(Object.keys(digests).length, { presets: 17, agents: 11, categories: 8 }[group])
     for (const [name, hash] of Object.entries(digests)) {
       files.set("prompts/" + group + "/" + name + ".md", hash)
     }
@@ -306,7 +311,8 @@ test("a native named role keeps its persona and an executor gets the matching ca
   })) {
     assert.equal(profile(role).effort, effort)
   }
-  assert.equal(profile("librarian", "deep", { agents: { librarian: "high" } }).effort, "high")
+  assert.equal(profile("librarian", "deep", { agents: { explore: "high", librarian: "max" } }).effort, "high")
+  assert.equal(profile("librarian").instructions, profile("explore").instructions)
   assert.equal(profile("explore", "deep").instructions, profile("explore", "quick").instructions)
   const current = profile("executor", "deep", undefined, model)
   const classic = profile("executor", "deep", undefined, "gpt-5.4")

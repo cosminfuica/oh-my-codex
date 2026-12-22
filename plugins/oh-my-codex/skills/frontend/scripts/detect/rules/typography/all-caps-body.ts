@@ -1,6 +1,6 @@
-import { isHeading, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { visibleText } from "./support/text-context"
+import { isHeading, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { visibleText } from "./support/text-context.ts"
 
 export const allCapsBody: PageRule = {
   meta: {

@@ -10,12 +10,16 @@ import { DapFrameParser } from "../../../plugins/oh-my-codex/skills/debugging/re
 const helper = (path) => join(plugin, "skills", path)
 const read = (f, file) => readFileSync(join(f.root, file), "utf8")
 function run(f, args, { status = 0, path = dirname(process.execPath) } = {}) {
-  const result = spawnSync(process.execPath, args, {
-    cwd: f.root,
-    env: { HOME: f.home, TMPDIR: f.temp, PATH: path, SystemRoot: process.env.SystemRoot },
-    timeout: 15_000,
-    encoding: "utf8",
-  })
+  const result = spawnSync(
+    process.execPath,
+    args[0].endsWith(".ts") ? ["--experimental-strip-types", ...args] : args,
+    {
+      cwd: f.root,
+      env: { HOME: f.home, TMPDIR: f.temp, PATH: path, SystemRoot: process.env.SystemRoot },
+      timeout: 15_000,
+      encoding: "utf8",
+    },
+  )
   assert.ifError(result.error)
   assert.equal(result.status, status, result.stderr + result.stdout)
   return result

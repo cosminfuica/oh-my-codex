@@ -1,8 +1,8 @@
-import { shortSnippet, styleOf } from "../../core/page"
-import type { PageHit, PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../types"
-import { cssCandidates, matchesSelector } from "../decoration/support/css-candidates"
-import { painted } from "./support/geometry"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { cssCandidates, matchesSelector } from "../decoration/support/css-candidates.ts"
+import { painted } from "./support/geometry.ts"
 
 const TOLERANCE_PX = 0.5
 

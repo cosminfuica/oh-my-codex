@@ -1,7 +1,7 @@
-import { extensionOf } from "../../core/source"
-import type { SourceRule } from "../../rule"
-import { imageTags, missingImageSource } from "./support/image-tags"
-import { sheetExtensions, sourceExtensions, sourceHit, stripComments } from "./support/source-text"
+import { extensionOf } from "../../core/source.ts"
+import type { SourceRule } from "../../rule.ts"
+import { imageTags, missingImageSource } from "./support/image-tags.ts"
+import { sheetExtensions, sourceExtensions, sourceHit, stripComments } from "./support/source-text.ts"
 
 export const brokenImage: SourceRule = {
   meta: {

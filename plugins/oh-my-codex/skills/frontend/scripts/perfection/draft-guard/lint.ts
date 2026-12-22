@@ -1,8 +1,8 @@
-import { lineLocator } from "../accent-stripes/findings"
-import type { SourceFile } from "../accent-stripes/lint"
-import type { DraftFinding } from "./findings"
-import { checkNode } from "./rules"
-import { type MarkupKind, textNodes } from "./text-nodes"
+import { lineLocator } from "../accent-stripes/findings.ts"
+import type { SourceFile } from "../accent-stripes/lint.ts"
+import type { DraftFinding } from "./findings.ts"
+import { checkNode } from "./rules.ts"
+import { type MarkupKind, textNodes } from "./text-nodes.ts"
 
 function markupKind(path: string): MarkupKind | null {
   if (/\.html?$/i.test(path)) return "html"

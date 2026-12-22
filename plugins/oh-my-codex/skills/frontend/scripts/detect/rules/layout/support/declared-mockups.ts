@@ -1,6 +1,6 @@
-import { childrenOf, descendants, parentOf, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { chain, hasRole, ident } from "./geometry"
+import { childrenOf, descendants, parentOf, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { chain, hasRole, ident } from "./geometry.ts"
 
 const hidden = (el: ElementSnapshot): boolean =>
   el.attributes["inert"] !== undefined || el.attributes["aria-hidden"] === "true"

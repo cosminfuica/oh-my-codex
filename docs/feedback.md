@@ -24,6 +24,12 @@ See `npm run --silent omc -- help feedback` for all choices. Use one to eight or
 
 For one turn, say “Do not record plugin feedback.” Requests to avoid storage also suppress reporting through steering and compaction. Use the settings switch for a persistent opt-out.
 
+### Recover a report
+
+If delivery outside the plugin failed or its outcome is unclear, type `/bug retry <id>` or `/feedback retry <id>` with the ID from the local receipt. The lead can preview the original categories and steps in the same project, thread and plugin version, including after compaction. The preview leaves the inbox count unchanged. Check the original destination and any existing receipt before considering another send. Publishing still needs explicit permission. For a pending GitHub issue use [reconciliation](#github) below.
+
+Private thread state keeps the last 16 distinct manual reports, using the latest observation per ID. The preview excludes automatic observations, changes merged from other projects and profile-wide counts. It cannot recover an older version's reports. A receipt with `retryAvailable: false` means the inbox write succeeded but the separate draft could not be saved.
+
 ## Automatic observations
 
 The following low-confidence signals help detect friction that the lead worked around. A signal is a reason to investigate. It does not establish a defect.

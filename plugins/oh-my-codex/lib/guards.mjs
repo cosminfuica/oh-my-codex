@@ -1,13 +1,14 @@
 import { interactionPolicyForAgent } from "./native/agents/interaction-policy.mjs"
 import { matchGate } from "./native/question-gates/gate-rule.mjs"
 import { observeDecision } from "./decisions.mjs"
-import { profile, roles, verifierRoles } from "./roles.mjs"
+import { profile, roleName, roles, verifierRoles } from "./roles.mjs"
 import { targetJob } from "./worker-lifecycle.mjs"
 import { claimedJob, liveClaim } from "./worker-claim.mjs"
 import { childIdentity } from "./worker-identity.mjs"
 import { guardedChild, pinnedChild, retain, safePath } from "./storage.mjs"
 import { dispatchKey, spawn } from "./dispatch-name.mjs"
-import { normalized, patchHeader } from "./plan-observation.mjs"
+import { normalized } from "./plan-observation.mjs"
+import { patchBody, patchHeader } from "./rules.mjs"
 import { agentType, deny, prepareSpawn } from "./agent-spawn.mjs"
 
 const allowedDocument = /^\.oh-my-codex\/(?:plans|drafts|notepads)\/(?:[\w.-]+\/)*[\w.-]+\.md$/
@@ -54,7 +55,7 @@ function unboundScope(ctx, state, event) {
 }
 
 const access = (role) => {
-  if (!role || !Object.hasOwn(roles, role)) return
+  if (!role || !Object.hasOwn(roles, roleName(role))) return
   if (profile(role).readOnly) return "read"
   if (verifierRoles.has(role)) return "report"
 }
@@ -125,7 +126,7 @@ export function correlateLaunch(state, event) {
 function scopedEdit(root, name, input, allowed) {
   const targets = []
   if (name === "apply_patch") {
-    const body = input.command ?? input.patch ?? input.input
+    const body = patchBody(input)
     if (typeof body !== "string") return false
     for (const [, file] of body.matchAll(patchHeader)) targets.push(file)
   } else {

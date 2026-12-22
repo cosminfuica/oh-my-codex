@@ -1,8 +1,8 @@
-import { ancestors, isIgnored } from "../../../core/page"
-import type { PageHit } from "../../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { bareText } from "./color-path"
-import { textWhole } from "./painted-text"
+import { ancestors, isIgnored } from "../../../core/page.ts"
+import type { PageHit } from "../../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { bareText } from "./color-path.ts"
+import { textWhole } from "./painted-text.ts"
 
 export type ContrastHit = PageHit & { readonly element: ElementSnapshot; readonly pair: string }
 

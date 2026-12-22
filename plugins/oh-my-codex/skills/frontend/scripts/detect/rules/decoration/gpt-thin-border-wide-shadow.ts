@@ -1,9 +1,9 @@
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot } from "../../types"
-import { childrenOf, effectiveBackground, parentOf, shortSnippet, styleOf } from "../../core/page"
-import { parseColor, WHITE } from "../../core/color"
-import { parseShadow } from "../../core/shadow"
-import { length, showsOver, sides, visible } from "./support/appearance"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot } from "../../types.ts"
+import { childrenOf, effectiveBackground, parentOf, shortSnippet, styleOf } from "../../core/page.ts"
+import { parseColor, WHITE } from "../../core/color.ts"
+import { parseShadow } from "../../core/shadow.ts"
+import { length, showsOver, sides, visible } from "./support/appearance.ts"
 export const gptThinBorderWideShadow: PageRule = {
   meta: {
     id: "gpt-thin-border-wide-shadow",

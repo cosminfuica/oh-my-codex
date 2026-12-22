@@ -585,6 +585,8 @@ for (const [name, args] of [
     assert.match(invoke(apply).error.message, /stale/i)
     assert.equal(f.read(), old + "// new change\n")
     f.put("src/test file.js", old)
+    f.fire("UserPromptSubmit", { prompt: "Review before making another change." })
+    assert.match(invoke(apply).error.message, /stale/i)
     const mask = process.umask(0o077)
     try {
       if (process.platform !== "win32") {

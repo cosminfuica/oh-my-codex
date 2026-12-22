@@ -1,5 +1,5 @@
-import { ancestors, childrenOf, fontSizePx, isHeading, px, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, childrenOf, fontSizePx, isHeading, px, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 export const readingTags = ["p", "li", "td", "th", "dd", "blockquote", "figcaption"]
 export const lineage = (s: PageSnapshot, e: ElementSnapshot): readonly ElementSnapshot[] => [e, ...ancestors(s, e)]

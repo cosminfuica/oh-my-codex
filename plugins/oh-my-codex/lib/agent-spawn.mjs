@@ -1,5 +1,5 @@
 import { resolvePlanReviewTarget, buildPlanReviewPrompt } from "./native/tools/task/plan-review-contract.mjs"
-import { roles, verifierRoles, workerMessage, workerProfile } from "./roles.mjs"
+import { categoryName, roleName, roles, verifierRoles, workerMessage, workerProfile } from "./roles.mjs"
 import { unsupported } from "./receipts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { desktopRoute, desktopSpawn } from "./desktop.mjs"
@@ -21,7 +21,7 @@ export const deny = (permissionDecisionReason) => ({
 export function agentType(name) {
   if (typeof name !== "string" || !/^omo[-_]/.test(name)) return
   const role = name.replace(/^omo[-_](?:(?:native|senpi)[-_])?/, "").replaceAll("_", "-")
-  return Object.hasOwn(roles, role) ? role : undefined
+  return Object.hasOwn(roles, roleName(role)) ? roleName(role) : undefined
 }
 
 export function prepareSpawn(ctx, state, event, settings) {
@@ -46,7 +46,8 @@ export function prepareSpawn(ctx, state, event, settings) {
   if (state.hostVeto) return deny("The host denied this turn. Wait for a new user request.")
   if (
     route &&
-    ((marker && (marker[1] !== role || (marker[2] && marker[2] !== route.category))) ||
+    ((marker &&
+      (marker[1] !== role || (marker[2] && categoryName(marker[2]) !== categoryName(route.category)))) ||
       (input.agent_type && input.agent_type !== "default"))
   ) {
     return deny("Conflicting OMO role selectors. Use the returned task_name and one assignment.")

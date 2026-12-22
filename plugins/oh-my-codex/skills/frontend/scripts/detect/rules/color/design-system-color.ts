@@ -1,7 +1,7 @@
-import { parseColor } from "../../core/color"
-import { isRendered, px, shortSnippet, styleOf } from "../../core/page"
-import type { PageHit, PageRule } from "../../rule"
-import { colorDistance } from "./support/gradients"
+import { parseColor } from "../../core/color.ts"
+import { isRendered, px, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
+import { colorDistance } from "./support/gradients.ts"
 
 export const designSystemColor: PageRule = {
   meta: {

@@ -1,10 +1,10 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 // Flags coloured one-side bars on any box and accent outlines on rounded cards in CSS, Tailwind and JSX.
-// Usage: bun check-accent-stripes.ts [--json] <file-or-dir>...   Exit 0 clean, 1 findings, 2 usage or unreadable target.
+// Usage: node --experimental-strip-types check-accent-stripes.ts [--json] <file-or-dir>...   Exit 0 clean, 1 findings, 2 usage or unreadable target.
 import { readFileSync } from "node:fs"
-import { FIX_HINT, RULE_MESSAGES } from "./accent-stripes/findings"
-import { lintFiles, type SourceFile } from "./accent-stripes/lint"
-import { collectFiles } from "./collect-files"
+import { FIX_HINT, RULE_MESSAGES } from "./accent-stripes/findings.ts"
+import { lintFiles, type SourceFile } from "./accent-stripes/lint.ts"
+import { collectFiles } from "./collect-files.ts"
 
 function main(argv: readonly string[]): number {
   const json = argv.includes("--json")

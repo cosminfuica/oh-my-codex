@@ -1,5 +1,5 @@
-import type { ComputedStyle, PageSnapshot } from "../../../types"
-import { splitTop } from "./appearance"
+import type { ComputedStyle, PageSnapshot } from "../../../types.ts"
+import { splitTop } from "./appearance.ts"
 export type Frame = Readonly<Record<string, string>>
 export type KeyframeStep = { readonly key: string; readonly declarations: Frame }
 export function keyframeSteps(s: PageSnapshot, name: string): readonly KeyframeStep[] | null {

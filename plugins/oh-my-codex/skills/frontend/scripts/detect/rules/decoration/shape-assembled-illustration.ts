@@ -1,6 +1,6 @@
-import type { PageRule } from "../../rule"
-import { ancestors, descendants, shortSnippet } from "../../core/page"
-import { visible } from "./support/appearance"
+import type { PageRule } from "../../rule.ts"
+import { ancestors, descendants, shortSnippet } from "../../core/page.ts"
+import { visible } from "./support/appearance.ts"
 export const shapeAssembledIllustration: PageRule = {
   meta: {
     id: "shape-assembled-illustration",

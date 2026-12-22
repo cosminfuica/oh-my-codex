@@ -1,6 +1,6 @@
-import type { PageRule } from "../../rule"
-import { borderHits, childStripeHit, stripeHit } from "./support/borders"
-import { pageIgnored } from "../color/support/page-ignore"
+import type { PageRule } from "../../rule.ts"
+import { borderHits, childStripeHit, stripeHit } from "./support/borders.ts"
+import { pageIgnored } from "../color/support/page-ignore.ts"
 export const sideTab: PageRule = {
   meta: {
     id: "side-tab",

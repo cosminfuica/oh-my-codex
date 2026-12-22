@@ -1,5 +1,5 @@
-import { ancestors, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 function rotation(value: string): number | null {
   if (value === "" || value === "none") return 0

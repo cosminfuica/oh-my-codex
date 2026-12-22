@@ -1,26 +1,26 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Scaffold a new Rust project with strict lints, deny.toml, rustfmt.toml, and
  * rust-toolchain.toml pre-configured. The generated project passes its own
  * fmt + clippy gate before any code is written.
  *
  * ─── How to run ───
- * 1. Install Bun:  curl -fsSL https://bun.sh/install | bash
+ * 1. Use Node.js 22.14 or newer, or Bun.
  * 2. Install Rust: https://rustup.rs (cargo >= 1.85, edition 2024)
  * 3. Run:
- *      bun run new-project.ts myproject
- *      bun run new-project.ts myproject --path ./workspace
+ *      node new-project.ts myproject
+ *      node new-project.ts myproject --path ./workspace
  * ──────────────────
  *
  * Exit codes: 0 created, 1 cargo or scaffold failure, 2 usage error.
  */
 
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, rmdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import { assertNever, runTool } from "../shared/run-tool.ts"
+import { assertNever, reserveProject, runTool } from "../shared/run-tool.ts"
 
-const USAGE = `Usage: bun run new-project.ts <name> [--path <dir>]
+const USAGE = `Usage: node new-project.ts <name> [--path <dir>]
 
 Arguments:
   name          Name of the new Rust project
@@ -115,11 +115,11 @@ type Cli =
   | { readonly kind: "usage"; readonly problem: string }
 
 class ScaffoldError extends Error {
-  constructor(
-    readonly kind: "cargo-unavailable" | "cargo-init-failed" | "edition-too-old",
-    message: string,
-  ) {
+  readonly kind: "exists" | "cargo-unavailable" | "cargo-init-failed" | "edition-too-old"
+
+  constructor(kind: ScaffoldError["kind"], message: string) {
     super(message)
+    this.kind = kind
     this.name = "ScaffoldError"
   }
 }
@@ -127,7 +127,7 @@ class ScaffoldError extends Error {
 function parseCli(): Cli {
   try {
     const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
+      args: process.argv.slice(2),
       options: {
         path: { type: "string", short: "p", default: process.cwd() },
         help: { type: "boolean", short: "h", default: false },
@@ -151,6 +151,7 @@ function cargoInit(projectDir: string, name: string): void {
     case "ok":
       return
     case "unavailable":
+      rmdirSync(projectDir)
       throw new ScaffoldError(
         "cargo-unavailable",
         `cargo not found (${init.reason}). Install Rust via https://rustup.rs`,
@@ -164,6 +165,7 @@ function cargoInit(projectDir: string, name: string): void {
 
 function scaffold({ name, path }: ProjectOptions): void {
   const projectDir = join(path, name)
+  if (!reserveProject(projectDir)) throw new ScaffoldError("exists", `${projectDir} already exists`)
   console.error(`Creating project ${name} at ${projectDir}`)
   cargoInit(projectDir, name)
 

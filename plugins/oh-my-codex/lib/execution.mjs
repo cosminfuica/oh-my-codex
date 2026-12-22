@@ -95,6 +95,7 @@ export function currentLead(ctx, cleanup = false) {
       live.hostBound &&
         live.root === ctx.root &&
         live.turn === ctx.turn &&
+        live.inputId === ctx.inputId &&
         live.permission === ctx.permission &&
         live.planOnly === ctx.planOnly &&
         live.model === ctx.model,
@@ -109,14 +110,14 @@ export function currentLead(ctx, cleanup = false) {
 }
 
 // Follow hook lock order. Interrupt can publish a marker even while we hold the thread lock.
-function withThreadLock(ctx, work) {
+function withThreadLock(ctx, work, onBusy) {
   if (!ctx.hostBound && !ctx.turn) return work()
-  return locked(ctx.data, sessionFile(ctx.session) + ".lock", work, ctx.deadline)
+  return locked(ctx.data, sessionFile(ctx.session) + ".lock", work, ctx.deadline, onBusy)
 }
 
-export function withCompletionLock(ctx, work) {
+export function withCompletionLock(ctx, work, cleanup = false) {
   return withThreadLock(ctx, () => {
-    currentLead(ctx)
+    currentLead(ctx, cleanup)
     return work()
   })
 }
@@ -124,7 +125,11 @@ export function withCompletionLock(ctx, work) {
 export function withWriter(ctx, lock, action, work) {
   const cleanup = ["pause", "cancel", "note", "block", "fail"].includes(action)
   const authorize = () => currentLead(ctx, cleanup)
-  return withThreadLock(ctx, () => locked(ctx.root, lock, () => work(authorize(), authorize), ctx.deadline))
+  const write = () => work(authorize(), authorize)
+  // Retry only acquisition. Release the thread while waiting for the workspace.
+  const attempt = () => withThreadLock(ctx, () => locked(ctx.root, lock, write, ctx.deadline, retry), retry)
+  const retry = ctx.waitForWriter && (() => ctx.waitForWriter().then(attempt))
+  return attempt()
 }
 
 export function verifyApproval(ctx, record, revision, gateOnly) {

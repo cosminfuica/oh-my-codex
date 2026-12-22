@@ -3,7 +3,7 @@ import { checkCurrentAttempts, checkWorkerResult, showWithdrawals } from "./deci
 import { checkDelivery } from "./delivery.mjs"
 import { currentLead } from "./execution.mjs"
 import { ready, settle } from "./graph.mjs"
-import { attemptEvents, boundedPage } from "./pool.mjs"
+import { attemptEvents, boundedPage, taskStatus } from "./pool.mjs"
 import { commit, details, findNode, getRun, log } from "./run-store.mjs"
 import { check, json, sessionFile, string } from "./storage.mjs"
 
@@ -73,9 +73,12 @@ export function cancelTask(ctx, run, args, concurrency, authorize) {
     if (node.launch) node.launch.revoked = true
     if (node.gate) node.gate.status = "revoked"
     if (terminal) {
-      recordCancellation(run, node, reason)
+      const request =
+        node.cancelling &&
+        run.ledger.findLast((e) => e.event === "stop-requested" && e.id === id && e.attempt === attempt)
+      node.outcome = request?.summary ?? reason
+      recordCancellation(run, node, node.outcome)
       node.status = status
-      node.outcome = reason
       delete node.cancelling
     } else {
       node.cancelling = true
@@ -136,14 +139,12 @@ function summary(run, concurrency) {
 
 function taskState(run, n) {
   const { id, role, category, attempt, worker, launch } = n
-  const cancelled = run.status === "cancelled" && ["pending", "running"].includes(n.status)
-  const stopping = cancelled ? !launch?.terminal && Boolean(launch || worker) : n.cancelling
   return {
     id,
     role,
     category,
     attempt,
-    status: stopping ? "stopping" : cancelled ? "cancelled" : n.status,
+    status: taskStatus(run, n),
     worker: worker ?? launch?.handle,
     confirmed: launch?.confirmed,
     host: launch?.status,

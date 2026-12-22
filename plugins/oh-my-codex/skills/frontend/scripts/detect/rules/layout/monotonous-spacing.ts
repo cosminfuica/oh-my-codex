@@ -1,4 +1,4 @@
-import type { PageRule } from "../../rule"
+import type { PageRule } from "../../rule.ts"
 
 export const monotonousSpacing: PageRule = {
   meta: {

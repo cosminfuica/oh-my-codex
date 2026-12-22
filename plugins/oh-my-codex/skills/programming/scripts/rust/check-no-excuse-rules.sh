@@ -38,11 +38,6 @@ is_test_path() {
     return 1
 }
 
-count_char() {
-    local only="${1//[^$2]/}"
-    echo "${#only}"
-}
-
 for file in "$@"; do
     [ -f "$file" ] || continue
     case "$file" in
@@ -52,6 +47,10 @@ for file in "$@"; do
 
     in_test_file=0
     is_test_path "$file" && in_test_file=1
+    pure_loc=$(node "$(dirname "$0")/../shared/source-lines.mjs" rust "$file")
+    if [ "$pure_loc" -gt 250 ]; then
+        report "$file" 1 "oversized-file" "more than 250 pure LOC ($pure_loc); split the file or add a SIZE_OK marker with a reason in the first 10 lines"
+    fi
 
     lines=()
     while IFS= read -r raw || [ -n "$raw" ]; do lines+=("$raw"); done < "$file"
@@ -68,8 +67,10 @@ for file in "$@"; do
         prev=""
         [ "$i" -gt 0 ] && prev="${lines[$((i - 1))]}"
         code_only="${line%%//*}"
-        opens=$(count_char "$code_only" "{")
-        closes=$(count_char "$code_only" "}")
+        left="${code_only//[^\{]/}"
+        right="${code_only//[^\}]/}"
+        opens=${#left}
+        closes=${#right}
 
         if [[ "$line" =~ \#\[cfg\(test\)\] ]]; then
             in_cfg_test=1; cfg_depth=0; cfg_opened=0

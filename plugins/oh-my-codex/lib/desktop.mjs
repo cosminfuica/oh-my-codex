@@ -1,4 +1,4 @@
-import { categories, profile, verifierRoles, workerProfile } from "./roles.mjs"
+import { categories, categoryName, profile, verifierRoles, workerProfile } from "./roles.mjs"
 import { calibration } from "./prompts.mjs"
 import { assignmentSkills } from "./skills.mjs"
 import { check, digest, now, pinnedChild, retain, slug } from "./storage.mjs"
@@ -21,7 +21,7 @@ export function desktopRoute(name) {
   )
   const role = roleKey.replaceAll("_", "-")
   const category = categoryKey.replaceAll("_", "-")
-  check(Object.hasOwn(categories, category), "Unknown OMO category")
+  check(Object.hasOwn(categories, categoryName(category)), "Unknown OMO category")
   check(desktopName({ role, category }, suffix) === name, "Invalid OMO task name")
   return { role, category }
 }
@@ -472,6 +472,7 @@ export function clearPending(state) {
     }
   }
   rejectReview(state, () => true)
+  delete state.ordinary
   delete state.reviewStarts
   delete state.launchGroup
   // Both transports need the matching UUID to reconcile a stop before startup.

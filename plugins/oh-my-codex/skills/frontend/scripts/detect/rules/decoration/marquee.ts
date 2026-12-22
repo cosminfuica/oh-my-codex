@@ -1,9 +1,9 @@
-import type { PageRule } from "../../rule"
-import { ancestors, descendants, shortSnippet, styleOf } from "../../core/page"
-import { visible } from "./support/appearance"
-import { infiniteNames, keyframes } from "./support/keyframes"
-import { pageIgnored } from "../color/support/page-ignore"
-import type { PageSnapshot } from "../../types"
+import type { PageRule } from "../../rule.ts"
+import { ancestors, descendants, shortSnippet, styleOf } from "../../core/page.ts"
+import { visible } from "./support/appearance.ts"
+import { infiniteNames, keyframes } from "./support/keyframes.ts"
+import { pageIgnored } from "../color/support/page-ignore.ts"
+import type { PageSnapshot } from "../../types.ts"
 
 function marqueeKeyframes(snapshot: PageSnapshot, name: string): boolean {
   const frames = keyframes(snapshot, name)

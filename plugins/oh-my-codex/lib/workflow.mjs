@@ -6,6 +6,7 @@ import { checkDelivery, checkDeliverySession, deliveryView, recordDelivery } fro
 import { snapshot } from "./evidence.mjs"
 import { availableRoutes } from "./worker-lifecycle.mjs"
 import { buildNodes, overlaps, reset, retry, settle } from "./graph.mjs"
+import { categoryName } from "./roles.mjs"
 import { loadPlan } from "./plans.mjs"
 import { executionNodes, expired, expireCheckpoints } from "./execution.mjs"
 import {
@@ -26,7 +27,7 @@ function definition(nodes) {
       id,
       prompt,
       role,
-      category,
+      category: categoryName(category),
       model,
       reasoning_effort,
       writes,

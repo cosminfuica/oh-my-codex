@@ -1,10 +1,10 @@
-import { luminance, parseColor, toHsl, type Rgba } from "../../core/color"
-import { shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { oklch, spread } from "./support/gradients"
-import { clipsText, textBackgrounds, textInk } from "./support/text-colors"
-import { bareText } from "./support/color-path"
-import { textPainted } from "./support/painted-text"
+import { luminance, parseColor, toHsl, type Rgba } from "../../core/color.ts"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { oklch, spread } from "./support/gradients.ts"
+import { clipsText, textBackgrounds, textInk } from "./support/text-colors.ts"
+import { bareText } from "./support/color-path.ts"
+import { textPainted } from "./support/painted-text.ts"
 
 function colored(bg: Rgba): boolean {
   const lum = luminance(bg)

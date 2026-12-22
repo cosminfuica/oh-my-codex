@@ -1,5 +1,5 @@
-import { ancestors, fontSizePx, px, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, fontSizePx, px, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 const uniformScale = (value: string): number | null => {
   if (value === "" || value === "none") return 1

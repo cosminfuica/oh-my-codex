@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Flag test files for the junk classes a regex can see (the rest need a reader):
  *
@@ -17,7 +17,7 @@
  *   // test-junk-ok: fixed-sleep debounce window is the behavior under test
  *
  * Usage:
- *   bun run scripts/typescript/check-test-junk.ts [--json] <file-or-dir>...
+ *   node --experimental-strip-types scripts/typescript/check-test-junk.ts [--json] <file-or-dir>...
  *
  * Exit codes: 0 no findings, 1 findings, 2 input error.
  * Each class is explained in references/testing/junk-classes.md; a finding here is a candidate

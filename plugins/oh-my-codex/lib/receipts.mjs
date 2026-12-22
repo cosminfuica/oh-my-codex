@@ -170,6 +170,11 @@ export function completedResult(response) {
   const failed =
     (typeof code === "number" && code !== 0) ||
     response?.isError === true ||
+    response?.success === false ||
+    response?.ok === false ||
+    Boolean(
+      response?.error || response?.denied || response?.aborted || response?.cancelled || response?.canceled,
+    ) ||
     /^(?:denied|rejected|cancelled|canceled|aborted|failed|error)$/i.test(response?.status) ||
     /^(?:sandbox-exec:|[^:\n]{1,80}: .*?(?:no such file or directory|permission denied|operation not permitted|command not found)\b|(?:failed to apply patch|apply_patch verification failed)\b)/im.test(
       output,

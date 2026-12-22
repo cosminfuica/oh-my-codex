@@ -1,6 +1,6 @@
-import type { SourceRule } from "../../rule"
-import { marqueeSelectors } from "./support/css-effects"
-import { componentExtensions, pageSource, sourceHit } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { marqueeSelectors } from "./support/css-effects.ts"
+import { componentExtensions, pageSource, sourceHit } from "./support/source-text.ts"
 
 export const marquee: SourceRule = {
   meta: {

@@ -237,7 +237,7 @@ test("delivery hints distinguish direct actions from descriptions, conditions an
   }
 })
 
-test("a GitHub reminder survives tool errors, compaction and steering until the next request", (t) => {
+test("GitHub reminders repeat on current results across errors and compaction but ignore stale turns", (t) => {
   const f = fixture(t)
   f.fire("UserPromptSubmit", { prompt: "Review the proposed change." })
   f.workflow("start", { nodes: [{ id: "check", prompt: "Inspect" }] }, sessionContext(f.data, f.ctx.session))
@@ -250,7 +250,8 @@ test("a GitHub reminder survives tool errors, compaction and steering until the 
   assert.match(reminder({ tool_response: { exit_code: 1 } }), /GitHub reminder/)
   f.fire("SessionStart", { source: "compact" })
   f.fire("UserPromptSubmit", { prompt: "Also inspect the changed files." })
-  assert.doesNotMatch(reminder(), /GitHub reminder/)
+  assert.match(reminder(), /GitHub reminder.*gh pr view/)
+  assert.doesNotMatch(reminder({ agent_id: "worker" }), /GitHub reminder/)
   f.fire("UserPromptSubmit", { prompt: "Review the second change.", turn_id: "new" })
   assert.doesNotMatch(reminder(), /GitHub reminder/)
   assert.match(reminder({ turn_id: "new" }), /GitHub reminder/)
@@ -270,7 +271,9 @@ test("withdrawal overrides an existing intent until a fresh direct request", (t)
   submit("Also inspect the changed files.")
   f.fire("SessionStart", { source: "compact", turn_id: "one" })
   const pending = { stage: "pending", permission: true, observed: true, revision }
-  assert.throws(() => f.workflow("delivery", { delivery: pending }, ctx), /keep work local/i)
+  assert.throws(() => f.workflow("delivery", { delivery: pending }, ctx), /changed/i)
+  const current = sessionContext(f.data, f.ctx.session)
+  assert.throws(() => f.workflow("delivery", { delivery: pending }, current), /keep work local/i)
   const renew = (prompt, turn) =>
     f.workflow("delivery", { delivery: { ...send, revision } }, submit(prompt, turn))
   assert.throws(() => renew("Explain how to send a handoff.", "two"), /keep work local/i)

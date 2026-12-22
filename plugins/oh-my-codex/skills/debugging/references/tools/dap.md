@@ -24,7 +24,7 @@ Every execution-control answer prints a single snapshot line beginning with `STO
 
 | Command | Effect |
 |---|---|
-| `launch <adapter> <program> [args...]` | Spawn a stdio adapter (path to executable or `.mjs` adapter) and launch the program under it |
+| `launch <adapter> [adapter-args... --] <program> [args...]` | Start a local stdio adapter and launch the program. With no separator the first token after the adapter names the program. |
 | `attach <127.0.0.1:port>` | Connect to a listening adapter over TCP and attach |
 | `break <file>:<line>` / `rmbreak <file>:<line>` | Set / remove a source breakpoint |
 | `continue` / `step` / `next` / `stepin` / `stepout` / `pause` | Execution control; each prints a `STOP:` snapshot when the debuggee next stops |
@@ -51,7 +51,7 @@ Every execution-control answer prints a single snapshot line beginning with `STO
 
 ---
 
-Supply the path of a local executable adapter that accepts DAP via stdin/stdout, or a `.mjs` adapter. If it needs launch flags, use a project-approved wrapper. No shell is invoked by the client. A listening adapter must use 127.0.0.1 or ::1.
+Supply a local executable or a `.mjs` adapter. For a Python project with debugpy installed, use `launch python -m debugpy.adapter -- example.py --verbose`. Python receives the adapter module arguments and the program receives `--verbose`. To pass a literal `--` to the program, include an explicit separator before its name. The client splits on whitespace and starts the adapter directly. Use paths without spaces. A listening adapter must use 127.0.0.1 or ::1.
 
 ## Deterministic smoke test
 

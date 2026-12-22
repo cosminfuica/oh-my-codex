@@ -81,13 +81,19 @@ export function boundedPage(rows, cursor, limit, project = (row) => row) {
   return { items, total: rows.length, nextCursor: end < rows.length ? end : null }
 }
 
+export function taskStatus(run, node) {
+  if (run.status === "cancelled" && ["pending", "running"].includes(node.status)) {
+    return (node.launch || node.worker) && !node.launch?.terminal ? "stopping" : "cancelled"
+  }
+  return node.cancelling ? "stopping" : node.status
+}
+
 function inspect(run, node) {
   const { id, attempt, launch, worker } = node
-  const cancelled = run.status === "cancelled" && node.status === "running"
   return {
     id,
     attempt,
-    status: cancelled ? "cancelled" : node.cancelling ? "stopping" : node.status,
+    status: taskStatus(run, node),
     worker: worker ?? launch?.handle,
     termination: launch?.terminal ? "stopped" : launch || worker ? "unknown" : "not-started",
     host: launch?.status,

@@ -19,8 +19,12 @@ export const lock = ".oh-my-codex/write.lock"
 // A CLI request inherits the host's revocations under both locks without
 // acquiring the host's reviewer, decision or delivery credentials.
 export function withRunWriter(ctx, action, work) {
-  if (!ctx.cliBinding) return withWriter(ctx, lock, action, work)
-  return withWriter(ctx.cliBinding, lock, action, (_, authorize) => work(ctx, authorize))
+  if (ctx.cliBinding) return withWriter(ctx.cliBinding, lock, action, (_, authorize) => work(ctx, authorize))
+  return withWriter(ctx, lock, action, (live, authorize) => {
+    const result = work(live, authorize)
+    ctx.onSaved?.(result)
+    return result
+  })
 }
 
 export function getRun(root, key) {
@@ -170,7 +174,12 @@ function progress(ctx, run, result, concurrency) {
         n.launch?.terminal ||
         n.launch?.confirmed === false
       ) {
-        const reason = n.launch?.revoked ? "verify termination" : (n.launch?.status ?? run.status)
+        const reason =
+          n.cancelling && n.launch?.terminal && run.status === "active"
+            ? "recheck cancel_task"
+            : n.launch?.revoked && !n.launch.terminal
+              ? "verify termination"
+              : (n.launch?.status ?? run.status)
         waiting.push({ id, reason })
       } else active.push(id)
     } else if (status === "pending") {
@@ -220,6 +229,7 @@ function handoffStep(ctx, run, concurrency, inspectEffect) {
   }
   const row = run.nodes.indexOf(node) + 1
   if (node.status === "pending") return { action: node.gate ? "review_decision" : "check_readiness", row }
+  if (node.cancelling && node.launch?.terminal) return { action: "confirm_cancellation", row }
   if (node.launch && !node.launch.terminal) return { action: "wait_for_worker", row }
   return { action: node.worker || node.launch ? "verify_results" : "check_claim", row }
 }

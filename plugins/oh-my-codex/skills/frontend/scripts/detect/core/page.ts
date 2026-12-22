@@ -1,5 +1,5 @@
-import type { ElementSnapshot, PageSnapshot } from "../types"
-import { blend, parseColor, type Rgba, WHITE } from "./color"
+import type { ElementSnapshot, PageSnapshot } from "../types.ts"
+import { blend, parseColor, type Rgba, WHITE } from "./color.ts"
 
 export const IGNORE_ATTRIBUTES = ["data-detect-ignore", "data-impeccable-ignore"] as const
 

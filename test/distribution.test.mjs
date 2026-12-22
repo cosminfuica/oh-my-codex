@@ -3,7 +3,8 @@ import { test } from "node:test"
 import { once } from "node:events"
 import { createInterface } from "node:readline"
 import { join, resolve } from "node:path"
-import { appendFileSync, cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { pathToFileURL } from "node:url"
+import { appendFileSync, cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import { execFileSync, spawn } from "node:child_process"
 import { fixture, plugin } from "./fixture.mjs"
 import { desktop, reader } from "./worker-fixture.mjs"
@@ -35,6 +36,27 @@ test("restart distinguishes a live worker, terminal wait, final stop and changed
   assert.equal(changed.reason, "reopen_required")
   assert.equal(changed.restarted, false)
   assert.doesNotMatch(JSON.stringify(changed), /PRIVATE_TEXT/)
+})
+
+test("a retired cache preserves restart holds and cannot be mistaken for a fresh startup", async (t) => {
+  const f = desktop(t)
+  const copy = join(f.temp, "installed")
+  cpSync(plugin, copy, { recursive: true })
+  const running = await import(pathToFileURL(join(copy, "lib/distribution.mjs")))
+  const startup = running.distribution()
+  const check = () => running.restartCheck({ ...f.bound(), startup })
+  writeFileSync(join(copy, "plugin.json"), "invalid")
+  assert.throws(check, SyntaxError)
+  renameSync(copy, join(f.temp, "retired"))
+  assert.throws(() => running.distribution(), { code: "ENOENT" })
+  const gone = check()
+  assert.equal(gone.reason, "cache_unavailable")
+  assert.equal(gone.plugin.current, false)
+  assert.equal(gone.startup.digest, startup.digest)
+  assert.match(gone.next, /verify the replacement/)
+  assert(!JSON.stringify(gone).includes(f.temp))
+  f.pre(reader)
+  assert.equal(check().reason, "workers_active")
 })
 
 test("the public stdio identity distinguishes a running process from a changed cache without binding a project", async (t) => {
@@ -88,6 +110,16 @@ test("the public stdio identity distinguishes a running process from a changed c
   assert.deepEqual(after.startup, result.startup)
   assert.equal(after.digest, compare(copy).identity.cache.digest)
   assert.notEqual(after.digest, result.digest)
+  const retired = join(f.temp, "retired")
+  renameSync(copy, retired)
+  const gone = await probe()
+  assert.equal(gone.stale, true)
+  assert.equal(gone.unavailable, true)
+  assert.equal(gone.digest, null)
+  assert.deepEqual(gone.startup, result.startup)
+  assert(!JSON.stringify(gone).includes(f.temp))
+  renameSync(retired, copy)
+  assert.deepEqual(await probe(), after)
   server.stdin.end()
   assert.deepEqual(await exit, [0, null])
   assert.deepEqual(readdirSync(f.root), [])

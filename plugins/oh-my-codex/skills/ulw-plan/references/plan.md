@@ -17,7 +17,7 @@ The CLI should preserve quoted commas and newlines. Keep the default JSON output
   - Verify: Reject an unwritable destination without reporting success
 - [ ] T2. Document and exercise the CLI example
   - Depends on: T1
-  - Category: writing
+  - Category: unspecified-low
   - Writes: README.md
   - Verify: Run the example against a fixture and inspect the parsed output
 

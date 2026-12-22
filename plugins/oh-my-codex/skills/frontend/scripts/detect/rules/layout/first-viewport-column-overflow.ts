@@ -1,6 +1,6 @@
-import { ancestors, childrenOf, descendants, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { bottom, chain, clipsY, hasRole, outOfFlow, painted, right } from "./support/geometry"
+import { ancestors, childrenOf, descendants, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { bottom, chain, clipsY, hasRole, outOfFlow, painted, right } from "./support/geometry.ts"
 
 export const firstViewportColumnOverflow: PageRule = {
   meta: {

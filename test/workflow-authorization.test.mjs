@@ -9,7 +9,7 @@ import { setImmediate, setTimeout as delay } from "node:timers/promises"
 import { publishDenial } from "../plugins/oh-my-codex/lib/decisions.mjs"
 import { json, read, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { task } from "../plugins/oh-my-codex/lib/tasks.mjs"
-import { writerIdle } from "../plugins/oh-my-codex/lib/tools.mjs"
+import { invoke, writerIdle } from "../plugins/oh-my-codex/lib/tools.mjs"
 import { plugin } from "./fixture.mjs"
 import { prepare } from "./plan-fixture.mjs"
 import { desktop } from "./worker-fixture.mjs"
@@ -17,6 +17,43 @@ import { desktop } from "./worker-fixture.mjs"
 const run = ".oh-my-codex/runs/work.json"
 const writer = ".oh-my-codex/write.lock"
 const nodes = [{ id: "draft", prompt: "Check the draft" }]
+
+test("a hook taking the thread lock after discovery cannot lose a workflow start or its continuation", async (t) => {
+  const f = desktop(t)
+  const ctx = f.bound()
+  const args = { action: "start", key: "work", nodes }
+  const thread = join(f.data, sessionFile(ctx.session) + ".lock")
+  const start = writerIdle(ctx, "omo_workflow", args).then(() => invoke(ctx, "omo_workflow", args))
+  mkdirSync(thread)
+  const release = setTimeout(() => rmdirSync(thread), 60)
+  t.after(() => clearTimeout(release))
+  const result = await start
+  assert.equal(result.warning, undefined)
+  assert.equal(result.status, "active")
+  assert.equal(json(f.root, run).ledger.filter((e) => e.event === "started").length, 1)
+  assert.match(
+    f.fire("Stop", { last_assistant_message: "Fixture complete." }).reason,
+    /unfinished work in work/,
+  )
+})
+
+test("a workspace race after discovery frees the thread and honors cancellation before a write", async (t) => {
+  const f = desktop(t)
+  const ctx = f.bound()
+  const args = { action: "start", key: "work", nodes }
+  const controller = new AbortController()
+  await writerIdle(ctx, "omo_workflow", args, controller.signal)
+  const directory = join(f.root, writer)
+  mkdirSync(directory, { recursive: true })
+  const result = invoke(ctx, "omo_workflow", args, controller.signal)
+  f.fire("UserPromptSubmit", { turn_id: "new", prompt: "Another turn" })
+  controller.abort()
+  rmdirSync(directory)
+  await assert.rejects(result, { name: "AbortError" })
+  assert.equal(read(f.root, run), null)
+  assert.deepEqual(f.bound().plans, [])
+  assert.equal(f.bound().turn, "new")
+})
 
 for (const [tool, args, change] of [
   ["task", { action: "claim" }, "interrupt"],
@@ -163,3 +200,30 @@ test("an intervening user turn cannot inherit an in-flight loop mutation", async
   assert.match(result.error.message, /changed/i)
   assert.equal((await create()).ok, true)
 })
+
+for (const event of ["steering", "cancel", "compaction"]) {
+  test("queued loop publication checks same-turn " + event, async (t) => {
+    const f = desktop(t)
+    const file = ".oh-my-codex/ulw-loop/thread-1/goals.json"
+    const controller = new AbortController()
+    const args = { operation: "create-goals", brief: "- Check input" }
+    const start = () => invoke(f.bound(), "omo_loop", args, controller.signal)
+    const pending = start()
+    if (event === "cancel") controller.abort()
+    else if (event === "steering") {
+      f.fire("UserPromptSubmit", { prompt: "Instead, just summarize the evidence." })
+    } else f.fire("SessionStart", { source: "compact" })
+    const result = await pending
+    if (event === "compaction") {
+      assert.equal(result.ok, true)
+      assert.equal(json(f.root, file).revision, 1)
+      return
+    }
+    assert.equal(read(f.root, file), null)
+    assert.equal(result.ok, false)
+    assert.match(result.error.message, event === "cancel" ? /abort/i : /changed/i)
+    assert.deepEqual(f.fire("Stop", { last_assistant_message: "Fixture complete." }), {})
+    assert.equal((await f.call("loop", args, f.bound())).ok, true)
+    assert.equal(json(f.root, file).revision, 1)
+  })
+}

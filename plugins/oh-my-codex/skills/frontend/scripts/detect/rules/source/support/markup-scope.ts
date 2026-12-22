@@ -1,4 +1,4 @@
-import { jsPunctuation } from "./js-punctuation"
+import { jsPunctuation } from "./js-punctuation.ts"
 
 export function tagAt(text: string, index: number): string {
   for (const m of text.matchAll(/<[a-z][\w:.-]*(?:[^"'`{}>]|"[^"]*"|'[^']*'|`[^`]*`|\{(?:[^{}]|\{[^{}]*\})*\})*>/gi)) {

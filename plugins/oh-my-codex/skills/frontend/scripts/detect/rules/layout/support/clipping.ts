@@ -1,6 +1,6 @@
-import { ancestors, childrenOf, descendants, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types"
-import { bottom, chain, clipsX, hasRole, ident, outOfFlow, painted, right, scrollsX } from "./geometry"
+import { ancestors, childrenOf, descendants, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
+import { bottom, chain, clipsX, hasRole, ident, outOfFlow, painted, right, scrollsX } from "./geometry.ts"
 
 export function trackCuts(s: PageSnapshot, el: ElementSnapshot, text: Rect): boolean {
   const path = [...ancestors(s, el)]

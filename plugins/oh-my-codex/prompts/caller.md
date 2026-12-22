@@ -9,4 +9,4 @@ unspecified-high
 <Selection_Gate>Use only when no specialist category fits and substantial effort spans systems/modules with broad impact. Use unspecified-low for contained moderate work.</Selection_Gate>
 
 deep
-<Selection_Gate>Route here when the goal is one autonomous change whose mechanism must be understood before it is edited; when unsure, choose unspecified-low instead. Reasoning as the deliverable is ultrabrain.</Selection_Gate>
+<Selection_Gate>Choose deep for a difficult reasoning problem or one change that requires tracing a mechanism before editing. When unsure, choose unspecified-low.</Selection_Gate>

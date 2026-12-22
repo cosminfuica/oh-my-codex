@@ -6,9 +6,17 @@ import { leadProfiles } from "./model-profiles.mjs"
 import { launchArgs, taskSuffix } from "./dispatch-name.mjs"
 import { buildSubagentPrompt, dependencyBrief, readGuidance } from "./handoffs.mjs"
 
-// OMO Native 5.1.118 retired the low/high split. Accept old plans and
-// configuration, but dispatch the single current category in both cases.
-export const categoryAliases = { "deep-low": "deep", "deep-high": "deep" }
+const categoryAliases = {
+  "deep-low": "deep",
+  "deep-high": "deep",
+  ultrabrain: "deep",
+  artistry: "visual-engineering",
+  git: "quick",
+  writing: "unspecified-low",
+}
+
+export const categoryName = (name) => (Object.hasOwn(categoryAliases, name) ? categoryAliases[name] : name)
+export const roleName = (name) => (name === "librarian" ? "explore" : name)
 
 export const categories = {
   quick: ["low", "Follow a proven local pattern for a mechanical change. Run the smallest decisive check."],
@@ -18,23 +26,10 @@ export const categories = {
     "medium",
     "Reproduce first, trace the causal chain across modules and disprove a plausible alternative.",
   ],
-  ultrabrain: [
-    "max",
-    "Work through invariants and counterexamples before choosing the algorithm. Test its limits.",
-  ],
   architect: ["xhigh", "Map boundaries, failure modes, migration costs and the smallest reversible design."],
-  artistry: ["max", "Explore materially different approaches, test constraints and explain the selection."],
   "visual-engineering": [
     "low",
     "Inspect the live surface at representative sizes and states, then fix fidelity and accessibility.",
-  ],
-  writing: [
-    "low",
-    "Use the audience's vocabulary. Check each concrete example and preserve the author's voice.",
-  ],
-  git: [
-    "medium",
-    "Inspect status, staged changes and local history. Keep unrelated work out of the selected change.",
   ],
 }
 
@@ -42,11 +37,7 @@ const inspect = "Work read-only. Report findings with paths, line numbers or sou
 export const roles = {
   explore: [
     "quick",
-    `${inspect} Trace entry points through the implementation and tests. Name the smallest change surface and remaining unknowns.`,
-  ],
-  librarian: [
-    "unspecified-low",
-    `${inspect} Check the installed version, primary documentation and upstream source. Separate observed behavior from assumptions.`,
+    `${inspect} Trace local callers, check official documentation and verify the requested version upstream.`,
   ],
   "plan-consultant": [
     "architect",
@@ -73,7 +64,7 @@ export const roles = {
     "unspecified-high",
     "Exercise real entry points and edge cases using disposable fixtures. Record commands, observed output and cleanup. Do not change product files or weaken checks.",
   ],
-  architect: ["ultrabrain", `${inspect} Evaluate coupling, interfaces and system boundaries.`],
+  architect: ["unspecified-high", `${inspect} Evaluate coupling, interfaces and system boundaries.`],
   skeptic: [
     "unspecified-low",
     `${inspect} Find the strongest counterexample to the leading proposal. Name the observation that would overturn your objection.`,
@@ -84,26 +75,25 @@ export const roles = {
     `${inspect} Verify disputed assumptions with concrete probes. List evidence, uncertainty and exact reproduction steps.`,
   ],
   creative: [
-    "artistry",
+    "visual-engineering",
     `${inspect} Find a simpler alternative by removing an assumed constraint. Show how to test whether it is genuinely optional.`,
   ],
 }
 
 const debate = new Set(["architect", "skeptic", "validator", "researcher", "creative"])
-const readOnly = new Set([...debate, "plan-consultant", "plan-reviewer", "explore", "librarian"])
+const readOnly = new Set([...debate, "plan-consultant", "plan-reviewer", "explore"])
 export const verifierRoles = new Set(["gate-reviewer", "code-reviewer", "qa-executor", "qa"])
 // Keep the first OpenAI grade when available, the Native max grade for
 // the consultant and the final reviewer's explicit high override.
 const nativeEffort = new Map([
   ["explore", "low"],
-  ["librarian", "low"],
   ["plan-consultant", "max"],
   ["plan-reviewer", "xhigh"],
   ["gate-reviewer", "high"],
 ])
 
 function underlying(role, personas) {
-  if (Object.hasOwn(roles, role)) return role
+  if (Object.hasOwn(roles, roleName(role))) return roleName(role)
   const source = Object.hasOwn(personas?.agents ?? {}, role) && personas.agents[role].extends
   check(source && Object.hasOwn(roles, source), "Invalid OMO role. Check your personal agent definitions.")
   return source
@@ -112,18 +102,20 @@ function underlying(role, personas) {
 export function profile(role = "executor", category, efforts, model, personas) {
   const template = underlying(role, personas)
   const [preferred, instructions] = roles[template]
-  category ??= preferred
-  if (Object.hasOwn(categoryAliases, category)) category = categoryAliases[category]
+  category = categoryName(category ?? preferred)
   check(Object.hasOwn(categories, category), `Unknown category: ${category}`)
-  const [standard, guidance] = categories[category]
-  const agent = personas?.agents[role]
+  const [standard] = categories[category]
+  const agent = personas?.agents[roleName(role)]
   const lane = personas?.categories[category]
   check(
-    !agent?.disable && !lane?.disable && !personas?.agents[template]?.disable,
+    !agent?.disable &&
+      !lane?.disable &&
+      !personas?.agents[template]?.disable &&
+      !personas?.agents[role]?.disable,
     "This OMO agent or category is disabled in the user configuration",
   )
   const requested =
-    efforts?.agents[role] ?? nativeEffort.get(role) ?? efforts?.categories[category] ?? standard
+    efforts?.agents[roleName(role)] ?? nativeEffort.get(template) ?? efforts?.categories[category] ?? standard
   const supportsMax = /(?:^|\/)gpt-(?:6(?:[.-]|$)|5\.6-luna\b)/i.test(model ?? "")
   const effort = requested === "max" && !supportsMax ? "xhigh" : requested
   // Named native agents keep their own persona. Category-only jobs and the
@@ -134,7 +126,7 @@ export function profile(role = "executor", category, efforts, model, personas) {
   const categorized = template === "executor" || debate.has(template)
   const body = [
     agent?.prompt_append ? base + "\n" + agent.prompt_append : base,
-    categorized && (category === "git" ? guidance : categoryPrompt(category, model)),
+    categorized && categoryPrompt(category, model),
     categorized && lane?.prompt_append,
     readOnly.has(template) && "Advisory only. Work read-only. Report findings to the lead.",
     verifierRoles.has(template) &&
@@ -162,11 +154,10 @@ export function profile(role = "executor", category, efforts, model, personas) {
 export function workerProfile(request, settings, parent) {
   const role = request.role ?? "executor"
   const template = underlying(role, settings.personas)
-  const raw = request.category ?? roles[template][0]
-  const category = Object.hasOwn(categoryAliases, raw) ? categoryAliases[raw] : raw
+  const category = categoryName(request.category ?? roles[template][0])
   check(Object.hasOwn(categories, category), "Unknown OMO category")
   const route = resolveRouting(request, settings, {
-    role,
+    role: roleName(role),
     category,
     parent,
     native: nativeEffort.get(template),

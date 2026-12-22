@@ -159,6 +159,10 @@ const server = createServer(async (req, res) => {
     roleProbes.set(matrixTask, calls)
   }
   const trace = matrixTask?.endsWith("_trace")
+  const resumedRead =
+    matrixTask === "/root/matrix_resume" && input.at(-1)?.type !== "custom_tool_call_output"
+      ? 'text((await tools.mcp__oh_my_codex__omo_read({path:"followup.txt"})).content)'
+      : null
   const traceRead =
     trace && !input.some((item) => item.type === "custom_tool_call_output")
       ? 'const reply=await tools.mcp__oh_my_codex__omo_status({key:"claimed-host",detail:"result",id:"source",attempt:1}); text(reply.isError ? reply.content : JSON.parse(reply.content[0].text).outcome.endsWith("HOLD_RELEASE") ? "DEFER_SHIPPING" : "NO_CAVEAT")'
@@ -176,7 +180,7 @@ const server = createServer(async (req, res) => {
   const command = checkRole
     ? probe
     : matrixTask || reviewer || verifier
-      ? (traceRead ?? gateEdit)
+      ? (traceRead ?? resumedRead ?? gateEdit)
       : worker
         ? workers.length === 1
           ? `text(await tools.apply_patch(${JSON.stringify(planPatch.replace("fixture.md", "child.md"))}))`
@@ -232,6 +236,10 @@ const server = createServer(async (req, res) => {
     msg.namespace = "message_user"
     msg.name = "request_user_input"
     msg.arguments = JSON.stringify({ questions: [command.question] })
+  }
+  if (command?.followup) {
+    msg.name = "followup_task"
+    msg.arguments = JSON.stringify(command.followup)
   }
   const output = Array.isArray(command)
     ? command.map((args, index) => ({
@@ -413,6 +421,10 @@ async function exercise() {
   assert.deepEqual(ours.map((h) => h.eventName).sort(), events.sort())
   const post = new RegExp(declarations.PostToolUse[0].matcher)
   const pre = new RegExp(declarations.PreToolUse[0].matcher)
+  for (const name of ["Bash", "PowerShell", "exec_command", "shell_command", "functions.exec", "eval"]) {
+    assert.ok(post.test(name), name)
+    assert.ok(!post.test("fake." + name))
+  }
   for (const question of ["request_user_input", "request_user_input_async", "ask_user_question"]) {
     for (const prefix of ["", "functions.", "message_user", "message_user/"]) {
       assert.ok(pre.test(prefix + question) && post.test(prefix + question))
@@ -514,7 +526,15 @@ async function exercise() {
   threadId = thread.id
   await rpc("turn/start", { threadId, input: [{ type: "text", text: "run mass ulw on the fixture" }] })
   assert.equal((await completed).status, "completed")
-  assert.equal(requests.length, 6)
+  assert.equal(
+    requests.length,
+    6,
+    JSON.stringify({
+      hooks,
+      approvals,
+      results: requests.slice(1, 4).map((body) => JSON.parse(body).input.at(-1)?.output?.slice(-500)),
+    }),
+  )
   assert.ok(
     requests[4].includes("OMO checkpoint reminder.") && requests[4].includes("unfinished work in from-model"),
   )
@@ -918,18 +938,32 @@ async function exercise() {
   await call("omo_research", { action: "claim", key, id: "C1", statement: "Claim needs evidence." })
   assert.equal((await call("omo_research", { action: "audit", key })).ready, false)
   const otherRoles = ["librarian", "code-reviewer", "qa-executor"]
-  const categories = Object.keys(expected.categories).filter((n) => !n.endsWith("-classic"))
+  const aliases = {
+    ultrabrain: "deep",
+    artistry: "visual-engineering",
+    writing: "unspecified-low",
+    git: "quick",
+  }
+  const categories = [
+    ...Object.keys(expected.categories).filter((n) => !n.endsWith("-classic")),
+    ...Object.keys(aliases),
+  ]
   // Place overrides in the disposable CODEX_HOME only. Test both processes
   // see it, including an already running MCP server. Never read a real profile.
   mkdirSync(join(home, "oh-my-codex"), { recursive: true })
   appendFileSync(
     join(home, "oh-my-codex/settings.jsonc"),
     JSON.stringify({
-      agents: { librarian: { reasoning: "high", prompt_append: "Synthetic profile addition." } },
+      agents: {
+        explore: { reasoning: "high", prompt_append: "Synthetic profile addition." },
+        librarian: { reasoning: "low", prompt: "Retired profile" },
+      },
     }),
   )
   const librarian = await call("omo_role", { role: "librarian" })
   assert.equal(librarian.effort, "high", "MCP resolves CODEX_HOME")
+  assert.equal(librarian.template, "explore")
+  assert.doesNotMatch(librarian.instructions, /Retired profile/)
   assert.match(librarian.instructions, /Synthetic profile addition\./)
   appendFileSync(
     join(cwd, ".oh-my-codex/settings.jsonc"),
@@ -937,12 +971,17 @@ async function exercise() {
   )
   for (const name of [...otherRoles, ...categories]) {
     threadId = (await start("gpt-6.3-astra")).thread.id
-    await checkDispatch(name, categories.includes(name))
+    await checkDispatch(
+      name,
+      categories.includes(name),
+      "gpt-6.3-astra",
+      name === "librarian" ? "explore" : (aliases[name] ?? name),
+    )
   }
   assert.equal(matrix.size + 3, 7 + categories.length)
   for (const [model, name, template] of [
     ["gpt-5.4", "deep", "deep-classic"],
-    ["gpt-5.4", "ultrabrain", "ultrabrain-classic"],
+    ["gpt-5.4", "ultrabrain", "deep-classic"],
     ["gpt-5.4", "unspecified-high", "unspecified-high-classic"],
     ["gpt-5.5", "deep", "deep"],
   ]) {
@@ -968,6 +1007,7 @@ async function exercise() {
     if (text) await rpc("turn/start", { threadId, input: [{ type: "text", text }] })
     else await rpc("thread/compact/start", { threadId })
     assert.equal((await completed).status, "completed")
+    return requests.at(-1)
   }
   await turn("Check the recovery fixture")
   const active = { key: "compact-fixture", id: "retain" }
@@ -1123,6 +1163,14 @@ async function exercise() {
     installed: install.installedPath,
     call,
     send,
+    followup: async (target) => {
+      workerFinished = new Promise((resolve) => {
+        workerDone = resolve
+      })
+      commands[requests.length] = { followup: { target, message: "Read the updated fixture." } }
+      await turn("Ask the same worker to read again")
+      await workerFinished
+    },
     readWorker: (key) => matrix.get(key),
     newThread: async (
       text = "Check the disposable profile",

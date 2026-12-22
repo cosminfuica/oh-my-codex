@@ -1,6 +1,6 @@
-import { EM_DASH } from "../../core/characters"
-import type { SourceRule } from "../../rule"
-import { bodyText, componentExtensions, pageSource, sourceHit } from "./support/source-text"
+import { EM_DASH } from "../../core/characters.ts"
+import type { SourceRule } from "../../rule.ts"
+import { bodyText, componentExtensions, pageSource, sourceHit } from "./support/source-text.ts"
 
 export const emDashOveruse: SourceRule = {
   meta: {

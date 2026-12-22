@@ -1,7 +1,7 @@
-import type { SourceRule } from "../../rule"
-import { darkBackground, resolveValues } from "./support/css-effects"
-import { componentExtensions, pageSource, sourceHit } from "./support/source-text"
-import { sourceShadows } from "./support/source-shadow"
+import type { SourceRule } from "../../rule.ts"
+import { darkBackground, resolveValues } from "./support/css-effects.ts"
+import { componentExtensions, pageSource, sourceHit } from "./support/source-text.ts"
+import { sourceShadows } from "./support/source-shadow.ts"
 
 export const darkGlow: SourceRule = {
   meta: {

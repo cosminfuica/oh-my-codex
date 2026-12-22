@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { extensionOf } from "./core/source"
-import { lintSnapshot, lintSources, sortFindings, type LintOptions } from "./lint"
-import type { RenderTarget, Renderer } from "./render/renderer"
-import { createWebViewRenderer } from "./render/webview"
-import type { DetectConfig, Finding, Viewport } from "./types"
+import { extensionOf } from "./core/source.ts"
+import { lintSnapshot, lintSources, sortFindings, type LintOptions } from "./lint.ts"
+import type { RenderTarget, Renderer } from "./render/renderer.ts"
+import { createWebViewRenderer } from "./render/webview.ts"
+import type { DetectConfig, Finding, Viewport } from "./types.ts"
 
 /** @public */
 export const DEFAULT_VIEWPORTS: readonly Viewport[] = [
@@ -63,6 +63,7 @@ export async function detectFiles(
       options,
     ),
   ]
+  if (!pages.length) return sortFindings(findings)
   const renderer = options.renderer ?? createWebViewRenderer()
   try {
     for (const page of pages) {

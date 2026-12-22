@@ -1,8 +1,8 @@
-import { childrenOf, descendants, effectiveBackground, fontSizePx, parentOf, px, styleOf } from "../../../core/page"
-import { parseColor } from "../../../core/color"
-import { parseShadow } from "../../../core/shadow"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { displayed, lineage } from "./page-text"
+import { childrenOf, descendants, effectiveBackground, fontSizePx, parentOf, px, styleOf } from "../../../core/page.ts"
+import { parseColor } from "../../../core/color.ts"
+import { parseShadow } from "../../../core/shadow.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { displayed, lineage } from "./page-text.ts"
 
 export const parsedIndex = (text: string): number | null => {
   if (text.length > 40) return null

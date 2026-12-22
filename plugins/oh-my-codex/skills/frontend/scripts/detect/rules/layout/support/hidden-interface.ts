@@ -1,6 +1,6 @@
-import { descendants, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { chain } from "./geometry"
+import { descendants, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { chain } from "./geometry.ts"
 
 export const classWords = (el: ElementSnapshot): readonly string[] =>
   (el.attributes["class"] ?? "")

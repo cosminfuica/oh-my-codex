@@ -1,6 +1,6 @@
-import { isRendered, shortSnippet, styleOf } from "../../core/page"
-import { parseShadow } from "../../core/shadow"
-import type { PageRule } from "../../rule"
+import { isRendered, shortSnippet, styleOf } from "../../core/page.ts"
+import { parseShadow } from "../../core/shadow.ts"
+import type { PageRule } from "../../rule.ts"
 
 const MIN_OFFSET_PX = 4
 

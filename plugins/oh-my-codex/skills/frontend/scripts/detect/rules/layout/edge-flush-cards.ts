@@ -1,6 +1,6 @@
-import { ancestors, descendants, isRendered, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { alpha, borders, chain, length, painted, right, scrollsX } from "./support/geometry"
+import { ancestors, descendants, isRendered, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { alpha, borders, chain, length, painted, right, scrollsX } from "./support/geometry.ts"
 
 export const edgeFlushCards: PageRule = {
   meta: {

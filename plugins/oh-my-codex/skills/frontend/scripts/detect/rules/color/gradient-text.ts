@@ -1,11 +1,11 @@
-import { parseColor } from "../../core/color"
-import { isRendered, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../types"
-import { effectiveOpacity, gradientStops, sameColor } from "./support/gradients"
-import { clipsText } from "./support/text-colors"
-import { textPainted } from "./support/painted-text"
-import { bareText } from "./support/color-path"
+import { parseColor } from "../../core/color.ts"
+import { isRendered, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { effectiveOpacity, gradientStops, sameColor } from "./support/gradients.ts"
+import { clipsText } from "./support/text-colors.ts"
+import { textPainted } from "./support/painted-text.ts"
+import { bareText } from "./support/color-path.ts"
 
 function shimmer(snapshot: PageSnapshot, el: ElementSnapshot): boolean {
   const stops = gradientStops(styleOf(el, "background-image"))

@@ -1,5 +1,5 @@
-import type { PageRule } from "../../rule"
-import { pageText } from "./support/page-text"
+import type { PageRule } from "../../rule.ts"
+import { pageText } from "./support/page-text.ts"
 
 const HEADS = [
   "accessibility",

@@ -56,7 +56,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^((mcp__oh_my_codex__)?omo_(task|workflow)|apply_patch|Edit|Write|Bash|update_plan|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|wait_agent|list_agents|interrupt_agent|followup_task|resume_agent|send_message|send_input)|multi_agent_v1([.:/]|__)?wait|((functions|message_user)[.:/]?)?(request_user_input(_async)?|ask_user_question))$",
+        "matcher": "^((mcp__oh_my_codex__)?omo_(task|workflow)|apply_patch|Edit|Write|[Bb]ash|[Pp]ower[Ss]hell|(functions[.])?(exec_command|shell_command|exec|eval)|update_plan|Agent|((collaboration|multi_agent_v1)([.:/]|__)?)?(spawn_agent|wait_agent|list_agents|interrupt_agent|followup_task|resume_agent|send_message|send_input)|multi_agent_v1([.:/]|__)?wait|((functions|message_user)[.:/]?)?(request_user_input(_async)?|ask_user_question))$",
         "hooks": [
           {
             "type": "command",

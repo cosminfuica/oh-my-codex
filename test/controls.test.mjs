@@ -373,6 +373,18 @@ test("bound CLI respects worker, lost child and interrupted lead status without 
   assert.equal(result.status, 0, result.stderr)
   assert.equal(controls(f).routing, "weighted")
 })
+test("a routing preview survives compaction but expires on same-turn steering", (t) => {
+  const f = fixture(t)
+  const live = () => sessionContext(f.data, f.ctx.session)
+  f.fire("UserPromptSubmit", { prompt: "Configure routing" })
+  const { revision } = choose(f, "weighted", undefined, live())
+  f.fire("SessionStart", { source: "compact" })
+  assert.equal(choose(f, "weighted", undefined, live()).revision, revision)
+  f.fire("UserPromptSubmit", { prompt: "Only review the choice." })
+  assert.throws(() => choose(f, "weighted", revision, live()), /stale/)
+  assert.equal(existsSync(join(f.root, project)), false)
+})
+
 test("delayed prompts cannot revive an earlier routing transaction through CLI or the bound lead", (t) => {
   const f = fixture(t)
   write(f.home, user, { oh_my_codex: { activity: true } })

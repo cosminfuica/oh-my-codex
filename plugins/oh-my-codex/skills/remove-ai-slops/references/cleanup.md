@@ -2,6 +2,8 @@ Use current Codex tools, permissions and project instructions. Resolve skill-rel
 
 Work on the requested scope only. Treat local conventions as evidence. Preserve existing behavior and unrelated work even when a cleanup looks mechanical.
 
+On Node 22.14–22.17, add `--experimental-strip-types` before each TypeScript helper path.
+
 ## Categories (what counts as slop)
 
 The agent looks for these ten categories. The first three are stylistic, the next three are structural, the next two are about hidden cost, the ninth is tests, and the last is size.

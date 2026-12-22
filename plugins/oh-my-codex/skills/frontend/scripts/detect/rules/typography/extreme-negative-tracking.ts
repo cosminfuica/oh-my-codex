@@ -1,6 +1,6 @@
-import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { cjk, visibleText } from "./support/text-context"
+import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { cjk, visibleText } from "./support/text-context.ts"
 
 export const extremeNegativeTracking: PageRule = {
   meta: {

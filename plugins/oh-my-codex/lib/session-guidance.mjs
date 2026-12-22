@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { digest, now } from "./storage.mjs"
 import { reviewConsent } from "./review.mjs"
@@ -14,7 +15,7 @@ import { getRun } from "./run-store.mjs"
 import { commandSkills } from "./skills.mjs"
 import { shortcuts } from "./shortcuts.mjs"
 import { readGuidance, taskUsage } from "./handoffs.mjs"
-import { feedbackGuidance } from "./feedback.mjs"
+import { feedbackGuidance, feedbackRetry } from "./feedback.mjs"
 import { clearRetry } from "./feedback-signals.mjs"
 import { notepadReminder, recovery } from "./recovery.mjs"
 import { stripQuotedSpans } from "./native/skill-pointers/strip-quoted-regions.mjs"
@@ -228,6 +229,12 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
   }
   if ((state.interrupted || state.hostVeto) && !freshTurn) return []
   const automatic = sameTurn && prompt.startsWith(continuation) && state.continued === digest(prompt)
+  // Steering can replace a request without changing the Codex turn ID.
+  if (!automatic) {
+    state.inputId = randomUUID()
+    for (const worker of state.ordinary ?? []) delete worker.pending
+    for (const job of state.dispatches ?? []) delete job.memory
+  }
   const decision = !automatic && observeDecision(ctx, state, event)
   const text = stripQuotedSpans(prompt.slice(0, 100_000)).trim()
   const instruction = text.replace(/^(?:no|instead|actually)[,!.]?\s+/i, "")
@@ -284,7 +291,6 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     state.planOnly = state.modes.find((mode) => ["ulw-plan", "hyperplan"].includes(mode))
     state.continued = false
     delete state.hostVeto
-    if (!sameTurn || (!revising && !followUp.test(text))) state.githubHint = false
     state.commentReports = []
     state.postEdit = []
     state.nudged = []
@@ -318,11 +324,13 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     full = request.stage !== "remention"
     state.armed = true
   }
+  const learning = !automatic && beginMemory(state, event, settings, sameTurn)
+  const retry = settings.commands && !automatic && feedbackRetry(prompt.trim(), state, settings)
   const fragments = [
     decision,
     reload,
     settings.presets && previousPreset !== presetCore(state.model) && calibration(state.model),
-    ...(settings.commands ? shortcuts(requests, settings) : []),
+    ...(retry ? [retry] : settings.commands ? shortcuts(requests, settings) : []),
     ...commands.map((command) =>
       !enabled(command)
         ? `The requested ${command} skill is disabled in Oh My Codex settings.`
@@ -334,10 +342,7 @@ export function sessionGuidance({ ctx, state, settings, plugin, previousPreset }
     feedback,
   ]
   if (!automatic) {
-    fragments.push(
-      beginMemory(state, event, settings, sameTurn),
-      memoryReference(ctx, state, settings, event),
-    )
+    fragments.push(learning, memoryReference(ctx, state, settings, event))
   }
   return fragments
 }

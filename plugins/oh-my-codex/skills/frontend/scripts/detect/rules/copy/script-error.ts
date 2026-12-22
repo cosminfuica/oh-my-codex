@@ -1,4 +1,4 @@
-import type { PageHit, PageRule } from "../../rule"
+import type { PageHit, PageRule } from "../../rule.ts"
 
 export const scriptError: PageRule = {
   meta: {

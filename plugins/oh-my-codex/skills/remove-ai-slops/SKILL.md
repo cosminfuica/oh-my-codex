@@ -5,6 +5,8 @@ description: "Remove generated-code clutter and weak tests from a specified diff
 
 # Remove accidental complexity
 
+Before removing a lock, generation check, in-flight flag or retry guard, [model the competing events](../programming/references/tla.md). Remove the guard in a disposable copy and test the failing order on the real path. Keep it when the invariant depends on it.
+
 Read [the classification rubric, gates and reporting format](references/cleanup.md) first. Use the [programming skill](../programming/SKILL.md) for language-specific behavior checks. Mutation probes must run in a disposable copy with a verified baseline. Keep a test unless a surviving check proves the same behavior on the same mutation.
 
 Identify the user's target diff and baseline. Classify candidates before editing. Prefer evidence such as unreachable duplicates, wrappers forwarding unchanged parameters, unused generic options, catch-all error swallowing, comments narrating the diff, redundant conversions and mock tests that only assert implementation details. Keep domain boundaries, public compatibility and comments explaining hidden invariants.

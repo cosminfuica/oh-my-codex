@@ -355,7 +355,8 @@ test("consent follows the observed plan at rounds six, seven and eleven", (t) =>
     const { revision, current } = review("inspect")
     return review("init", { revision, round: current.round, continueAfterApproval: true }).current
   }
-  const reread = () => fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "cat " + path } })
+  const reread = (turn_id) =>
+    fire("PostToolUse", { turn_id, tool_name: "Bash", tool_input: { command: "cat " + path } })
   for (let i = 0; i < 5; i++) review("interrupt", begin())
   ask("unrelated", "What color is the icon?")
   ask("reply", "Yes")
@@ -364,7 +365,10 @@ test("consent follows the observed plan at rounds six, seven and eleven", (t) =>
   put(path, plan + "Revised")
   ask("unseen")
   assert.throws(next, /limit/)
-  reread()
+  reread("old")
+  ask("late")
+  assert.throws(next, /limit/)
+  reread("late")
   assert.throws(next, /limit/)
   ask("six")
   const { number, round, revision } = next()
@@ -381,7 +385,7 @@ test("consent follows the observed plan at rounds six, seven and eleven", (t) =>
   }
   review("interrupt", { revision, round, launch: current.launch })
   put(path, plan)
-  reread()
+  reread("refusal")
   ask("seven")
   const seventh = next()
   assert.equal(seventh.number, 7)

@@ -5,8 +5,9 @@ import { completedResult } from "./receipts.mjs"
 import { read } from "./storage.mjs"
 import { dispatchKey, spawn } from "./dispatch-name.mjs"
 import { rememberRole } from "./worker-claim.mjs"
+import { patchBody, patchHeader } from "./rules.mjs"
+import { hostFailure } from "./worker-lifecycle.mjs"
 
-export const patchHeader = /^\*\*\* (?:Add File|Update File|Move to|Delete File): (.+)$/gm
 const plan = /^\.oh-my-codex\/plans\/[\w.-]+\.md$/
 export const normalized = (root, path) => relative(root, resolve(root, path.trim())).split(sep).join("/")
 
@@ -127,8 +128,18 @@ export function observePlanning(ctx, state, event) {
     return
   }
   const input = event.tool_input ?? {}
-  const cmd = input.command ?? input.patch ?? input.input ?? ""
-  if (typeof cmd !== "string" || state.executing || completedResult(event.tool_response).failed) return
+  if (
+    state.executing ||
+    state.interrupted ||
+    state.hostVeto ||
+    state.ended ||
+    state.startTurn ||
+    (state.turn && state.turn !== event.turn_id) ||
+    hostFailure(event) ||
+    completedResult(event.tool_response).failed
+  ) {
+    return
+  }
   const paths = new Set()
   function add(file) {
     if (typeof file !== "string" || paths.size >= 30) return
@@ -136,11 +147,14 @@ export function observePlanning(ctx, state, event) {
     if (!paths.has(path) && validPlan(ctx.root, path)) paths.add(path)
   }
   if (event.tool_name === "apply_patch") {
-    for (const [, file] of cmd.matchAll(patchHeader)) add(file)
+    const body = patchBody(input)
+    if (body) for (const [, file] of body.matchAll(patchHeader)) add(file)
   } else if (["Edit", "Write"].includes(event.tool_name)) {
     add(input.file_path ?? input.filePath ?? input.path)
   } else if (event.tool_name === "Bash") {
-    planAccess(ctx, state, cmd, event.tool_response, add)
+    const files = event.tool_response?.details?.writtenFiles?.files
+    if (Array.isArray(files)) for (const file of files) add(file)
+    if (typeof input.command === "string") planAccess(ctx, state, input.command, event.tool_response, add)
   }
   if (!paths.size) return
   const refs = new Map((state.planRefs ?? []).map((ref) => [ref.path, ref]))

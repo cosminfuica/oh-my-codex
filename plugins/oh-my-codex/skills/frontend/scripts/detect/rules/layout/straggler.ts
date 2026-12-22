@@ -1,6 +1,6 @@
-import { shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { measuredLines, oneFace, wordsOf, wrapIs } from "./support/line-breaks"
+import { shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { measuredLines, oneFace, wordsOf, wrapIs } from "./support/line-breaks.ts"
 
 export const straggler: PageRule = {
   meta: {

@@ -1,7 +1,7 @@
-import { lintSnapshot } from "../../../lint"
-import type { PageRule } from "../../../rule"
-import type { PageSnapshot } from "../../../types"
-import { buildSnapshot, type NodeSpec } from "../../../testing/build-snapshot"
+import { lintSnapshot } from "../../../lint.ts"
+import type { PageRule } from "../../../rule.ts"
+import type { PageSnapshot } from "../../../types.ts"
+import { buildSnapshot, type NodeSpec } from "../../../testing/build-snapshot.ts"
 
 export const marked = (
   rule: PageRule,

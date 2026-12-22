@@ -1,8 +1,8 @@
-import { ancestors, childrenOf, descendants, fontSizePx, parentOf, styleOf } from "../../../core/page"
-import { parseColor } from "../../../core/color"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types"
-import { fillDiffers } from "./cards"
-import { alpha, bottom, chain, clipsX, clipsY, length, lineHeight, painted, right } from "./geometry"
+import { ancestors, childrenOf, descendants, fontSizePx, parentOf, styleOf } from "../../../core/page.ts"
+import { parseColor } from "../../../core/color.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
+import { fillDiffers } from "./cards.ts"
+import { alpha, bottom, chain, clipsX, clipsY, length, lineHeight, painted, right } from "./geometry.ts"
 
 const same = (a: string, b: string): boolean => {
   const x = parseColor(a)

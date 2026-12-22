@@ -15,6 +15,7 @@ import {
   fsyncSync,
 } from "node:fs"
 import { isAbsolute, join, relative, sep } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 
 export const digest = (value) => createHash("sha256").update(value).digest("hex")
 export const now = () => new Date().toISOString()
@@ -110,8 +111,8 @@ export function list(root, name, suffix) {
     .sort()
 }
 
-export function write(root, name, content, expectedMode) {
-  const path = safePath(root, name, true)
+export function write(root, name, content, expectedMode, beforeReplace) {
+  const path = safePath(root, name, expectedMode === undefined)
   const previous = stat(path)
   check(!previous || previous.isFile(), `Expected a regular file at ${name}`)
   if (expectedMode !== undefined) {
@@ -130,6 +131,8 @@ export function write(root, name, content, expectedMode) {
     } finally {
       closeSync(fd)
     }
+    // A competing edit can land while the replacement is being flushed.
+    beforeReplace?.()
     renameSync(temp, path)
   } finally {
     if (stat(temp)) unlinkSync(temp)
@@ -173,7 +176,7 @@ export function lockBusy(root, name) {
 
 // mkdir stays the exclusive step, so older plugin processes still exclude us.
 // The owner entry lets the next writer recover a lock its owner left behind.
-export function locked(root, name, work, deadline = performance.now() + 2000) {
+export function locked(root, name, work, deadline = performance.now() + 2000, onBusy) {
   const path = safePath(root, name, true)
   const owner = join(path, `owner-${process.pid}-${randomUUID()}`)
   while (true) {
@@ -184,6 +187,7 @@ export function locked(root, name, work, deadline = performance.now() + 2000) {
       if (error.code !== "EEXIST") throw error
     }
     if (!busy(path)) continue
+    if (onBusy) return onBusy()
     check(
       performance.now() < deadline,
       `Busy: ${path}. Retry after the active writer finishes. If none is running, remove that lock directory.`,
@@ -288,6 +292,12 @@ export function bindChild(ctx, state, event, guarded) {
   return binding
 }
 
+export function resumeChild(ctx, state, worker, turn) {
+  const link = json(ctx.data, childFile(worker))
+  if (!link || link.guarded || childConflict(ctx, worker)) return
+  return bindChild(ctx, state, { agent_id: worker, turn_id: turn, model: link.model }, false)
+}
+
 export function childBinding(data, id) {
   const link = json(data, childFile(id))
   if (!link) return
@@ -297,11 +307,34 @@ export function childBinding(data, id) {
       link.worker === id &&
       owner?.session === link.parent &&
       owner.cwd === link.cwd &&
-      !interrupted(data, owner) &&
-      owner.children?.includes(id),
+      !interrupted(data, owner),
     "Worker has no active OMO workspace binding",
   )
+  if (!owner.children?.includes(id)) {
+    const error = new Error("Worker has no active OMO workspace binding")
+    error.pending = owner.ordinary?.find((r) => r.worker === id && r.idle)?.pending
+    throw error
+  }
   return { owner, link }
+}
+
+// A child can request its first tool before the parent's follow-up reply reaches PostToolUse.
+export async function requestContext(data, id, signal) {
+  const deadline = performance.now() + 2000
+  let pending
+  for (;;) {
+    try {
+      const ctx = sessionContext(data, id)
+      check(!pending || (ctx.child && ctx.turn === pending), "Worker changed before follow-up")
+      return ctx
+    } catch (error) {
+      if (!error.pending || (pending && error.pending !== pending) || performance.now() >= deadline) {
+        throw error
+      }
+      pending = error.pending
+      await delay(20, undefined, { signal })
+    }
+  }
 }
 
 export function sessionContext(data, id) {
@@ -331,6 +364,7 @@ export function sessionContext(data, id) {
     hostBound: true,
     permission: bound.awaitingPrompt && bound.permission !== "plan" ? "read-only" : bound.permission,
     turn: bound.turn,
+    inputId: bound.inputId,
     model: bound.model,
     interrupted: interrupted(data, bound),
     hostVeto: bound.hostVeto,

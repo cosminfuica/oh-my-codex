@@ -1,14 +1,14 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
- * Scaffold a new Go project with the canonical strict layout: go.mod (go 1.23),
+ * Scaffold a new Go project with the canonical strict layout: go.mod (go 1.26),
  * .golangci.yml (v2 strict bundle), Taskfile.yml, cmd/server/main.go,
  * internal/{cmd,config,api,domain,obs} skeletons, and .github/workflows/ci.yml.
  *
  * ─── How to run ───
- * 1. Install Bun: curl -fsSL https://bun.sh/install | bash
+ * 1. Use Node.js 22.14 or newer, or Bun.
  * 2. Run:
- *      bun run new-project.ts myservice
- *      bun run new-project.ts myservice --module github.com/your-org/myservice
+ *      node new-project.ts myservice
+ *      node new-project.ts myservice --module github.com/your-org/myservice
  * ──────────────────
  *
  * Templates live in ./templates/. `.tmpl` files take Python string.Template
@@ -16,12 +16,12 @@
  * Exit codes: 0 created, 1 scaffold failure, 2 usage error.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
-import { assertNever, runTool } from "../shared/run-tool.ts"
+import { assertNever, reserveProject, runTool } from "../shared/run-tool.ts"
 
-const USAGE = `Usage: bun run new-project.ts <name> [--path <dir>] [--module <path>] [--purpose <text>]
+const USAGE = `Usage: node new-project.ts <name> [--path <dir>] [--module <path>] [--purpose <text>]
 
 Arguments:
   name          Project directory and default module name
@@ -32,7 +32,7 @@ Options:
   --purpose     Short purpose for AGENTS.md (default: HTTP)
   -h, --help    Show this help`
 
-const TEMPLATES_DIR = join(import.meta.dir, "templates")
+const TEMPLATES_DIR = join(import.meta.dirname, "templates")
 
 const LAYOUT = [
   "cmd/server",
@@ -45,9 +45,9 @@ const LAYOUT = [
 ] as const
 
 const FILES = [
-  { template: ".golangci.yml", output: ".golangci.yml", substitute: false },
+  { template: "golangci.yml", output: ".golangci.yml", substitute: false },
   { template: "Taskfile.yml", output: "Taskfile.yml", substitute: false },
-  { template: ".editorconfig", output: ".editorconfig", substitute: false },
+  { template: "editorconfig", output: ".editorconfig", substitute: false },
   { template: "gitignore", output: ".gitignore", substitute: false },
   { template: "ci.yml", output: ".github/workflows/ci.yml", substitute: false },
   { template: "run.go", output: "internal/cmd/run.go", substitute: false },
@@ -73,11 +73,11 @@ type Cli =
   | { readonly kind: "usage"; readonly problem: string }
 
 class ScaffoldError extends Error {
-  constructor(
-    readonly kind: "exists" | "template",
-    message: string,
-  ) {
+  readonly kind: "exists" | "template"
+
+  constructor(kind: ScaffoldError["kind"], message: string) {
     super(message)
+    this.kind = kind
     this.name = "ScaffoldError"
   }
 }
@@ -85,7 +85,7 @@ class ScaffoldError extends Error {
 function parseCli(): Cli {
   try {
     const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
+      args: process.argv.slice(2),
       options: {
         path: { type: "string", default: "." },
         module: { type: "string", default: "" },
@@ -130,7 +130,7 @@ function initGoModule(projectDir: string, module: string): void {
     case "failed": {
       const detail = init.kind === "unavailable" ? init.reason : `exit ${init.status}: ${init.stderr.trim()}`
       console.error(`  warn go mod init failed (${detail}); writing fallback go.mod`)
-      writeFileSync(join(projectDir, "go.mod"), `module ${module}\n\ngo 1.23\n`)
+      writeFileSync(join(projectDir, "go.mod"), `module ${module}\n\ngo 1.26\n`)
       return
     }
     default:
@@ -156,9 +156,8 @@ function writeFiles(projectDir: string, { name, module, purpose }: ProjectOption
 
 function scaffold(options: ProjectOptions): void {
   const projectDir = join(options.path, options.name)
-  if (existsSync(projectDir)) throw new ScaffoldError("exists", `✗ ${projectDir} already exists`)
+  if (!reserveProject(projectDir)) throw new ScaffoldError("exists", `✗ ${projectDir} already exists`)
 
-  mkdirSync(projectDir, { recursive: true })
   for (const dir of LAYOUT) mkdirSync(join(projectDir, dir), { recursive: true })
   initGoModule(projectDir, options.module)
   writeFiles(projectDir, options)

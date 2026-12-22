@@ -1,11 +1,38 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { existsSync, linkSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { commit, repository } from "../plugins/oh-my-codex/lib/memory/store.mjs"
 import { desktop, reader, executor, opaque } from "./worker-fixture.mjs"
 import { project, lesson } from "./memory-fixture.mjs"
+import { rank } from "../plugins/oh-my-codex/lib/memory/rank.mjs"
+import reference from "./fixtures/parity/outputs-5.1.183.json" with { type: "json" }
+
+test("1,500 ranked passages match the 5.1.183 excerpt capture", () => {
+  const terms = ["orchard", "lantern", "calibration", "pollen", "spruce"]
+  const padding = ["😀", "İ", "n", "x ", " \n", "丸"]
+  let seed = reference.recall.seed
+  const next = (max) => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0
+    return seed % max
+  }
+  const hash = createHash("sha256")
+  for (let i = 0; i < reference.recall.count; i++) {
+    const tags = terms.slice(0, next(terms.length) + 1)
+    const items = Array.from(
+      { length: next(26) + 1 },
+      () => padding[next(padding.length)].repeat(next(163)) + " " + terms[next(terms.length)],
+    )
+    const text = items.join(" ").slice(0, 2960).trim().toWellFormed()
+    const note = { text, tags, key: "sample", sources: [], revision: "123" }
+    const [match] = rank({ root: "/" }, [note], tags.join(" "))
+    assert.ok(match.text.isWellFormed() && match.text.length <= 200)
+    hash.update(JSON.stringify([text, tags, match.text]) + "\n")
+  }
+  assert.equal(hash.digest("hex"), reference.recall.sha256)
+})
 
 test("sign-in recall finds three login topics, excludes signing artifacts and drops linked sources", (t) => {
   const f = project(t)
@@ -74,9 +101,74 @@ test("rank project concepts, aliases, identifiers and rare terms, preserving a b
   assert.equal(f.memory("search", { query: "component" }).matches.length, 4)
   const [hit] = f.memory("search", { query: "invalidation_marker" }).matches
   assert.match(hit.text, /invalidationMarker/)
-  assert.ok(hit.text.length <= 900)
+  assert.ok(hit.text.length <= 200)
   assert.doesNotMatch(f.prompt("please review this change"), /session nonce|component-1/)
   assert.ok(f.memory("list").catalog.some((n) => n.key === lesson.key && n.tags.includes("reentry")))
+})
+
+test("recall prefers a passage covering more whole terms and retains its caveat across compaction", (t) => {
+  const f = project(t, { worker_recall: true }, desktop)
+  const answer = "Orchard lantern calibration uses mode two except in winter."
+  const intro = "Orchard history. "
+  const filler = "A seasonal note. ".repeat(70)
+  const text = intro + filler + "Orchard\n\nlantern\tcalibration uses mode two except in winter."
+  f.memory("remember", { key: "garden", text, workers: ["explore"] })
+  const query = "orchard lantern calibration"
+  const search = (query) => f.memory("search", { query }).matches[0].text
+  assert.equal(search(query), answer)
+  assert.equal(search("orchard"), text.slice(0, 200).trim())
+  assert.equal(f.memory("read", { key: "garden" }).text, text)
+  assert.ok(f.prompt(query).includes(answer))
+  assert.ok(
+    f.fire("SessionStart", { source: "compact" }).hookSpecificOutput.additionalContext.includes(answer),
+  )
+  f.pre(reader)
+  assert.ok(f.start(reader, "worker").includes(answer))
+  assert.doesNotMatch(
+    readFileSync(join(f.data, "threads", f.ctx.session + ".json"), "utf8"),
+    /orchard|winter/i,
+  )
+})
+
+test("a clipped term is not a match and an equal-coverage passage never displaces the first", (t) => {
+  const f = project(t)
+  const query = "orchard lantern calibration"
+  const first = "Orchard ".padEnd(150, "x") + "lantern ".padEnd(40, "y") + "calibration"
+  const answer = "orchard lantern calibration belongs here"
+  f.memory("remember", { key: "cut", text: first + " z".repeat(150) + " " + answer })
+  f.memory("remember", { key: "tie", text: "Early " + answer + ". " + "z ".repeat(150) + answer })
+  const matches = f.memory("search", { query }).matches
+  assert.equal(matches.find((m) => m.key === "cut").text, answer)
+  assert.match(matches.find((m) => m.key === "tie").text, /^Early /)
+})
+
+test("the selected excerpt covers accent and sign-in matches found by the local index", (t) => {
+  const f = project(t)
+  const text = "General information. ".repeat(90) + "Accès limité. Use sign-in here."
+  f.memory("remember", { key: "account", text })
+  for (const query of ["acces", "authentication", "login"]) {
+    assert.match(f.memory("search", { query }).matches[0].text, /Accès limité. Use sign-in here/)
+  }
+})
+
+test("excerpt offsets survive Unicode folding and keep surrogate pairs intact at both edges", (t) => {
+  const f = project(t)
+  for (const [key, body] of [
+    ["head", "x".repeat(199) + "😀" + "y".repeat(800)],
+    ["start", "x".repeat(202) + "😀" + " ".padEnd(95, "x") + " needle " + "y".repeat(200)],
+    ["end", "x".repeat(299) + " needle " + "y".repeat(95) + "😀" + "z".repeat(200)],
+    ["fold", "İ".repeat(350) + " needle mark " + "x".repeat(220)],
+  ]) {
+    f.memory("remember", { key, text: body, tags: ["needle"] })
+  }
+  const matches = f.memory("search", { query: "needle" }).matches
+  assert.equal(matches.length, 4)
+  for (const { key, text } of matches) {
+    assert.ok(text.isWellFormed(), key)
+    assert.ok(text.length <= 200)
+    if (key === "head") assert.equal(text, "x".repeat(199))
+    else assert.match(text, /needle/)
+  }
 })
 
 test("pins, fresh sources and turn references survive compaction without storing private prompt text", (t) => {

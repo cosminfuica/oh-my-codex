@@ -1,6 +1,6 @@
 import { expired } from "./execution.mjs"
 import { liveClaim } from "./worker-claim.mjs"
-import { check, locked, pendingResult, retain } from "./storage.mjs"
+import { check, digest, locked, pendingResult, resumeChild, retain } from "./storage.mjs"
 import { checkWriter, commit, getRun, lock, log } from "./run-store.mjs"
 
 // Only structured, explicit host errors qualify. Neither a timeout nor the
@@ -315,6 +315,51 @@ export function targetJob(state, target) {
   return state.dispatches?.findLast((j) => [j.handle, j.worker, j.name].includes(target))
 }
 
+const resume = /^(?:(?:collaboration|multi_agent_v1)(?:[.:/]|__)?)?(followup_task|resume_agent|send_input)$/
+
+// Codex can start a new turn on a stopped ordinary child without another SubagentStart.
+export function observeFollowup(ctx, state, event) {
+  const tool = resume.exec(event.tool_name)?.[1]
+  if (!tool || event.agent_id || !event.tool_use_id || !event.turn_id || event.turn_id !== state.turn) return
+  if (state.interrupted || state.hostVeto || state.ended || state.startTurn) return
+  const target = event.tool_input?.target ?? event.tool_input?.id
+  if (typeof target !== "string" || !target) return
+  const matches = state.ordinary?.filter((item) => item.worker === target || item.handle === target)
+  if (matches?.length !== 1) return
+  const item = matches[0]
+  const { worker } = item
+  if (!item.idle || targetJob(state, worker) || targetJob(state, target)) return
+  if (state.workerRoles?.some((r) => r.worker === worker || r.worker === item.handle)) return
+  const key = digest(JSON.stringify([event.turn_id, event.tool_name, event.tool_use_id, target]))
+  if (event.hook_event_name === "PreToolUse") {
+    item.pending = key
+    return
+  }
+  if (item.pending !== key) return
+  delete item.pending
+  if (hostFailure(event)) return
+  let response = event.tool_response
+  if (response === "" && event.tool_name === "collaborationfollowup_task") response = { ok: true }
+  if (typeof response === "string") {
+    try {
+      response = JSON.parse(response)
+    } catch {
+      return
+    }
+  }
+  const running = tool === "resume_agent" && response?.status === "running"
+  const sent = tool === "send_input" && typeof response?.submission_id === "string" && response.submission_id
+  if (
+    (!running && !sent && response?.ok !== true) ||
+    hostFailure(running ? { ...response, status: undefined } : response)
+  ) {
+    return
+  }
+  if (response.agent_id && response.agent_id !== worker) return
+  if (response.task_name && response.task_name !== item.handle) return
+  if (resumeChild(ctx, state, worker, key)) delete item.idle
+}
+
 export function reconcile(state, event) {
   if (event.agent_id) return
   const tool =
@@ -345,7 +390,7 @@ export function reconcile(state, event) {
   const statuses = tool.startsWith("wait") && response?.status && typeof response.status === "object"
   const failed = hostFailure(statuses ? { ...response, status: undefined } : response)
   if (tool === "list_agents" || tool.startsWith("wait")) {
-    if (failed) return
+    if (failed || hostFailure(event)) return
     const rows =
       tool === "list_agents"
         ? response?.agents

@@ -45,6 +45,7 @@ function active(ctx, write) {
   check(!bound.child && bound.root === ctx.root, "Wrong project or worker binding")
   const live = canRun(bound)
   check(!bound.memoryDisabled && !live?.memoryTurn?.disabled, "Memory disabled for this turn")
+  check(!live || live.inputId === bound.inputId, "User request changed before memory operation")
   if (write && live) {
     check(
       !live.planOnly && !["plan", "read-only"].includes(live.permission),

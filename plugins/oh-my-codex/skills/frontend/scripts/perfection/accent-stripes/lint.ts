@@ -1,4 +1,4 @@
-import { type CssRule, type Declaration, parseCss } from "./css-parse"
+import { type CssRule, type Declaration, parseCss } from "./css-parse.ts"
 import {
   hasAccentOutline,
   hasEdgeStripe,
@@ -6,12 +6,12 @@ import {
   hasRadius,
   isPseudoBar,
   roundedCorners,
-} from "./declarations"
-import { type Finding, lineLocator, type RuleId } from "./findings"
-import { hasGradientEdgeBand } from "./gradient"
-import { classGroups, cssTemplates, inlineStyles, styleBlocks } from "./markup"
-import { type Compound, compoundCovers, isExemptSelector, isExemptTag, parseCompound, selectorParts } from "./selector"
-import { checkClassSet } from "./tailwind"
+} from "./declarations.ts"
+import { type Finding, lineLocator, type RuleId } from "./findings.ts"
+import { hasGradientEdgeBand } from "./gradient.ts"
+import { classGroups, cssTemplates, inlineStyles, styleBlocks } from "./markup.ts"
+import { type Compound, compoundCovers, isExemptSelector, isExemptTag, parseCompound, selectorParts } from "./selector.ts"
+import { checkClassSet } from "./tailwind.ts"
 
 export type SourceFile = { readonly path: string; readonly text: string }
 

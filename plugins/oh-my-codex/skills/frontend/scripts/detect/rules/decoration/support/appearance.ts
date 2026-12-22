@@ -1,6 +1,6 @@
-import { ancestors, isRendered, px, styleOf } from "../../../core/page"
-import { blend, parseColor, type Rgba } from "../../../core/color"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, isRendered, px, styleOf } from "../../../core/page.ts"
+import { blend, parseColor, type Rgba } from "../../../core/color.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 export const sides = ["top", "right", "bottom", "left"] as const
 export const corners = ["top-left", "top-right", "bottom-right", "bottom-left"] as const

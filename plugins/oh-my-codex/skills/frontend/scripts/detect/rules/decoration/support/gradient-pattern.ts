@@ -1,5 +1,5 @@
-import { parseColor } from "../../../core/color"
-import { splitTop } from "./appearance"
+import { parseColor } from "../../../core/color.ts"
+import { splitTop } from "./appearance.ts"
 const position = (value: string): number | null => {
   const token = value
     .replace(/\s/g, "")

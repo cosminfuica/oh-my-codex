@@ -1,9 +1,9 @@
-import { blend, contrastRatio, parseColor } from "../../../core/color"
-import { ancestors, fontSizePx, styleOf } from "../../../core/page"
-import type { PageHit } from "../../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { textPainted } from "./painted-text"
-import { textBackgrounds } from "./text-colors"
+import { blend, contrastRatio, parseColor } from "../../../core/color.ts"
+import { ancestors, fontSizePx, styleOf } from "../../../core/page.ts"
+import type { PageHit } from "../../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { textPainted } from "./painted-text.ts"
+import { textBackgrounds } from "./text-colors.ts"
 
 export function placeholderContrast(snapshot: PageSnapshot, el: ElementSnapshot): readonly PageHit[] {
   const text = (el.attributes["placeholder"] ?? "").trim()

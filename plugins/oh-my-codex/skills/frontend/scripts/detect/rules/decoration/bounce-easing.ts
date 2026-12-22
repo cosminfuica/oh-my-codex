@@ -1,13 +1,13 @@
-import type { PageHit, PageRule } from "../../rule"
-import { shortSnippet, styleOf } from "../../core/page"
-import { borderSafe, splitTop, visible } from "./support/appearance"
-import { keyframes, onlyUnitPulse, overshoot } from "./support/keyframes"
-import { pageIgnored } from "../color/support/page-ignore"
-import { textPainted } from "../color/support/painted-text"
-import { bounceEasing as sourceBounce } from "../source/bounce-easing"
-import { cssBlocks } from "../../core/source"
-import { matchesSelector } from "./support/css-candidates"
-import type { ElementSnapshot } from "../../types"
+import type { PageHit, PageRule } from "../../rule.ts"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import { borderSafe, splitTop, visible } from "./support/appearance.ts"
+import { keyframes, onlyUnitPulse, overshoot } from "./support/keyframes.ts"
+import { pageIgnored } from "../color/support/page-ignore.ts"
+import { textPainted } from "../color/support/painted-text.ts"
+import { bounceEasing as sourceBounce } from "../source/bounce-easing.ts"
+import { cssBlocks } from "../../core/source.ts"
+import { matchesSelector } from "./support/css-candidates.ts"
+import type { ElementSnapshot } from "../../types.ts"
 
 function easingKey(value: string): string {
   const curve = /cubic-bezier\(([^)]+)\)/i.exec(value)

@@ -63,6 +63,8 @@ export function nextStep(ctx, run, concurrency) {
       return { hold: "expired checkpoint. Verify worker termination" }
     }
   }
+  const stopped = run.nodes.find((n) => n.cancelling && n.status === "running" && n.launch?.terminal)
+  if (stopped) return { node: stopped, action: "Recheck cancel_task for" }
   if (run.pool?.capacity === 0) return { hold: "no pool capacity" }
   const decisions = new Set(run.nodes.filter((n) => n.unresolved).map((n) => n.id))
   const independent = (n) => !decisions.has(n.id) && !n.dependsOn.some((id) => decisions.has(id))

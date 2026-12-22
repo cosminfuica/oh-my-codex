@@ -1,6 +1,6 @@
-import { childrenOf, descendants, headingLevel, parentOf } from "../../core/page"
-import type { PageHit, PageRule } from "../../rule"
-import { displayed, lineage } from "./support/page-text"
+import { childrenOf, descendants, headingLevel, parentOf } from "../../core/page.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
+import { displayed, lineage } from "./support/page-text.ts"
 
 export const skippedHeading: PageRule = {
   meta: {

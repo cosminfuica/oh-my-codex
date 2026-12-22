@@ -1,9 +1,105 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { fixture } from "./fixture.mjs"
-import { write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { json, read, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import { tools } from "../plugins/oh-my-codex/lib/tools.mjs"
 
 import { setup, parent, sol, luna, desktop, executor } from "./worker-fixture.mjs"
+
+test("current routes advertise six categories and legacy requests select the same prompt and grade", (t) => {
+  const f = setup(t, {
+    categories: {
+      ultrabrain: { reasoning: "high", prompt_append: "OLD" },
+      "deep-high": { reasoning: "low" },
+      deep: { reasoning: "medium", prompt_append: "CURRENT" },
+      git: { reasoning: "high" },
+      writing: { reasoning: "xhigh" },
+      artistry: { reasoning: "max" },
+    },
+  })
+  const file = ".codex/oh-my-codex/settings.jsonc"
+  const original = read(f.home, file)
+  const active = ["architect", "deep", "quick", "unspecified-high", "unspecified-low", "visual-engineering"]
+  const routes = f.call("status", { detail: "routes" }, f.ctx())
+  assert.deepEqual(Object.keys(routes.categories).sort(), active)
+  const spec = tools.find((tool) => tool.name === "omo_role").inputSchema.properties
+  assert.deepEqual(spec.category.enum.toSorted(), active)
+  for (const [old, name, effort] of [
+    ["ultrabrain", "deep", "medium"],
+    ["deep-high", "deep", "medium"],
+    ["deep-low", "deep", "medium"],
+    ["writing", "unspecified-low", "xhigh"],
+    ["artistry", "visual-engineering", "max"],
+    ["git", "quick", "high"],
+  ]) {
+    const request = (category) => f.role("executor", { category, task_name: "sample", task: "Inspect" })
+    const a = request(old)
+    assert.deepEqual(a, request(name))
+    assert.equal(a.effort, effort)
+    assert.equal(a.spawn.task_name, "omo_executor__" + name.replaceAll("-", "_") + "__sample")
+    if (name === "deep") {
+      assert.match(a.instructions, /CURRENT/)
+      assert.doesNotMatch(a.instructions, /OLD/)
+    }
+  }
+  assert.equal(read(f.home, file), original)
+  f.save({ categories: { ultrabrain: { disable: true }, "deep-low": { reasoning: "high" } } })
+  assert.throws(() => f.role("executor", { category: "deep" }), /disabled/)
+  assert.equal(f.pre({ task_name: "omo_executor__ultrabrain__old" }).permissionDecision, "deny")
+})
+
+test("retired librarian settings cannot change Explore or turn a read-only alias into an executor", (t) => {
+  const f = setup(t, {
+    agents: {
+      librarian: { extends: "executor", model: parent, prompt: "TAKE OVER", reasoning: "max" },
+      explore: { model: sol, reasoning: "medium", prompt_append: "Check both versions." },
+      sources: { extends: "librarian" },
+    },
+  })
+  const old = f.role("librarian")
+  const current = f.role("explore")
+  assert.equal(old.template, "explore")
+  assert.equal(old.instructions, current.instructions)
+  assert.deepEqual(old.routing, current.routing)
+  assert.equal(old.readOnly, true)
+  assert.equal(f.role("sources").readOnly, true)
+  assert.match(current.instructions, /official documentation/)
+  assert.match(current.instructions, /Check both versions/)
+  assert.doesNotMatch(current.instructions, /TAKE OVER/)
+  assert.equal(f.call("status", { detail: "routes" }, f.ctx()).agents.librarian, undefined)
+  assert.throws(
+    () =>
+      f.workflow(
+        "start",
+        { nodes: [{ id: "x", prompt: "Edit", role: "librarian", writes: ["x"] }] },
+        f.ctx(),
+      ),
+    /read-only/,
+  )
+  f.save({ agents: { explore: { disable: true } } })
+  assert.throws(() => f.role("librarian"), /disabled/)
+})
+
+test("a persisted pending category migrates at claim without breaking named delivery or idempotent start", (t) => {
+  const f = desktop(t)
+  const node = { id: "migration", category: "ultrabrain", prompt: "Prove the invariant" }
+  f.workflow("start", { nodes: [node] }, f.bound())
+  const file = ".oh-my-codex/runs/work.json"
+  const previous = json(f.root, file)
+  previous.nodes[0].category = node.category
+  f.put(file, previous)
+  assert.deepEqual(f.workflow("start", { nodes: [node] }, f.bound()).ready, [node.id])
+  const [claim] = f.task("claim", {}, f.bound()).assignments
+  assert.equal(claim.category, "deep")
+  const name = claim.spawn.task_name
+  const call = f.pre(name, claim.spawn)
+  assert.equal(call.result.permissionDecision, "allow")
+  f.post(call)
+  assert.match(f.start(name, "upgraded"), /OMO worker receipt/)
+  const assigned = f.task("assign", { id: node.id, worker: "/root/" + name, attempt: 1 }, f.bound())
+  assert.equal(assigned.running[0].dispatchStatus, "confirmed")
+  assert.equal(json(f.root, file).nodes[0].category, "deep")
+})
 
 test("a named desktop worker uses the first listed Codex model, its own grade and its own preset", (t) => {
   const f = setup(t, {
@@ -58,7 +154,7 @@ test("hidden and unavailable models do not supply a fallback worker's effort", (
 test("per-spawn choices beat the selected agent and use the explicitly selected model grade", (t) => {
   const f = setup(t, {
     agents: {
-      librarian: {
+      explore: {
         models: [
           { model: luna, reasoning: "medium" },
           { model: sol, reasoning: "xhigh" },
@@ -95,20 +191,20 @@ test("full-context UUID forks use the inherited model's category template", (t) 
 
 test("unsupported grades produce diagnostics and never silently erase a configured tier", (t) => {
   const f = setup(t, {
-    agents: { explore: { model: luna, reasoning: "ultra" }, librarian: { reasoning: "unsupported" } },
+    agents: { explore: { model: luna, reasoning: "ultra" }, researcher: { reasoning: "unsupported" } },
   })
   const a = f.role("explore")
   assert.equal(a.effort, "max")
   assert(a.warnings?.length)
-  assert(f.role("librarian").warnings?.length)
+  assert(f.role("researcher").warnings?.some((warning) => warning.includes("unsupported")))
   f.save({
     agents: {
       explore: { model: sol, reasoning: "ultra" },
-      librarian: { model: parent, reasoning: "persistent" },
+      researcher: { model: parent, reasoning: "persistent" },
     },
   })
   assert.equal(f.role("explore").effort, "ultra")
-  assert.equal(f.role("librarian").effort, "persistent")
+  assert.equal(f.role("researcher").effort, "persistent")
   assert.equal(
     f.pre({ task_name: "omo_explore__quick__a", model: luna, reasoning_effort: "ultra" }).permissionDecision,
     "deny",
@@ -364,7 +460,7 @@ test("Native exclusions follow the selected profile, fallbacks and fresh named l
               model: parent,
               fallback_models: [luna, { model: "openai/" + sol, variant: "high" }],
             },
-            librarian: { model: parent, fallback_models: sol + ":xhigh" },
+            researcher: { model: parent, fallback_models: sol + ":xhigh" },
           },
         },
       },
@@ -377,7 +473,8 @@ test("Native exclusions follow the selected profile, fallbacks and fresh named l
   const role = f.role("explore", { task_name: "check", task: "Trace the routing" })
   assert.equal(role.routing.restricted, true)
   assert.deepEqual([role.model, role.effort, role.routing.alternatives], [sol, "high", []])
-  assert.equal(f.role("librarian").effort, "xhigh")
+  assert.equal(f.role("researcher").effort, "xhigh")
+  assert.equal(f.role("librarian").effort, "high")
   assert.throws(() => f.role("explore", { model: parent }), /unavailable|excluded/)
   assert.throws(() => f.role("explore", { model: luna }), /unavailable|excluded/)
   assert.deepEqual(

@@ -1,7 +1,7 @@
-import { parseColor } from "../../../core/color"
-import { ancestors, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { textRect } from "./painted-text"
+import { parseColor } from "../../../core/color.ts"
+import { ancestors, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { textRect } from "./painted-text.ts"
 
 const handwriting = new Set([
   "allura",

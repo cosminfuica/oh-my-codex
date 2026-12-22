@@ -1,5 +1,5 @@
-import type { Declaration } from "./css-parse"
-import { looksLikeClassList } from "./tailwind"
+import type { Declaration } from "./css-parse.ts"
+import { looksLikeClassList } from "./tailwind.ts"
 
 export type ClassGroup = { readonly tokens: readonly string[]; readonly offset: number; readonly tag: string }
 export type InlineStyle = {

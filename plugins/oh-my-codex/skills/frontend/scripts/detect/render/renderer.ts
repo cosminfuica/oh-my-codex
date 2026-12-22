@@ -1,4 +1,4 @@
-import type { PageSnapshot, Viewport } from "../types"
+import type { PageSnapshot, Viewport } from "../types.ts"
 
 export type RenderTarget =
   { readonly kind: "html"; readonly html: string } | { readonly kind: "url"; readonly url: string }

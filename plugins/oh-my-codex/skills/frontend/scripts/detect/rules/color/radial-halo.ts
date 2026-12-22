@@ -1,8 +1,8 @@
-import { luminance, parseColor } from "../../core/color"
-import { isRendered, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { backdrop, gradientStops, splitLayers, spread } from "./support/gradients"
-import { darkBackground } from "../source/support/css-effects"
+import { luminance, parseColor } from "../../core/color.ts"
+import { isRendered, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { backdrop, gradientStops, splitLayers, spread } from "./support/gradients.ts"
+import { darkBackground } from "../source/support/css-effects.ts"
 
 export const radialHalo: PageRule = {
   meta: {

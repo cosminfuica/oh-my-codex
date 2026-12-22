@@ -1,6 +1,6 @@
-import { descendants, fontSizePx, shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { visibleText } from "./support/text-context"
+import { descendants, fontSizePx, shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { visibleText } from "./support/text-context.ts"
 
 export const oversizedH1: PageRule = {
   meta: {

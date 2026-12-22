@@ -1,5 +1,5 @@
-import { fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
 import {
   buttonBox,
   className,
@@ -10,8 +10,8 @@ import {
   mono,
   smallprint,
   visibleText,
-} from "./support/text-context"
-import { textPainted } from "./support/painted-text"
+} from "./support/text-context.ts"
+import { textPainted } from "./support/painted-text.ts"
 
 export const undersizedUiText: PageRule = {
   meta: {

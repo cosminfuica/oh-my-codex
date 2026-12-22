@@ -9,10 +9,10 @@ const sol = "gpt-6.2-sol"
 const luna = "gpt-6-luna"
 const cases = [
   ["explore", "quick", luna, "low"],
-  ["librarian", "unspecified-low", sol, "medium"],
+  ["executor", "unspecified-low", sol, "medium"],
   ["gate-reviewer", "deep", parent, "xhigh"],
   ["executor", "deep", sol, "high"],
-  ["executor", "ultrabrain", parent, "max"],
+  ["executor", "architect", parent, "max"],
 ]
 
 function workerSettings(set) {
@@ -26,10 +26,15 @@ function workerSettings(set) {
           { model: luna, reasoning: set ? "high" : "low" },
         ],
       },
-      librarian: { model: sol, reasoning: "medium" },
+      librarian: { model: sol, reasoning: "medium", prompt: "Retired profile" },
       "gate-reviewer": { model: parent, reasoning: "xhigh" },
     },
-    categories: { deep: { model: sol, reasoning: "high" }, ultrabrain: { model: parent, reasoning: "max" } },
+    categories: {
+      "unspecified-low": { model: sol, reasoning: "medium" },
+      deep: { model: sol, reasoning: "high" },
+      ultrabrain: { model: parent, reasoning: "max" },
+      architect: { model: parent, reasoning: "max" },
+    },
   }
 }
 
@@ -70,7 +75,18 @@ function reviewRow(row, body, receipt) {
 }
 
 export async function desktopChecks(harness) {
-  const { home, installed, call, send, readWorker, bundledModels } = harness
+  const { cwd, home, installed, call, send, followup, readWorker, bundledModels } = harness
+  const file = join(cwd, "followup.txt")
+  const target = "/root/matrix_resume"
+  const lastRead = () => JSON.stringify(JSON.parse(readWorker(target)).input.at(-1))
+  writeFileSync(file, "FirstCobalt71")
+  await send([{ task_name: "matrix_resume", fork_turns: "none", message: "Read the fixture." }])
+  assert.match(lastRead(), /FirstCobalt71/)
+  writeFileSync(file, "SecondSlate82")
+  await followup(target)
+  assert.match(lastRead(), /SecondSlate82/)
+  assert.doesNotMatch(lastRead(), /FirstCobalt71/)
+  process.stdout.write("Verified fresh worker reads across a real Codex followup_task\n")
   const models = bundledModels.filter((entry) => [parent, sol, luna].includes(entry.slug))
   assert.equal(models.length, 3, "This host must bundle the three worker test models")
   const cache = join(home, "models_cache.json")
@@ -224,11 +240,11 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
     ["code-reviewer", "unspecified-high"],
     ["qa-executor", "deep"],
     ["qa", "unspecified-high"],
-    ["architect", "ultrabrain"],
+    ["architect", "unspecified-high"],
     ["skeptic", "unspecified-low"],
     ["researcher", "deep"],
     ["validator", "unspecified-high"],
-    ["creative", "artistry"],
+    ["creative", "visual-engineering"],
     ...[
       "quick",
       "unspecified-low",
@@ -243,8 +259,12 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
     ["plan-reviewer", "deep"],
   ]
   const all = { agents: {}, categories: {}, memory: { worker_recall: true } }
+  const legacy = { writing: "unspecified-low", artistry: "visual-engineering", git: "quick" }
   const roster = groups.map(([role, category], i) => {
-    const choice = { model: [luna, sol, parent][i % 3], reasoning: ["high", "medium", "xhigh", "low"][i % 4] }
+    const choice = all.categories[legacy[category]] ?? {
+      model: [luna, sol, parent][i % 3],
+      reasoning: ["high", "medium", "xhigh", "low"][i % 4],
+    }
     if (role === "executor") all.categories[category] = choice
     else all.agents[role] = choice
     return { role, category, model: choice.model, effort: choice.reasoning }
@@ -282,11 +302,10 @@ export async function fullRoster({ home, cwd, call, send, readWorker, startPlan,
       assert.equal(spawn.model, model)
       assert.equal(spawn.reasoning_effort, effort)
       const group = role === "executor" ? "categories" : "agents"
-      const label = role === "executor" ? category : role === "qa" ? "qa-executor" : role
-      const prompt =
-        label === "git"
-          ? (await call("omo_role", { role, category })).instructions
-          : readFileSync(join(installed, "prompts", group, label + ".md"), "utf8").trim()
+      const label =
+        role === "executor" ? (legacy[category] ?? category) : role === "qa" ? "qa-executor" : role
+      const prompt = readFileSync(join(installed, "prompts", group, label + ".md"), "utf8").trim()
+      if (role === "executor") assert.ok(spawn.task_name.includes("__" + label.replaceAll("-", "_") + "__"))
       rows.push({ ...entry, role: role === "executor" ? category : role, spawn, prompt })
     }
     const starts = await send(rows.map((r) => r.spawn))

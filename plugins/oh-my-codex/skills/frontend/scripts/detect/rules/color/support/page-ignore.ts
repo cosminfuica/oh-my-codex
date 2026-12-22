@@ -1,5 +1,5 @@
-import { ancestors, IGNORE_ATTRIBUTES, isIgnored } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, IGNORE_ATTRIBUTES, isIgnored } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 export function pageIgnored(snapshot: PageSnapshot, el: ElementSnapshot, rule: string): boolean {
   return (

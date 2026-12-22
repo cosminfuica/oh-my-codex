@@ -1,9 +1,9 @@
-import type { PageRule } from "../../rule"
-import { childrenOf, descendants, fontSizePx, isHeading, shortSnippet, styleOf } from "../../core/page"
-import { parseColor } from "../../core/color"
-import { parseShadow } from "../../core/shadow"
-import { length, radii, visible } from "./support/appearance"
-import { labelBefore, nearAbove } from "./support/labels"
+import type { PageRule } from "../../rule.ts"
+import { childrenOf, descendants, fontSizePx, isHeading, shortSnippet, styleOf } from "../../core/page.ts"
+import { parseColor } from "../../core/color.ts"
+import { parseShadow } from "../../core/shadow.ts"
+import { length, radii, visible } from "./support/appearance.ts"
+import { labelBefore, nearAbove } from "./support/labels.ts"
 export const iconTileStack: PageRule = {
   meta: {
     id: "icon-tile-stack",

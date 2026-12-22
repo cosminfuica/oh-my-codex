@@ -1,7 +1,7 @@
-import { childrenOf, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { control, finePrintExempt, readingTags, visibleText } from "./support/text-context"
-import { mergedLines, phrasingNodes, renderedCharacters } from "./support/text-lines"
+import { childrenOf, fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { control, finePrintExempt, readingTags, visibleText } from "./support/text-context.ts"
+import { mergedLines, phrasingNodes, renderedCharacters } from "./support/text-lines.ts"
 
 export const lineLength: PageRule = {
   meta: {

@@ -1,7 +1,7 @@
-import { parseColor, toHsl, type Rgba } from "../../../core/color"
-import { ancestors, fontSizePx, isHeading, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { gradientStops, spread } from "./gradients"
+import { parseColor, toHsl, type Rgba } from "../../../core/color.ts"
+import { ancestors, fontSizePx, isHeading, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { gradientStops, spread } from "./gradients.ts"
 
 export const tellHue = (c: Rgba): "cyan" | "purple" | null => {
   const { h, s } = toHsl(c)

@@ -44,7 +44,7 @@ Call `omo_workflow` with this shape, substituting the actual objective, files an
   "mode": "graph",
   "nodes": [
     {"id":"format","prompt":"Implement escaping and test quoted cells","writes":["src/csv.ts","test/csv.ts"],"category":"unspecified-low","criteria":["Parse the exported row with an independent reader","Cover commas, quotes and empty cells"]},
-    {"id":"docs","prompt":"Document the export invocation","writes":["README.md"],"category":"writing","criteria":["Run the example"]},
+    {"id":"docs","prompt":"Document the export invocation","writes":["README.md"],"category":"unspecified-low","criteria":["Run the example"]},
     {"id":"verify","prompt":"Verify the installed CLI produces the documented CSV","role":"gate-reviewer","dependsOn":["format","docs"]}
   ]
 }

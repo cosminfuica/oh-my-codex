@@ -119,8 +119,8 @@ export function readRoute(entry, label, warnings) {
 // This is opt-in. User-defined choices always take priority over these hints.
 function byCategory(role, category, catalog) {
   let family = "astra"
-  if (role === "explore" || role === "librarian" || category === "quick") family = "luna"
-  else if (["unspecified-low", "writing", "git"].includes(category)) family = "sol"
+  if (role === "explore" || category === "quick") family = "luna"
+  else if (category === "unspecified-low") family = "sol"
   return [...catalog.keys()].find((id) => id.endsWith("-" + family))
 }
 

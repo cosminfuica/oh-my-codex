@@ -1,5 +1,5 @@
-import type { PageRule } from "../../rule"
-import { borderHits } from "./support/borders"
+import type { PageRule } from "../../rule.ts"
+import { borderHits } from "./support/borders.ts"
 export const borderAccentOnRounded: PageRule = {
   meta: {
     id: "border-accent-on-rounded",

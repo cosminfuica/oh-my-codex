@@ -121,9 +121,9 @@ The team is done debating. Your job at this phase is **distillation only** — y
 Use a new planning context, separate from the five debate roles. Include the installed ulw-plan skill path and the complete insight bundle. Return the plan or unresolved questions to the lead. Only the lead may handle user approval or write planning artifacts.
 
 ```text
-[omo:executor:ultrabrain] TASK: Produce an EXECUTABLE work plan from the hyperplan insight bundle below. This is an executable assignment, not a context handoff.
+[omo:executor:unspecified-high] TASK: Produce an EXECUTABLE work plan from the hyperplan insight bundle below. This is an executable assignment, not a context handoff.
 DELIVERABLE: the executable plan, returned as your final response so the lead can present it directly; or, when the bundle's Open Questions block it, the clarifying questions instead.
-SCOPE: the insight bundle below is your input. It survived an adversarial cross-critique debate (skeptic, validator, architect, creative and researcher). Every claim here was either uncontested OR defended/refined under attack — conceded findings were already filtered out. You do NOT need to re-explore the codebase or re-derive the constraints — they are already battle-tested. Your value is plan structure, sequencing, dependency analysis, parallelization opportunities, and explicit verification criteria per task.
+SCOPE: the insight bundle below is your input. It survived an adversarial cross-critique debate (skeptic, validator, architect, creative and the researcher when available). Every claim here was either uncontested OR defended/refined under attack — conceded findings were already filtered out. You do NOT need to re-explore the codebase or re-derive the constraints — they are already battle-tested. Your value is plan structure, sequencing, dependency analysis, parallelization opportunities, and explicit verification criteria per task.
 VERIFY: check the plan against every hard rule below before returning it.
 STOP WHEN: the plan satisfies every hard rule below, or you have returned the clarifying questions.
 

@@ -1,7 +1,7 @@
-import type { PageRule } from "../../rule"
-import { shortSnippet } from "../../core/page"
-import { visible } from "./support/appearance"
-import { repeats } from "./support/gradient-pattern"
+import type { PageRule } from "../../rule.ts"
+import { shortSnippet } from "../../core/page.ts"
+import { visible } from "./support/appearance.ts"
+import { repeats } from "./support/gradient-pattern.ts"
 export const repeatingStripesGradient: PageRule = {
   meta: {
     id: "repeating-stripes-gradient",

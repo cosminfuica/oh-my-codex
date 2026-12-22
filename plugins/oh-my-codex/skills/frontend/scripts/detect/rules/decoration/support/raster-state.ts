@@ -1,5 +1,5 @@
-import { ancestors, childrenOf, parentOf, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, childrenOf, parentOf, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 const tokens = (e: ElementSnapshot): readonly string[] => [
   ...new Set((e.attributes["class"] ?? "").toLowerCase().split(/\s+/).filter(Boolean)),

@@ -13,7 +13,7 @@ export function taskCategory(task) {
       title,
     )
   ) {
-    return "ultrabrain"
+    return "deep"
   }
   if (
     /\b(?:root cause|deadlock|race condition|data race|intermittent failure|memory leak|cross[- ]module|concurrency)\b/i.test(

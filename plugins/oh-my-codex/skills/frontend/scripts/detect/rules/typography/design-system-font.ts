@@ -1,7 +1,7 @@
-import { shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { normalizeFont, primaryFont } from "./support/font-family"
-import { visibleText } from "./support/text-context"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { normalizeFont, primaryFont } from "./support/font-family.ts"
+import { visibleText } from "./support/text-context.ts"
 
 export const designSystemFont: PageRule = {
   meta: {

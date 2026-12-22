@@ -183,7 +183,7 @@ export function applyRename(ctx, edit, baseline, args) {
     changes.push([path, recorded, digest(after)])
   }
   const { filePath, line, character, newName } = args
-  const preview = digest(JSON.stringify([ctx.turn, filePath, line, character, newName, changes]))
+  const preview = digest(JSON.stringify([ctx.turn, ctx.inputId, filePath, line, character, newName, changes]))
   if (!args.apply) {
     if (ctx.hostBound && !ctx.child) {
       const file = sessionFile(ctx.session)

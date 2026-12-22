@@ -8,7 +8,15 @@ import { digest } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { distribution } from "../plugins/oh-my-codex/lib/distribution.mjs"
 
 export async function restartChecks({ call, turn, newThread, installed, goal }, reopen) {
-  await newThread("Keep this attempt for the resume check", [], { thread_unload_delay_secs: 1 })
+  const patch = "*** Begin Patch\n*** Add File: .oh-my-codex/plans/reopen.md\n+# Reopen\n*** End Patch"
+  await newThread("ulw-plan this fixture", [`text(await tools.apply_patch(${JSON.stringify(patch)}))`], {
+    thread_unload_delay_secs: 1,
+  })
+  const consultant = () => call("omo_role", { role: "plan-consultant" })
+  assert.equal((await consultant()).role, "plan-consultant")
+  await turn()
+  await turn("Keep this attempt for the resume check")
+  assert.equal((await consultant()).role, "plan-consultant")
   const key = "resume-proof"
   const check = () => call("omo_status", { detail: "restart" })
   const before = await check()
@@ -29,6 +37,7 @@ export async function restartChecks({ call, turn, newThread, installed, goal }, 
     assert.equal(changed.restarted, false)
     await reopen()
     await turn("Inspect the existing attempt after reopening")
+    assert.equal((await consultant()).role, "plan-consultant")
     const after = await check()
     assert.equal(after.thread, before.thread)
     const restored = await goal("get")
@@ -48,14 +57,31 @@ export async function restartChecks({ call, turn, newThread, installed, goal }, 
     assert.equal(run.running[0].attempt, 1)
     await workflow("cancel")
     process.stdout.write(
-      "Verified Codex unload and resume with the same thread, new runtime, paused host goal and retained attempt\n",
+      "Verified Codex unload and resume with the same thread, new runtime, compacted plan, paused host goal and retained attempt\n",
     )
   } finally {
     writeFileSync(file, original)
   }
+  await newThread("ulw-plan a separate fixture")
+  await assert.rejects(consultant(), /no plan artifact/)
 }
 
 export async function outcomeChecks({ home, cwd, call, newThread, turn, installed }, archive) {
+  const bin = join(cwd, "offline")
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, "gh"), "#!/bin/sh\necho LocalShellResult\n", { mode: 0o700 })
+  const shell = await newThread(
+    "Check the offline command fixture",
+    ["pr view 42", "auth setup-git", "pr view 42"].map(
+      (args) => `text(await tools.exec_command({cmd:"./offline/gh ${args}"}))`,
+    ),
+  )
+  assert.deepEqual(
+    shell.map((request) => request.match(/OMO GitHub reminder for gh pr view\./g)?.length ?? 0),
+    [0, 1, 1, 2],
+  )
+  assert.match(shell.at(-1), /LocalShellResult/)
+  process.stdout.write("Verified repeated GitHub guidance and CLI exclusions on real Codex shell results\n")
   writeFileSync(join(home, "oh-my-codex/settings.jsonc"), JSON.stringify({ oh_my_codex: { activity: true } }))
   const key = "desk-proof"
   const status = (detail, params = {}) => call("omo_status", { key, detail, ...params })
@@ -183,6 +209,15 @@ export async function outcomeChecks({ home, cwd, call, newThread, turn, installe
   await turn("Inspect the local project topics")
   assert.equal((await note("onboarding")).status, "stopped")
   assert(Array.isArray((await note("browse")).pending))
+  const retry = await turn("/bug retry " + observation.id)
+  assert.ok(retry.includes("Saved local report " + observation.id))
+  assert.match(retry, /previous receipt before any resend/)
+  const afterRetry = JSON.parse(readFileSync(join(store, "feedback/inbox.json"), "utf8"))
+  assert.deepEqual(
+    afterRetry.find((r) => r.id === observation.id),
+    reports.find((r) => r.id === observation.id),
+  )
+  process.stdout.write("Verified private feedback retry preview without a second observation\n")
   const activity = (await call("omo_status", { detail: "overview" })).activity
   assert(activity.events.PostModelRequest >= 5 && activity.events.PostToolUse >= 1)
   assert.equal(activity.usageReports, activity.models.completed)

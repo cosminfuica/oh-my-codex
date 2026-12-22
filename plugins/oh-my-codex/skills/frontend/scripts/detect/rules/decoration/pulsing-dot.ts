@@ -1,9 +1,9 @@
-import type { PageHit, PageRule } from "../../rule"
-import type { ComputedStyle, ElementSnapshot, PageSnapshot } from "../../types"
-import { ancestors, shortSnippet, styleOf } from "../../core/page"
-import { radii, splitTop } from "./support/appearance"
-import { cssCandidates, matchesSelector } from "./support/css-candidates"
-import { dotPulse, infiniteNames, keyframes } from "./support/keyframes"
+import type { PageHit, PageRule } from "../../rule.ts"
+import type { ComputedStyle, ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { ancestors, shortSnippet, styleOf } from "../../core/page.ts"
+import { radii, splitTop } from "./support/appearance.ts"
+import { cssCandidates, matchesSelector } from "./support/css-candidates.ts"
+import { dotPulse, infiniteNames, keyframes } from "./support/keyframes.ts"
 
 function pulses(s: PageSnapshot, style: ComputedStyle): boolean {
   const shorthand = splitTop(style["animation"] ?? "").filter((v) => /\binfinite\b/.test(v))

@@ -1,8 +1,8 @@
-import { ancestors, descendants, px, styleOf } from "../../core/page"
-import { parseColor } from "../../core/color"
-import type { PageHit, PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../types"
-import { lineage, paintedText } from "./support/page-text"
+import { ancestors, descendants, px, styleOf } from "../../core/page.ts"
+import { parseColor } from "../../core/color.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { lineage, paintedText } from "./support/page-text.ts"
 
 const skip = (snapshot: PageSnapshot, el: ElementSnapshot): boolean =>
   lineage(snapshot, el).some(

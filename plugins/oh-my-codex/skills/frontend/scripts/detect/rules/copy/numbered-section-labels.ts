@@ -1,6 +1,6 @@
-import { descendants } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { labelBefore, labelContext, labelType, parsedIndex, styledLabel } from "./support/numbered-label"
+import { descendants } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { labelBefore, labelContext, labelType, parsedIndex, styledLabel } from "./support/numbered-label.ts"
 
 export const numberedSectionLabels: PageRule = {
   meta: {

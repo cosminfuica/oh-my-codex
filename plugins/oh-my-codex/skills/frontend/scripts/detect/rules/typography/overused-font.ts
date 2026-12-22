@@ -1,7 +1,7 @@
-import { styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { brandDomain, canonicalFont, overusedFonts, primaryFont } from "./support/font-family"
-import { cjkChar, letters, lineage } from "./support/text-context"
+import { styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { brandDomain, canonicalFont, overusedFonts, primaryFont } from "./support/font-family.ts"
+import { cjkChar, letters, lineage } from "./support/text-context.ts"
 
 export const overusedFont: PageRule = {
   meta: {

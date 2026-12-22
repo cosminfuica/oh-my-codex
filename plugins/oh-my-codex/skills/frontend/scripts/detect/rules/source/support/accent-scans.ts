@@ -1,9 +1,9 @@
-import type { SourceContext, SourceHit } from "../../../rule"
-import { roundedAway, scopeCorners } from "./corners"
-import { cleanSelector, cssScopes, declarations, selectorHost, type CssScope } from "./css-scopes"
-import { sourceHit, sourcePasses } from "./source-text"
-import { sourceShadows } from "./source-shadow"
-import { chromatic } from "./source-color"
+import type { SourceContext, SourceHit } from "../../../rule.ts"
+import { roundedAway, scopeCorners } from "./corners.ts"
+import { cleanSelector, cssScopes, declarations, selectorHost, type CssScope } from "./css-scopes.ts"
+import { sourceHit, sourcePasses } from "./source-text.ts"
+import { sourceShadows } from "./source-shadow.ts"
+import { chromatic } from "./source-color.ts"
 
 export const safeSelector = (selector: string): boolean =>
   /:(?:hover|focus|active|visited)|aria-(?:selected|current)|(?:^|[.\s_-])(?:selected|current|active|checked)(?:$|[.\s_:-])|(?:^|[\s>+~])(?:blockquote|nav|pre|code|a|input|span)(?:$|[\s.#:[>])/i.test(

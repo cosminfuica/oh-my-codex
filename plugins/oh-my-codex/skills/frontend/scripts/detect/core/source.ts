@@ -1,4 +1,4 @@
-import type { SourceHit } from "../rule"
+import type { SourceHit } from "../rule.ts"
 
 export const extensionOf = (path: string): string => (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase()
 

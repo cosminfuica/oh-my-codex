@@ -1,6 +1,6 @@
-import { classifyUtilityColor } from "./color"
-import { type Corner, isInsetShadowStripe, MAX_BAR_PX, MIN_STRIPE_PX, parseLength } from "./declarations"
-import type { RuleId } from "./findings"
+import { classifyUtilityColor } from "./color.ts"
+import { type Corner, isInsetShadowStripe, MAX_BAR_PX, MIN_STRIPE_PX, parseLength } from "./declarations.ts"
+import type { RuleId } from "./findings.ts"
 
 const EXEMPT_VARIANT = /^(?:[\w-]+-)?(focus-visible|invalid|user-invalid|aria-invalid|aria-\[invalid[^\]]*\])$/
 const BORDER_STYLE = new Set(["solid", "dashed", "dotted", "double", "hidden", "none"])

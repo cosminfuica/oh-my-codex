@@ -240,6 +240,7 @@ export function updateMemory(target, args) {
   const file = sessionFile(session)
   return locked(data, file + ".lock", () => {
     const state = canRun(target)
+    check(state.inputId === target.inputId, "User request changed before memory operation")
     check(state.turn && state.memoryTurn, "No active lead turn")
     check(!state.memoryTurn?.disabled, "Memory disabled for this turn")
     check(state.permission !== "plan" && !state.planOnly, "OMO mutations are disabled in Codex Plan mode")

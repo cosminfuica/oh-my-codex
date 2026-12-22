@@ -1,7 +1,7 @@
-import { blend, contrastRatio } from "../../core/color"
-import { isRendered, shortSnippet, styleOf, textElements } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { backdrop, effectiveOpacity, gradientStops, splitLayers, spread } from "./support/gradients"
+import { blend, contrastRatio } from "../../core/color.ts"
+import { isRendered, shortSnippet, styleOf, textElements } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { backdrop, effectiveOpacity, gradientStops, splitLayers, spread } from "./support/gradients.ts"
 
 export const radialSpotlightGlow: PageRule = {
   meta: {

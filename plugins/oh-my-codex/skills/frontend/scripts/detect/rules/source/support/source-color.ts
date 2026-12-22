@@ -1,4 +1,4 @@
-import { parseColor, type Rgba } from "../../../core/color"
+import { parseColor, type Rgba } from "../../../core/color.ts"
 
 const named: Readonly<Record<string, string>> = {
   black: "#000",

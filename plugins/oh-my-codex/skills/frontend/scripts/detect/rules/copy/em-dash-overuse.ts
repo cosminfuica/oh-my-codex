@@ -1,7 +1,7 @@
-import { EM_DASH } from "../../core/characters"
-import { ancestors, descendants, parentOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { lineage, visibleText } from "./support/page-text"
+import { EM_DASH } from "../../core/characters.ts"
+import { ancestors, descendants, parentOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { lineage, visibleText } from "./support/page-text.ts"
 
 export const emDashOveruse: PageRule = {
   meta: {

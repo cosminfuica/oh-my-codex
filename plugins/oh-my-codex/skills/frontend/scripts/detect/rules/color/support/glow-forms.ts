@@ -1,9 +1,9 @@
-import { luminance } from "../../../core/color"
-import { isIgnored, isRendered, styleOf } from "../../../core/page"
-import { parseShadow, type ShadowLayer } from "../../../core/shadow"
-import type { PageHit } from "../../../rule"
-import type { PageSnapshot } from "../../../types"
-import { backdrop, colorDistance, effectiveOpacity, spread } from "./gradients"
+import { luminance } from "../../../core/color.ts"
+import { isIgnored, isRendered, styleOf } from "../../../core/page.ts"
+import { parseShadow, type ShadowLayer } from "../../../core/shadow.ts"
+import type { PageHit } from "../../../rule.ts"
+import type { PageSnapshot } from "../../../types.ts"
+import { backdrop, colorDistance, effectiveOpacity, spread } from "./gradients.ts"
 
 function glow(layer: ShadowLayer, dark: boolean): boolean {
   return (

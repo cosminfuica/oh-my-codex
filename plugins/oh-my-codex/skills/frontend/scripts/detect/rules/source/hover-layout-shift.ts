@@ -1,7 +1,7 @@
-import type { SourceHit, SourceRule } from "../../rule"
-import { cssScopes, declarations, selectorHost, selectorMatches } from "./support/css-scopes"
-import { tagAt } from "./support/markup-scope"
-import { lineCheck, sourceExtensions, sourceHit, sourcePasses } from "./support/source-text"
+import type { SourceHit, SourceRule } from "../../rule.ts"
+import { cssScopes, declarations, selectorHost, selectorMatches } from "./support/css-scopes.ts"
+import { tagAt } from "./support/markup-scope.ts"
+import { lineCheck, sourceExtensions, sourceHit, sourcePasses } from "./support/source-text.ts"
 
 const LAYOUT_PROPS = new Set([
   "padding",

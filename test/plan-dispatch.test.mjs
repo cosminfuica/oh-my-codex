@@ -1,6 +1,98 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { fixture } from "./fixture.mjs"
+import { json, sessionContext, sessionFile } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { prepare, plan, path } from "./plan-fixture.mjs"
+
+test("a successful structured plan write survives compaction and reopen on its own thread only", (t) => {
+  const { ctx, data, root, put, fire, call } = fixture(t)
+  put(path, plan)
+  const other = ".oh-my-codex/plans/other.md"
+  put(other, "# Other")
+  const bound = (id = ctx.session) => sessionContext(data, id)
+  const review = (id) => call("role", { role: "plan-reviewer" }, bound(id))
+  const files = [path, root + "/" + path, null, other, "src/main.js", "/elsewhere/" + path]
+  const details = { writtenFiles: { files } }
+  const result = { tool_name: "Bash", tool_input: { command: "node write-docs.mjs" } }
+  fire("UserPromptSubmit", { prompt: "Write a work plan first" })
+  for (const fields of [
+    { tool_response: { details, isError: true } },
+    { tool_response: { details, exit_code: 1 } },
+    { tool_response: { details }, status: "denied" },
+    { tool_response: { details }, agent_id: "worker" },
+    { tool_response: JSON.stringify({ details }) },
+    { tool_input: { ...result.tool_input, details } },
+  ]) {
+    fire("PostToolUse", { ...result, ...fields })
+  }
+  assert.throws(() => review(), /no plan artifact/)
+  fire("PostToolUse", { ...result, tool_response: { details, exit_code: 0 } })
+  fire("PreCompact")
+  fire("PostCompact")
+  fire("SessionStart", { source: "compact" })
+  fire("SessionEnd")
+  const resume = (turn_id) => {
+    fire("SessionStart", { source: "resume", turn_id })
+    fire("UserPromptSubmit", { prompt: "Continue the review.", turn_id })
+  }
+  resume("reopen")
+  assert.deepEqual(bound().plans, [path, other])
+  assert.deepEqual(
+    json(data, sessionFile(ctx.session)).planRefs.map((ref) => ref.count),
+    [1, 1],
+  )
+  assert.equal(review().role, "plan-reviewer")
+  fire("SessionStart", { source: "fork", session_id: "fork" })
+  fire("UserPromptSubmit", { prompt: "Write a work plan first", session_id: "fork" })
+  assert.throws(() => review("fork"), /no plan artifact/)
+  fire("PostToolUse", {
+    turn_id: "reopen",
+    tool_name: "Bash",
+    tool_input: { command: "cat skills/ulw-execute/SKILL.md" },
+    tool_response: "# Execute",
+  })
+  fire("SessionStart", { source: "compact", turn_id: "reopen" })
+  resume("execute")
+  assert.throws(() => review(), /already invoked/)
+})
+
+test("a superseded or denied plan access cannot open or close a newer review", (t) => {
+  const { ctx, data, put, fire, call } = fixture(t)
+  const review = () => call("role", { role: "plan-consultant" }, sessionContext(data, ctx.session))
+  fire("UserPromptSubmit", { prompt: "Write a work plan first" })
+  put(path, plan)
+  fire("UserPromptSubmit", { prompt: "Continue planning", turn_id: "new" })
+  const read = { tool_name: "Bash", tool_input: { command: "cat " + path }, tool_response: plan }
+  fire("PostToolUse", read)
+  fire("PostToolUse", { ...read, turn_id: "new", tool_response: { success: false } })
+  fire("PostToolUse", { ...read, turn_id: "new", status: "denied" })
+  assert.throws(review, /no plan artifact/)
+  const patchText = "*** Begin Patch\n*** Update File: " + path + "\n+ok\n*** End Patch"
+  fire("PostToolUse", {
+    turn_id: "new",
+    tool_name: "apply_patch",
+    tool_input: { patchText },
+    tool_response: { success: true },
+  })
+  fire("PostToolUse", { ...read, tool_input: { command: "cat skills/ulw-execute/SKILL.md" } })
+  assert.equal(review().role, "plan-consultant")
+})
+
+test("planning applies the same path rules to every patch header and every patch spelling", (t) => {
+  const { fire } = fixture(t)
+  fire("UserPromptSubmit", { prompt: "ulw-plan this" })
+  const decide = (tool_input) =>
+    fire("PreToolUse", { tool_name: "apply_patch", tool_input }).hookSpecificOutput?.permissionDecision
+  const command = "*** Begin Patch\n*** Update File: " + path + "\n+ok\n*** End Patch"
+  assert.equal(decide({ patchText: command }), undefined)
+  for (const key of ["command", "input", "patch", "patchText"]) {
+    for (const op of ["Move to", "Add File", "Delete File", "Update File"]) {
+      const patch = command.replace("+ok", "   *** " + op + ": other.js   \r\n+ok")
+      assert.equal(decide({ [key]: patch }), "deny")
+    }
+  }
+  assert.equal(decide({ command, input: command.replace(path, "other.js") }), "deny")
+})
 
 test("a named plan review binds one round and needs the actual worker's verdict and neutral-task acknowledgment", (t) => {
   const { fire, bound, review, call } = prepare(t)

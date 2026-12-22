@@ -1,7 +1,7 @@
-import { ancestors, childrenOf, descendants, fontSizePx, parentOf, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { drawnEnlargement } from "./drawn-enlargement"
-import { fadesOutForGood } from "./fading-text"
+import { ancestors, childrenOf, descendants, fontSizePx, parentOf, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { drawnEnlargement } from "./drawn-enlargement.ts"
+import { fadesOutForGood } from "./fading-text.ts"
 
 const squash = (text: string): string => text.replace(/\s/g, "")
 const hidden = (e: ElementSnapshot): boolean =>

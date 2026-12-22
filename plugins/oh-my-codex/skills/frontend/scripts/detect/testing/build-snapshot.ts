@@ -1,4 +1,4 @@
-import type { ElementSnapshot, PageSnapshot, PseudoSnapshot, Rect, Viewport } from "../types"
+import type { ElementSnapshot, PageSnapshot, PseudoSnapshot, Rect, Viewport } from "../types.ts"
 
 // Computed-style defaults a Chromium page reports for an unstyled element; a node spec overrides only what it sets.
 const DEFAULT_STYLE: Readonly<Record<string, string>> = {

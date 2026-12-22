@@ -1,6 +1,6 @@
-import type { PageRule } from "../../rule"
-import { fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import { context, length, visible } from "./support/appearance"
+import type { PageRule } from "../../rule.ts"
+import { fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import { context, length, visible } from "./support/appearance.ts"
 import {
   application,
   caps,
@@ -10,7 +10,7 @@ import {
   labelBefore,
   labelType,
   nearAbove,
-} from "./support/labels"
+} from "./support/labels.ts"
 export const kickerAboveHeading: PageRule = {
   meta: {
     id: "kicker-above-heading",

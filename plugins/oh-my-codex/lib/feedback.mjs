@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs"
 import { isAbsolute, relative, sep } from "node:path"
-import { check, digest, locked, now, read, safePath, stat, write } from "./storage.mjs"
+import { check, digest, locked, now, read, safePath, sessionFile, stat, write } from "./storage.mjs"
 import { oneOf, tool } from "./tool-schema.mjs"
 import { canEdit } from "./mcp/workspace.mjs"
 import { config } from "./config.mjs"
@@ -109,18 +109,22 @@ const modelName = /^gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|terra|codex|m
 const key = ({ version, component, expected, actual, steps }) =>
   digest(JSON.stringify([version, component, expected, actual, steps])).slice(0, 24)
 
+function validFields(row) {
+  return Object.entries(fields).every(([name, field]) =>
+    field.enum
+      ? field.enum.includes(row[name])
+      : Array.isArray(row.steps) &&
+        row.steps.length >= field.minItems &&
+        row.steps.length <= field.maxItems &&
+        row.steps.every((step) => field.items.enum.includes(step)),
+  )
+}
+
 function valid(row) {
   return (
     row &&
     Object.keys(row).length === Object.keys(fields).length + 7 &&
-    Object.entries(fields).every(([name, field]) =>
-      field.enum
-        ? field.enum.includes(row[name])
-        : Array.isArray(row.steps) &&
-          row.steps.length >= field.minItems &&
-          row.steps.length <= field.maxItems &&
-          row.steps.every((step) => field.items.enum.includes(step)),
-    ) &&
+    validFields(row) &&
     typeof row.version === "string" &&
     /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(row.version) &&
     row.id === key(row) &&
@@ -185,7 +189,46 @@ export function recordFeedback(ctx, observation, source = "agent") {
     isAbsolute(path) || path === ".." || path.startsWith(".." + sep),
     "Use plugin data outside the workspace",
   )
-  authorize(ctx)
+  if (!ctx.hostBound || source !== "agent") {
+    authorize(ctx)
+    return merge(ctx, observation, source)
+  }
+  const thread = sessionFile(ctx.session)
+  return locked(ctx.data, thread + ".lock", () => {
+    const state = authorize(ctx)
+    const receipt = merge(ctx, observation, source)
+    // The global inbox merges projects. A retry can only reuse this lead's own fixed fields.
+    try {
+      const drafts = (state.feedbackDrafts ?? []).filter((entry) => entry.id !== receipt.id)
+      state.feedbackDrafts = [...drafts, { id: receipt.id, version, observation }].slice(-16)
+      write(ctx.data, thread, state)
+    } catch {
+      return { ...receipt, retryAvailable: false }
+    }
+    return receipt
+  })
+}
+
+export function feedbackRetry(prompt, state, settings) {
+  if (!/^\/(?:bug|feedback)\s+retry(?:\s|$)/.test(prompt)) return
+  if (!settings.feedback || settings.invalid || state.feedbackDisabled) return "Plugin feedback is disabled."
+  const id = /^\/(?:bug|feedback)\s+retry\s+([a-f0-9]{24})$/.exec(prompt)?.[1]
+  if (!id) return "Use /bug retry followed by the local receipt ID alone. Do not send or record a new report."
+  const draft = Array.isArray(state.feedbackDrafts) && state.feedbackDrafts.find((entry) => entry?.id === id)
+  const report = draft?.observation
+  if (
+    !report ||
+    draft.version !== version ||
+    Object.keys(report).length !== Object.keys(fields).length ||
+    !validFields(report) ||
+    key({ ...report, version }) !== id
+  ) {
+    return "No saved report for this thread and version. Do not search other projects or repeat delivery."
+  }
+  return `Saved local report ${id} for Oh My Codex ${version}. Check the destination and previous receipt before any resend. Require explicit permission. Never repeat an unresolved delivery or count this as a new observation.\n${JSON.stringify(report)}`
+}
+
+function merge(ctx, observation, source) {
   return locked(
     ctx.data,
     file + ".lock",

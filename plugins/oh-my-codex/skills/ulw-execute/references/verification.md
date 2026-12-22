@@ -25,17 +25,16 @@ When the plan annotates a todo with `Recommended task executor category:`, follo
 | Category | Route here |
 | --- | --- |
 | `quick` (low) | mechanical, single-file, boilerplate, config/copy — the default for every splittable piece |
-| `unspecified-low` (low) | small tasks that fit no other category |
+| `unspecified-low` (low) | small tasks, documentation and prose |
 | `unspecified-high` (medium) | standard features across a few files with known patterns |
 | `visual-engineering` (medium) | frontend, UI/UX, styling, animation |
-| `writing` (low) | documentation and prose |
+| `architect` | design, dependencies and interfaces |
 | `deep` (medium) | hairy debugging, research-heavy or subtle cross-module work whose mechanism must be traced before it changes |
-| `ultrabrain` (high) | ONE genuinely hard, logic-heavy problem — hand it the goal, not step-by-step instructions |
 
 Sizing is a two-branch decision made per checkbox, before dispatch:
 
 - **Splittable work splits.** When the checkbox decomposes into independent pieces, dispatch them as a swarm of `quick`/`unspecified-low` workers in ONE parallel burst — many small cheap workers in parallel beat one large delegation.
-- **Cohesive hard work stays whole.** When splitting would sever shared reasoning (one algorithm, one migration, one subtle bug), send the WHOLE problem to `deep` or `ultrabrain` as ONE delegation. Never force-split work whose parts share one insight.
+- **Cohesive hard work stays whole.** When splitting would sever shared reasoning (one algorithm, one migration, one subtle bug), send the WHOLE problem to `deep` as ONE delegation. Never force-split work whose parts share one insight.
 
 Use the git skill for authorized version-control work. Use the GitHub skill for authorized external delivery.
 

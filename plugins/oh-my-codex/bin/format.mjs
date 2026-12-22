@@ -11,7 +11,7 @@ try {
   )
   const root = process.cwd()
   const settings = config(root)
-  const plan = planEdits(root, files, settings).filter((row) => row.format)
+  const plan = planEdits(root, files, { ...settings, diagnostics: false })
   const results = plan.map((row) => (action === "inspect" ? row : formatFile(root, row, action, settings)))
   const skipped = files.filter((file) => !plan.some((row) => row.name === file))
   console.log(JSON.stringify({ action, results, skipped }, null, 2))

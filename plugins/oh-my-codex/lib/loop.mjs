@@ -1,8 +1,8 @@
 import { compatibleReport } from "./receipts.mjs"
 import { fileStamp, snapshot } from "./evidence.mjs"
-import { categoryAliases } from "./roles.mjs"
+import { categoryName } from "./roles.mjs"
 import { currentLead, verifyApproval, withCompletionLock } from "./execution.mjs"
-import { readdirSync } from "node:fs"
+import { linkSync, readdirSync } from "node:fs"
 import { withCommitHooks } from "./native/ulw-loop/plan-commit.mjs"
 import { reconcilePlan } from "./native/ulw-loop/plan-log.mjs"
 import { isUlwLoopDone } from "./native/ulw-loop/goal-status.mjs"
@@ -166,7 +166,15 @@ function bind(ctx) {
   const path = sessionFile(ctx.session)
   locked(ctx.data, path + ".lock", () => {
     const state = json(ctx.data, path)
-    if (!state || state.cwd !== ctx.root || state.turn !== ctx.turn || interrupted(ctx.data, state)) return
+    if (
+      !state ||
+      state.cwd !== ctx.root ||
+      state.turn !== ctx.turn ||
+      state.inputId !== ctx.inputId ||
+      interrupted(ctx.data, state)
+    ) {
+      return
+    }
     state.loop = loopCheckpoint(ctx)?.id ?? null
     write(ctx.data, path, state)
   })
@@ -225,10 +233,7 @@ function proofHooks(ctx, args) {
     const record = { reviewer, ...proof }
     const { observation: job, consume } = verifyApproval(ctx, record, revision(ctx, plan), true)
     const category = gate.gateReview.by.slice("category:".length)
-    check(
-      (categoryAliases[category] ?? category) === job.category,
-      "Review category differs from observed dispatch.",
-    )
+    check(categoryName(category) === job.category, "Review category differs from observed dispatch.")
     for (const file of files) {
       check(
         stat(safePath(ctx.root, file)).ctimeMs <= job.approvedAt,
@@ -248,7 +253,7 @@ function proofHooks(ctx, args) {
   }
 }
 
-export async function loop(ctx, { operation, ...args }) {
+export async function loop(ctx, { operation, ...args }, signal) {
   const mutation = validateArgs(ctx, operation, args)
   // The Stop hook only needs the saved goal status, not the loop execution engine.
   const { createAgentToolkit } = await import("./native/ulw-loop/sdk/factory.mjs")
@@ -265,13 +270,25 @@ export async function loop(ctx, { operation, ...args }) {
   }
   const dispatch = () => toolkit.dispatch({ operation, args })
   const binding = ctx.cliBinding ?? ctx
-  const response = await (mutation && (binding.hostBound || binding.turn)
-    ? withCommitHooks({ beforeCommit: () => currentLead(binding, cleanup(operation, args)) }, dispatch)
-    : dispatch())
+  const allowCleanup = cleanup(operation, args)
+  const beforeCommit = () => {
+    signal?.throwIfAborted()
+    currentLead(binding, allowCleanup)
+  }
+  const publish = (temp, target) =>
+    withCompletionLock(
+      binding,
+      () => {
+        signal?.throwIfAborted()
+        linkSync(temp, target)
+      },
+      allowCleanup,
+    )
+  const response = await (mutation ? withCommitHooks({ beforeCommit, link: publish }, dispatch) : dispatch())
   if (response.ok && args.printTemplate && (ctx.hostBound || ctx.turn)) {
     response.result.guidance +=
       " Before final completion dispatch a fresh OMO gate-reviewer (task_name suffix starting with verify_loop_) after recording evidence. Supply its exact handle in gateReview.reviewer."
   }
-  if (response.ok && mutation) bind(ctx)
+  if (response.ok && mutation && !signal?.aborted) bind(ctx)
   return response
 }

@@ -1,6 +1,6 @@
-import { childrenOf, px, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types"
-import { visibleText } from "./text-context"
+import { childrenOf, px, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
+import { visibleText } from "./text-context.ts"
 
 export function phrasingNodes(s: PageSnapshot, e: ElementSnapshot): readonly ElementSnapshot[] {
   const nodes: ElementSnapshot[] = []

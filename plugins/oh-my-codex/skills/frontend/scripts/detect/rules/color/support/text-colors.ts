@@ -1,10 +1,10 @@
-import { blend, parseColor, WHITE, type Rgba } from "../../../core/color"
-import { ancestors, fontSizePx, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { effectiveOpacity, gradientStops } from "./gradients"
-import { gradientSamples } from "./gradient-samples"
-import { contains, pseudoCovers, siblingGrounds, textPainted, textRect } from "./painted-text"
-import { textOpacity } from "./animation-opacity"
+import { blend, parseColor, WHITE, type Rgba } from "../../../core/color.ts"
+import { ancestors, fontSizePx, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { effectiveOpacity, gradientStops } from "./gradients.ts"
+import { gradientSamples } from "./gradient-samples.ts"
+import { contains, pseudoCovers, siblingGrounds, textPainted, textRect } from "./painted-text.ts"
+import { textOpacity } from "./animation-opacity.ts"
 
 export const clipsText = (el: ElementSnapshot): boolean =>
   [styleOf(el, "background-clip"), styleOf(el, "-webkit-background-clip")].some((v) =>

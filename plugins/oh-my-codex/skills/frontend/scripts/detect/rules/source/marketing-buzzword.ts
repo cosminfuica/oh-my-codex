@@ -1,5 +1,5 @@
-import type { SourceRule } from "../../rule"
-import { bodyText, componentExtensions, pageSource, sourceHit } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { bodyText, componentExtensions, pageSource, sourceHit } from "./support/source-text.ts"
 
 const phrases = [
   "streamline your",

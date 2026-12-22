@@ -1,6 +1,6 @@
-import { ancestors, childrenOf, descendants, fontSizePx, isRendered, px, styleOf } from "../../../core/page"
-import { parseColor } from "../../../core/color"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types"
+import { ancestors, childrenOf, descendants, fontSizePx, isRendered, px, styleOf } from "../../../core/page.ts"
+import { parseColor } from "../../../core/color.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
 
 export const right = (r: Rect): number => r.x + r.width
 export const bottom = (r: Rect): number => r.y + r.height

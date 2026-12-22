@@ -1,7 +1,7 @@
-import { shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../types"
-import { chain, clipsX, painted, right, scrollsX } from "./support/geometry"
+import { shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { chain, clipsX, painted, right, scrollsX } from "./support/geometry.ts"
 
 function reaches(s: PageSnapshot, el: ElementSnapshot): number {
   let end = Math.max(right(el.rect), ...el.lineRects.map(right))

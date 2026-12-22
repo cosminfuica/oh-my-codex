@@ -511,6 +511,25 @@ process.stdin.on("data",chunk=>{
   assert.equal(state().timeline.checks.at(-1).outcome, "passed")
 })
 
+test("same-turn steering invalidates both an in-flight rename and its previous preview", async (t) => {
+  const { ctx, ask, root, data, fire } = setup(t)
+  const uri = pathToFileURL(join(root, position.filePath)).href
+  const args = { ...position, newName: "better" }
+  const reply = async () => ({ result: { changes: { [uri]: [change(6, 13)] } } })
+  await ask("rename", args, reply)
+  const apply = { ...args, apply: true }
+  await assert.rejects(
+    ask("rename", apply, async () => {
+      fire("UserPromptSubmit", { prompt: "Instead, describe this change." })
+      return reply()
+    }),
+    /changed/i,
+  )
+  const fresh = sessionContext(data, ctx.session)
+  await assert.rejects(language(fresh, "lsp_rename", apply, undefined, reply), /preview/i)
+  assert.equal(readFileSync(join(root, position.filePath), "utf8"), "const oldName = 1\r\n")
+})
+
 test("rename refuses a changed target, revoked turn and worker before writing", async (t) => {
   const { ctx, ask, put, root, state, data, fire } = setup(t)
   const uri = pathToFileURL(join(root, position.filePath)).href

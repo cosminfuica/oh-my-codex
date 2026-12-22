@@ -1,4 +1,4 @@
-import { readdirSync, statSync, type Stats } from "node:fs"
+import { lstatSync, readdirSync, type Stats } from "node:fs"
 import { join } from "node:path"
 
 const SCANNED = /\.(?:css|scss|less|pcss|postcss|html?|[cm]?[jt]sx?|vue|svelte|astro)$/i
@@ -23,7 +23,7 @@ const MAX_BYTES = 1_000_000
 
 function statOrNull(path: string): Stats | null {
   try {
-    return statSync(path)
+    return lstatSync(path)
   } catch {
     return null
   }
@@ -37,13 +37,13 @@ function entriesOrNull(path: string): string[] | null {
   }
 }
 
-/** Lintable source files under the targets; dangling links and unreadable entries are skipped, an unreadable explicit target is reported. */
+/** Skip links and special files during traversal. Report an invalid explicit target. */
 export function collectFiles(targets: readonly string[]): { readonly paths: string[]; readonly missing: string[] } {
   const paths: string[] = []
   const missing: string[] = []
   const walk = (path: string, explicit: boolean): void => {
     const stat = statOrNull(path)
-    if (!stat) {
+    if (!stat || !(stat.isFile() || stat.isDirectory())) {
       if (explicit) missing.push(path)
       return
     }

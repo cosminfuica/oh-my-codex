@@ -1,11 +1,11 @@
-import { parseColor, type Rgba } from "../../../core/color"
-import { px, styleOf } from "../../../core/page"
-import { parseShadow } from "../../../core/shadow"
-import { cssBlocks } from "../../../core/source"
-import type { PageSnapshot } from "../../../types"
-import { matchesSelector } from "../../decoration/support/css-candidates"
-import { colorDistance, gradientStops } from "./gradients"
-import { paletteVisible } from "./palette-roles"
+import { parseColor, type Rgba } from "../../../core/color.ts"
+import { px, styleOf } from "../../../core/page.ts"
+import { parseShadow } from "../../../core/shadow.ts"
+import { cssBlocks } from "../../../core/source.ts"
+import type { PageSnapshot } from "../../../types.ts"
+import { matchesSelector } from "../../decoration/support/css-candidates.ts"
+import { colorDistance, gradientStops } from "./gradients.ts"
+import { paletteVisible } from "./palette-roles.ts"
 
 const colors = ["#7c3aed", "#8b5cf6", "#a855f7", "#9333ea", "#7e22ce", "#6d28d9", "#6366f1", "#764ba2", "#667eea"]
   .map(parseColor)

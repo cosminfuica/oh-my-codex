@@ -1,12 +1,12 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 // The draft guard in one command: accent stripes plus generated-look copy and markup (promo copy, emoji icons, hype badges, vanity stats).
-// Usage: bun check-draft-guard.ts [--json] <file-or-dir>...   Exit 0 clean, 1 findings, 2 usage or unreadable target.
+// Usage: node --experimental-strip-types check-draft-guard.ts [--json] <file-or-dir>...   Exit 0 clean, 1 findings, 2 usage or unreadable target.
 import { readFileSync } from "node:fs"
-import { RULE_MESSAGES } from "./accent-stripes/findings"
-import { lintFiles, type SourceFile } from "./accent-stripes/lint"
-import { collectFiles } from "./collect-files"
-import { DRAFT_RULE_MESSAGES } from "./draft-guard/findings"
-import { lintDraft } from "./draft-guard/lint"
+import { RULE_MESSAGES } from "./accent-stripes/findings.ts"
+import { lintFiles, type SourceFile } from "./accent-stripes/lint.ts"
+import { collectFiles } from "./collect-files.ts"
+import { DRAFT_RULE_MESSAGES } from "./draft-guard/findings.ts"
+import { lintDraft } from "./draft-guard/lint.ts"
 
 const MESSAGES: Readonly<Record<string, string>> = { ...RULE_MESSAGES, ...DRAFT_RULE_MESSAGES }
 

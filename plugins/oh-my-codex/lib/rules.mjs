@@ -249,6 +249,13 @@ export function editStamp(root, name) {
   }
 }
 
+export const patchHeader = /^[^\S\r\n]*\*\*\* (?:Add File|Update File|Move to|Delete File): (.+)$/gm
+
+export function patchBody(input) {
+  const fields = [input.command, input.patch, input.input, input.patchText].filter((v) => v !== undefined)
+  if (typeof fields[0] === "string" && fields.every((v) => v === fields[0])) return fields[0]
+}
+
 export function patchInfo(root, command, input = {}) {
   const files = new Set()
   let incomplete = false
@@ -286,9 +293,9 @@ export function patchInfo(root, command, input = {}) {
   }
   if (command.length > 262_144) incomplete = true
   const warnings = new Set()
-  for (const line of command.slice(0, 262_144).split(/\r?\n/)) {
-    const match = line.match(/^\*\*\* (?:Update File|Add File|Move to|Delete File): (.+)/)
-    if (match) add(match[1])
+  const body = command.slice(0, 262_144)
+  for (const [, file] of body.matchAll(patchHeader)) add(file)
+  for (const line of body.split(/\r?\n/)) {
     if (line.startsWith("+")) inspectLine(line.slice(1), warnings)
   }
   return { files: [...files], warnings: [...warnings], incomplete }

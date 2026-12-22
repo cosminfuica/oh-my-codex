@@ -1,6 +1,6 @@
-import { fontSizePx, shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { bottom, length } from "./support/geometry"
+import { fontSizePx, shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { bottom, length } from "./support/geometry.ts"
 import {
   closesInProse,
   contentBottom,
@@ -9,7 +9,7 @@ import {
   paintsEdge,
   rhythmExempt,
   separatesBelow,
-} from "./support/rhythm"
+} from "./support/rhythm.ts"
 
 export const headingRhythm: PageRule = {
   meta: {

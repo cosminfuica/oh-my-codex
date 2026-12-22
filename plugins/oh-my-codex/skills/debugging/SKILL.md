@@ -13,6 +13,8 @@ Use the [flaky triage protocol](references/methodology/03-flaky-triage.md) for i
 
 If repeated fixes fail, change the observation method. Check assumptions at an independent boundary, reproduce on a clean disposable fixture or isolate the introducing change from history. Keep credentials and unrelated user data out of traces.
 
+For a suspected race, [model the event order](../programming/references/tla.md) and force a failing schedule in the public path. If access, cost or missing hardware prevents an end-to-end run, separate the input you observed, the last confirmed runtime boundary, the independently verified output and the remaining uncertainty. Preserve the smallest safe reproducer.
+
 Use [escalation](references/methodology/05-escalate.md) to reconsider a stalled hypothesis, then [verify the fix](references/methodology/06-fix.md).
 
 Demonstrate the regression check fails on the old behavior and passes on the fix. Rerun the original user journey, adjacent negative cases and the smallest wider suite. Remove probes and temporary resources, then report cause, evidence and any remaining uncertainty.

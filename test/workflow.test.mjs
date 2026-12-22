@@ -741,7 +741,7 @@ test("cancel separates pending keys, unknown host termination and confirmed stop
   assert.deepEqual(
     inspect().map((row) => [row.status, row.termination]),
     [
-      ["cancelled", "unknown"],
+      ["stopping", "unknown"],
       ["cancelled", "not-started"],
     ],
   )
@@ -751,8 +751,10 @@ test("cancel separates pending keys, unknown host termination and confirmed stop
     tool_response: { timed_out: true },
   })
   assert.equal(inspect()[0].termination, "unknown")
+  assert.equal(inspect()[0].status, "stopping")
   f.fire("SubagentStop", { agent_id: "child", status: "interrupted" })
   assert.equal(inspect()[0].termination, "stopped")
+  assert.equal(inspect()[0].status, "cancelled")
   assert.equal(f.status({ detail: "updates" }).items[0].status, "undelivered")
   assert.deepEqual(f.status().workersToStop, [])
 })

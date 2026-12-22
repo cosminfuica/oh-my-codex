@@ -64,6 +64,7 @@ function claim(ctx, run, args, settings, authorize) {
     node.claimedAt = now()
     if (run.plan) node.opened ??= now()
     const assignment = brief(retryRequest(ctx, node, settings), run, settings, ctx.model)
+    node.category = assignment.category
     if (node.recovery) assignment.routing.alternatives = node.recovery.slice(1)
     node.dispatchName = assignment.spawn.task_name
     log(run, "claimed", {

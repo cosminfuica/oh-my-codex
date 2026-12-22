@@ -1,5 +1,5 @@
-import { splitTop } from "./appearance"
-import { arc, cubic, lerp, type Point } from "./curve-samples"
+import { splitTop } from "./appearance.ts"
+import { arc, cubic, lerp, type Point } from "./curve-samples.ts"
 export function geometricPolygon(body: string): boolean {
   const points = splitTop(body)
     .filter((p) => !/^nonzero$|^evenodd$/.test(p))

@@ -1,0 +1,16 @@
+[
+  {
+    "version": "5.1.182",
+    "revision": "75ae3aa8215e84002e982b22dfaa6a905377d91d",
+    "senpi": "2026.12.22-5",
+    "extensionDigest": "66d4d5caecdd4530ed4fae01f71836044781eefc659c34d69ba90ab79e3ea481",
+    "sha256": "8f0902aac51ef839fb5e4da8b8b4f10a58e774aae68a36ef2a0bbd422d0b645b"
+  },
+  {
+    "version": "5.1.183",
+    "revision": "d2b7c7f56a22ecd40a3b7aba69b2e5d07a535690",
+    "senpi": "2026.12.22-7",
+    "extensionDigest": "3b1b2221817dfcfff4f8e033c4f3ef77c046c5d7dd2e136e829f985c0ab3ec5f",
+    "sha256": "d0ee31c4f510dd69c9c7f5c98eba5f29b1f699c7c70618f339d5f7ea95ced607"
+  }
+]

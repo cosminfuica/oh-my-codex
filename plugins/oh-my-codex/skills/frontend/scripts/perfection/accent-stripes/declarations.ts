@@ -1,5 +1,5 @@
-import { type ColorClass, classifyColor, containsChromatic, looksLikeColor } from "./color"
-import { type Declaration, splitTopLevel } from "./css-parse"
+import { type ColorClass, classifyColor, containsChromatic, looksLikeColor } from "./color.ts"
+import { type Declaration, splitTopLevel } from "./css-parse.ts"
 
 export const MIN_STRIPE_PX = 2
 export const MAX_BAR_PX = 8

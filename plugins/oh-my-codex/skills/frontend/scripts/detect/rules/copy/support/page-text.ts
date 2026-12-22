@@ -1,5 +1,5 @@
-import { ancestors, isRendered, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, isRendered, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 export const lineage = (snapshot: PageSnapshot, el: ElementSnapshot): readonly ElementSnapshot[] => [
   el,

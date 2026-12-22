@@ -1,8 +1,8 @@
-import { shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { buttonBox, caps, finePrintExempt, mono, smallprint, uiContext, visibleText } from "./support/text-context"
-import { drawnFontSize } from "./support/svg-size"
-import { textPainted } from "./support/painted-text"
+import { shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { buttonBox, caps, finePrintExempt, mono, smallprint, uiContext, visibleText } from "./support/text-context.ts"
+import { drawnFontSize } from "./support/svg-size.ts"
+import { textPainted } from "./support/painted-text.ts"
 
 export const tinyText: PageRule = {
   meta: {

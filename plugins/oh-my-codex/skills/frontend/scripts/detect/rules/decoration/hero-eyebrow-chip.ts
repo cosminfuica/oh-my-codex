@@ -1,6 +1,6 @@
-import type { PageRule } from "../../rule"
-import { shortSnippet } from "../../core/page"
-import { heroLabel } from "./support/labels"
+import type { PageRule } from "../../rule.ts"
+import { shortSnippet } from "../../core/page.ts"
+import { heroLabel } from "./support/labels.ts"
 export const heroEyebrowChip: PageRule = {
   meta: {
     id: "hero-eyebrow-chip",

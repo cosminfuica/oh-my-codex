@@ -42,6 +42,7 @@ function plan(t, f, { run }) {
   const review = (action, args = {}) => f.call("plan", { plan: "catalog", action, ...args }, f.bound())
   const launch = () => {
     f.fire("PostToolUse", {
+      turn_id: "approved",
       tool_name: "Bash",
       tool_input: { command: "cat " + path },
       tool_response: { exit_code: 0 },

@@ -1,5 +1,5 @@
-import type { DraftRuleId } from "./findings"
-import { type Element, isStatElement, type TextNode } from "./text-nodes"
+import type { DraftRuleId } from "./findings.ts"
+import { type Element, isStatElement, type TextNode } from "./text-nodes.ts"
 
 export type RuleHit = { readonly rule: DraftRuleId; readonly offset: number }
 

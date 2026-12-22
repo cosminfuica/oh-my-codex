@@ -1,10 +1,10 @@
-import type { SourceRule } from "../../rule"
-import { accentScans, safeSelector } from "./support/accent-scans"
-import { chromatic } from "./support/source-color"
-import { applyRadii, roundedAway, scopeCorners, tagCorners } from "./support/corners"
-import { cssScopes, selectorHost } from "./support/css-scopes"
-import { solidBackground, tagAt } from "./support/markup-scope"
-import { lineCheck, sourceExtensions, sourcePasses } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { accentScans, safeSelector } from "./support/accent-scans.ts"
+import { chromatic } from "./support/source-color.ts"
+import { applyRadii, roundedAway, scopeCorners, tagCorners } from "./support/corners.ts"
+import { cssScopes, selectorHost } from "./support/css-scopes.ts"
+import { solidBackground, tagAt } from "./support/markup-scope.ts"
+import { lineCheck, sourceExtensions, sourcePasses } from "./support/source-text.ts"
 
 const borderCheck = lineCheck(
   [

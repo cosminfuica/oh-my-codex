@@ -1,5 +1,5 @@
-import type { SourceRule } from "../../rule"
-import { pageSource, sourceHit, componentExtensions } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { pageSource, sourceHit, componentExtensions } from "./support/source-text.ts"
 
 export const monotonousSpacing: SourceRule = {
   meta: {

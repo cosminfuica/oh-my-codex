@@ -1,6 +1,6 @@
-import { shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { clippedChild } from "./support/clipping"
+import { shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { clippedChild } from "./support/clipping.ts"
 
 export const clippedOverflowContainer: PageRule = {
   meta: {

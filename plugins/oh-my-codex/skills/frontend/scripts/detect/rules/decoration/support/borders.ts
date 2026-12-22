@@ -1,8 +1,8 @@
-import { ancestors, parentOf, shortSnippet, styleOf } from "../../../core/page"
-import { parseColor } from "../../../core/color"
-import { parseShadow } from "../../../core/shadow"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import type { PageHit } from "../../../rule"
+import { ancestors, parentOf, shortSnippet, styleOf } from "../../../core/page.ts"
+import { parseColor } from "../../../core/color.ts"
+import { parseShadow } from "../../../core/shadow.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import type { PageHit } from "../../../rule.ts"
 import {
   borderAccent,
   borderSafe,
@@ -14,7 +14,7 @@ import {
   selected,
   sides,
   visible,
-} from "./appearance"
+} from "./appearance.ts"
 
 export function borderHits(s: PageSnapshot, e: ElementSnapshot, rule: string): PageHit[] {
   if (

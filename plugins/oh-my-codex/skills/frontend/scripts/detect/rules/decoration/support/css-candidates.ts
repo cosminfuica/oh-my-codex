@@ -1,6 +1,6 @@
-import { ancestors, parentOf } from "../../../core/page"
-import { cssBlocks } from "../../../core/source"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, parentOf } from "../../../core/page.ts"
+import { cssBlocks } from "../../../core/source.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 function compound(e: ElementSnapshot, selector: string): boolean {
   const tag = /^[a-z][\w-]*|^\*/i.exec(selector)?.[0]

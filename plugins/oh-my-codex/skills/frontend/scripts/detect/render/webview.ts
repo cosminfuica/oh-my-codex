@@ -2,11 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { collectPageSnapshot, SCRIPT_ERROR_PROBE } from "../snapshot/collect"
-import { STYLE_PROPS } from "../snapshot/style-props"
-import type { PageSnapshot } from "../types"
-import { insertAfterProlog } from "./probe-placement"
-import { CONTENT_STRESS_SCRIPT, RenderError, type RenderRequest, type RenderTarget, type Renderer } from "./renderer"
+import { collectPageSnapshot, SCRIPT_ERROR_PROBE } from "../snapshot/collect.ts"
+import { STYLE_PROPS } from "../snapshot/style-props.ts"
+import type { PageSnapshot } from "../types.ts"
+import { insertAfterProlog } from "./probe-placement.ts"
+import { CONTENT_STRESS_SCRIPT, RenderError, type RenderRequest, type RenderTarget, type Renderer } from "./renderer.ts"
 
 const MAX_ELEMENTS = 20_000
 const SETTLE_FRAMES =
@@ -20,8 +20,20 @@ function isSnapshot(value: unknown): value is PageSnapshot {
   return typeof value === "object" && value !== null && Array.isArray(Reflect.get(value, "elements"))
 }
 
+export async function capture(evaluate: (script: string) => Promise<unknown>, stress?: boolean): Promise<PageSnapshot> {
+  await evaluate("document.fonts ? document.fonts.ready.then(() => true) : true")
+  await evaluate(SETTLE_FRAMES)
+  if (stress) await evaluate(CONTENT_STRESS_SCRIPT)
+  const snapshot = await evaluate(`(${collectPageSnapshot.toString()})(${JSON.stringify(STYLE_PROPS)}, ${MAX_ELEMENTS})`)
+  if (!isSnapshot(snapshot)) throw new Error("the page did not return a snapshot")
+  return snapshot
+}
+
 /** A renderer backed by Bun.WebView (system WebKit on macOS, installed Chrome/Chromium elsewhere). One view per request. */
 export function createWebViewRenderer(options: { readonly backend?: "webkit" | "chrome" } = {}): Renderer {
+  if (typeof Bun === "undefined" || !Bun.WebView) {
+    throw new RenderError("page", "Use an authorized renderer, --playwright in a trusted project, or Bun.WebView")
+  }
   const scratch = mkdtempSync(join(tmpdir(), "frontend-detect-"))
   let counter = 0
   const chrome = options.backend === "chrome" || (options.backend === undefined && process.platform !== "darwin")
@@ -53,14 +65,7 @@ export function createWebViewRenderer(options: { readonly backend?: "webkit" | "
       })
       try {
         await open(view, request.target)
-        await view.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true")
-        await view.evaluate(SETTLE_FRAMES)
-        if (request.contentStress) await view.evaluate(CONTENT_STRESS_SCRIPT)
-        const snapshot: unknown = await view.evaluate(
-          `(${collectPageSnapshot.toString()})(${JSON.stringify(STYLE_PROPS)}, ${MAX_ELEMENTS})`,
-        )
-        if (!isSnapshot(snapshot)) throw new Error("the page did not return a snapshot")
-        return snapshot
+        return await capture((script) => view.evaluate(script), request.contentStress)
       } catch (error) {
         throw new RenderError(label, error)
       } finally {

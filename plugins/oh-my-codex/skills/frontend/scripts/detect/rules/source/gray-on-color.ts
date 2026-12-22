@@ -1,6 +1,6 @@
-import type { SourceRule } from "../../rule"
-import { exclusiveScopes, solidBackground, tagAt } from "./support/markup-scope"
-import { lineCheck, sourceExtensions } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { exclusiveScopes, solidBackground, tagAt } from "./support/markup-scope.ts"
+import { lineCheck, sourceExtensions } from "./support/source-text.ts"
 
 export const grayOnColor: SourceRule = {
   meta: {

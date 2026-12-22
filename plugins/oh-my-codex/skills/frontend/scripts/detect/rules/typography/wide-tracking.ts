@@ -1,7 +1,7 @@
-import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { caps, cjk, letters, lineage, visibleText } from "./support/text-context"
-import { shownLines } from "./support/text-lines"
+import { fontSizePx, px, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { caps, cjk, letters, lineage, visibleText } from "./support/text-context.ts"
+import { shownLines } from "./support/text-lines.ts"
 
 export const wideTracking: PageRule = {
   meta: {

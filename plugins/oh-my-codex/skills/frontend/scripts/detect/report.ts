@@ -1,4 +1,4 @@
-import type { Finding, Severity } from "./types"
+import type { Finding, Severity } from "./types.ts"
 
 /** @public */
 export function summarize(findings: readonly Finding[]): Readonly<Record<Severity, number>> {

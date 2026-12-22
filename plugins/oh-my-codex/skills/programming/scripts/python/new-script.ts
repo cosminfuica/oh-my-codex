@@ -1,29 +1,29 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Generate a PEP 723 Python script with all boilerplate pre-filled: uv shebang,
  * inline metadata (requires-python + dependencies), the mandatory "How to run"
  * block, `from __future__ import annotations`, and a main() guard.
  *
  * ─── How to run ───
- * 1. Install Bun: curl -fsSL https://bun.sh/install | bash
+ * 1. Use Node.js 22.14 or newer, or Bun.
  * 2. Run:
- *      bun run new-script.ts my_tool
- *      bun run new-script.ts my_tool --output ./scripts/my_tool.py
- *      bun run new-script.ts my_tool --deps 'httpx2[http2,brotli,zstd]' --deps rich --deps polars
- *      bun run new-script.ts my_tool --py 3.13
+ *      node new-script.ts my_tool
+ *      node new-script.ts my_tool --output ./scripts/my_tool.py
+ *      node new-script.ts my_tool --deps 'httpx2[http2,brotli,zstd]' --deps rich --deps polars
+ *      node new-script.ts my_tool --py 3.13
  * ──────────────────
  *
  * Writes to <os tmpdir>/uv-scripts/<name>.py unless --output is given.
- * Exit codes: 0 written, 2 usage error.
+ * Exit codes: 0 written, 1 write failure, 2 usage error.
  */
 
-import { chmodSync, mkdirSync, statSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { assertNever } from "../shared/run-tool.ts"
 
-const USAGE = `Usage: bun run new-script.ts <name> [--output <path>] [--deps <dep>]... [--py <version>]
+const USAGE = `Usage: node new-script.ts <name> [--output <path>] [--deps <dep>]... [--py <version>]
 
 Arguments:
   name          Script name (without .py extension)
@@ -49,7 +49,7 @@ type Cli =
 function parseCli(): Cli {
   try {
     const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
+      args: process.argv.slice(2),
       options: {
         output: { type: "string", short: "o" },
         deps: { type: "string", short: "d", multiple: true, default: [] },
@@ -107,8 +107,13 @@ function writeScript({ name, output, deps, py }: ScriptOptions): void {
   const filename = name.endsWith(".py") ? name : `${name}.py`
   const dest = output ?? join(tmpdir(), "uv-scripts", filename)
   mkdirSync(dirname(dest), { recursive: true })
-  writeFileSync(dest, renderScript(py, deps, filename))
-  if (process.platform !== "win32") chmodSync(dest, statSync(dest).mode | 0o111)
+  try {
+    writeFileSync(dest, renderScript(py, deps, filename), { flag: "wx", mode: 0o755 })
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error
+    console.error(`Error: ${dest} already exists`)
+    process.exit(1)
+  }
 
   console.log(`✓ Created: ${dest}`)
   console.log(`  Run: uv run ${dest}`)

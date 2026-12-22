@@ -1,7 +1,7 @@
-import { childrenOf, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { keyframes } from "../../decoration/support/keyframes"
-import { bottom, chain, right } from "./geometry"
+import { childrenOf, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { keyframes } from "../../decoration/support/keyframes.ts"
+import { bottom, chain, right } from "./geometry.ts"
 
 const list = (el: ElementSnapshot, prop: string): readonly string[] =>
   styleOf(el, prop)

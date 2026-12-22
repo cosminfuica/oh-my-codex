@@ -93,21 +93,71 @@ export function similar(first, second) {
   return common >= 2 || (common > 0 && overlap >= 2)
 }
 
-function excerpt(text, query, previous) {
-  if (text.length <= 900) return { text }
-  let start = previous?.offset ?? 0
-  let best = 0
-  for (let i = 0; i < text.length; i += 300) {
-    const matched = new Set(words(text.slice(i, i + 600)).filter((term) => query.has(term)))
-    if (matched.size > best) {
-      best = matched.size
-      start = Math.min(Math.max(0, i - 120), text.length - 898)
+const width = 200
+
+// Keep offsets in the original UTF-16 string even when a case fold expands a character.
+function fold(text) {
+  const lower = text.toLowerCase()
+  if (lower.length === text.length) return lower
+  return Array.from(text, (c) => (c.toLowerCase().length === c.length ? c.toLowerCase() : c)).join("")
+}
+
+function passage(body, query, previous) {
+  const text = fold(body)
+  const find = (terms) => terms.map((word) => ({ word, at: text.indexOf(word) })).filter((hit) => hit.at >= 0)
+  let hits = find([...query])
+  if (hits.length < query.size) {
+    const missing = new Set(query)
+    for (const { word } of hits) missing.delete(word)
+    for (const { 0: word, index: at } of text.matchAll(/\b(?:sign|log)[ _-]in\b|[\p{L}\p{M}\d]+/gu)) {
+      if (words(word).some((term) => missing.delete(term))) hits.push({ word, at })
+      if (!missing.size) break
     }
   }
-  return {
-    offset: start,
-    text: (start ? "…" : "") + text.slice(start, start + 898) + (start + 898 < text.length ? "…" : ""),
+  if (!hits.length) return previous?.offset ?? 0
+  const first = hits.reduce((a, b) => (a.at <= b.at ? a : b))
+  const last = text.length - width
+  let offset = Math.min(last, Math.max(0, first.at - Math.floor((width - first.word.length) / 2)))
+  let coverage = hits.filter(({ at, word }) => at + word.length <= offset + width).length
+  if (coverage === hits.length) return offset
+
+  // Keep the original window on ties. For strictly better coverage prefer the tightest span.
+  let span = 0
+  while (hits.length && hits.length >= coverage) {
+    const start = Math.min(last, ...hits.map((hit) => hit.at))
+    let count = 0
+    let left = Infinity
+    let right = 0
+    for (const hit of hits) {
+      const end = hit.at + hit.word.length
+      if (end <= start + width) {
+        count++
+        left = Math.min(left, hit.at)
+        right = Math.max(right, end)
+      }
+      if (hit.at === start) hit.at = text.indexOf(hit.word, start + 1)
+    }
+    if (count > coverage || (count === coverage && right - left < span)) {
+      offset = left
+      coverage = count
+      span = right - left
+    }
+    if (start === last) break
+    hits = hits.filter((hit) => hit.at >= 0)
   }
+  return offset
+}
+
+function excerpt(note, query, previous) {
+  if (note.origin === "legacy" && note.text.length <= width) return { text: note.text }
+  const body = note.text.replaceAll(/\s+/g, " ").trim()
+  if (body.length <= width) return { text: body }
+  const offset = passage(body, query, previous)
+  const text = body
+    .slice(offset, offset + width)
+    .replaceAll(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "")
+    .trim()
+  return { offset, text }
 }
 
 function document(note) {
@@ -169,7 +219,7 @@ export function rank(ctx, notes, text, { limit = 3, pins = false, refs = [] } = 
       kind: note.kind,
       score: Number(score.toFixed(3)),
       revision: note.revision,
-      ...excerpt(note.text, query, previous),
+      ...excerpt(note, query, previous),
     })
     if (matches.length >= limit) break
   }

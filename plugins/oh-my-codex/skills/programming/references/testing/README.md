@@ -56,6 +56,8 @@ When delegating test-writing, hand the child the behavior the test must distingu
 
 ## After writing: test your test
 
+On Node 22.14 through 22.17, insert `--experimental-strip-types` before each TypeScript helper path.
+
 A test earns its place by failing. In a disposable copy, first verify a passing baseline and use only trusted local commands. Run `node scripts/typescript/check-test-junk.ts <test files>` for the classes a regex can see (source grep, prose pin, fixed sleep, `.only`/`.skip`, self-comparison, lower bound), then for each new or reshaped test:
 
 1. **Break the owner** (flip the condition, drop the branch, return a constant, skip the write) and run the test. Confirm the mutated bytes are actually in the file before reading the result; a no-op edit "passes" identically to the original.

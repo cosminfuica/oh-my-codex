@@ -78,7 +78,7 @@ test("the parity index preserves every registration including repeated subscript
   assert.throws(() => checkIndex(index.rows.with(repeated + 1, index.rows[repeated])), /registration \d+/)
 })
 
-test("the 5.1.160 and 5.1.162 deltas reproduce both Native captures and every new position", () => {
+function native160() {
   const { base, release, insertions, followup } = json(
     new URL("./fixtures/parity/native-5.1.160.json", import.meta.url),
   )
@@ -96,6 +96,11 @@ test("the 5.1.160 and 5.1.162 deltas reproduce both Native captures and every ne
     }
     rows.splice(at, 0, row)
   }
+  return { current, rows, release, followup }
+}
+
+test("the 5.1.160 and 5.1.162 deltas reproduce both Native captures and every new position", () => {
+  const { current, rows, release, followup } = native160()
   assert.equal(
     createHash("sha256")
       .update(JSON.stringify(current, null, 2) + "\n")
@@ -123,6 +128,47 @@ test("the 5.1.160 and 5.1.162 deltas reproduce both Native captures and every ne
   assert.ok(coverage.includes(release.revision + "/" + current.source))
   assert.ok(tools.find((t) => t.name === "omo_status").inputSchema.properties.detail.enum.includes("restart"))
   assert.ok(json(join(plugin, "hooks/hooks.json")).hooks.SessionEnd.length)
+})
+
+test("5.1.182 and 5.1.183 reproduce the ordered registration changes and the memory policy", () => {
+  const { current, rows } = native160()
+  const group = (name) => current.components.find((c) => c.name === name)
+  const github = "github-cli-reminder"
+  const computer = "computer-use"
+  assert.deepEqual(group(github).events.splice(0, 2), ["agent_start", "session_shutdown"])
+  group(computer).events.splice(6, 0, "session_shutdown")
+  const memory = group("memory")
+  const { commands, bus } = memory
+  delete memory.commands
+  delete memory.bus
+  Object.assign(memory, { filesystemPolicy: true, commands, bus })
+  const at = (name, field, index) => rows.findIndex(([c, k, , i]) => c === name && k === field && i === index)
+  rows.splice(at(github, "events", 1), 3, [github, "events", "tool_result", 1, github])
+  const position = at(computer, "events", 7)
+  for (const row of rows.slice(position)) if (row[0] === computer && row[1] === "events") row[3]++
+  rows.splice(position, 0, [computer, "events", "session_shutdown", 7, computer])
+  rows.splice(at("memory", "commands", 1), 0, ["memory", "filesystemPolicy", "enabled", 1, "memory"])
+  checkIndex(rows, current)
+  assert.equal(rows.length, 460)
+  assert.equal(current.components.flatMap((c) => c.events ?? []).length, 192)
+  const releases = json(new URL("./fixtures/parity/native-5.1.183.json", import.meta.url))
+  const outputs = json(new URL("./fixtures/parity/outputs-5.1.183.json", import.meta.url))
+  assert.equal(outputs.revision, releases.at(-1).revision)
+  assert.equal(
+    outputs.programs.reduce((n, example) => n + Object.keys(example.files).length, 0),
+    32,
+  )
+  assert.equal(outputs.recall.count, 1500)
+  assert.equal(outputs.frontend.length, 4)
+  assert.deepEqual(
+    releases.map((r) => r.version),
+    ["5.1.182", "5.1.183"],
+  )
+  for (const { sha256, ...release } of releases) {
+    const body = JSON.stringify({ ...current, ...release }, null, 2) + "\n"
+    assert.equal(createHash("sha256").update(body).digest("hex"), sha256)
+    assert.ok(coverage.includes(release.revision + "/" + current.source))
+  }
 })
 
 test("coverage accounts for all Native registrations in the pinned source order", () => {

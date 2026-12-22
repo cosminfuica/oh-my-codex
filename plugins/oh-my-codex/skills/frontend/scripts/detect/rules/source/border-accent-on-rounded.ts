@@ -1,7 +1,7 @@
-import type { SourceRule } from "../../rule"
-import { cssScopes, selectorHost, selectorMatches } from "./support/css-scopes"
-import { tagAt } from "./support/markup-scope"
-import { lineCheck, sourceExtensions } from "./support/source-text"
+import type { SourceRule } from "../../rule.ts"
+import { cssScopes, selectorHost, selectorMatches } from "./support/css-scopes.ts"
+import { tagAt } from "./support/markup-scope.ts"
+import { lineCheck, sourceExtensions } from "./support/source-text.ts"
 
 export const borderAccentOnRounded: SourceRule = {
   meta: {

@@ -6,10 +6,10 @@ import {
   fontSizePx,
   parentOf,
   styleOf,
-} from "../../../core/page"
-import { blend, contrastRatio, parseColor, WHITE } from "../../../core/color"
-import { parseShadow } from "../../../core/shadow"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+} from "../../../core/page.ts"
+import { blend, contrastRatio, parseColor, WHITE } from "../../../core/color.ts"
+import { parseShadow } from "../../../core/shadow.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 import {
   borders,
   bottom,
@@ -22,7 +22,7 @@ import {
   painted,
   right,
   scrollsX,
-} from "./geometry"
+} from "./geometry.ts"
 
 const shadowLayers = (el: ElementSnapshot) => parseShadow(styleOf(el, "box-shadow")).filter((s) => s.color.a >= 0.05)
 export const hasBorderOrShadow = (el: ElementSnapshot): boolean =>

@@ -1,5 +1,5 @@
-import { shortSnippet } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { shortSnippet } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
 
 export const brokenImage: PageRule = {
   meta: {

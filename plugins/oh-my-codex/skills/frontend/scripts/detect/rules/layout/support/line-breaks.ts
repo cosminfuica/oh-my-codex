@@ -1,6 +1,6 @@
-import { descendants, fontSizePx, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types"
-import { bottom, chain, length, painted, right, textLines } from "./geometry"
+import { descendants, fontSizePx, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../../types.ts"
+import { bottom, chain, length, painted, right, textLines } from "./geometry.ts"
 
 function authoredBreak(s: PageSnapshot, el: ElementSnapshot): boolean {
   if (/^(pre|pre-wrap|pre-line|break-spaces)$/.test(styleOf(el, "white-space"))) return true

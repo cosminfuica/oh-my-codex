@@ -1,8 +1,8 @@
-import type { PageRule } from "../../rule"
-import { parseColor } from "../../core/color"
-import { ancestors, shortSnippet, styleOf } from "../../core/page"
-import { context, radii, visible } from "./support/appearance"
-import { infiniteNames, keyframes, toggles } from "./support/keyframes"
+import type { PageRule } from "../../rule.ts"
+import { parseColor } from "../../core/color.ts"
+import { ancestors, shortSnippet, styleOf } from "../../core/page.ts"
+import { context, radii, visible } from "./support/appearance.ts"
+import { infiniteNames, keyframes, toggles } from "./support/keyframes.ts"
 export const blinkingCursor: PageRule = {
   meta: {
     id: "blinking-cursor",

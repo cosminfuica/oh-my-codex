@@ -1,10 +1,10 @@
-import { luminance, toHsl } from "../../core/color"
-import { isRendered, shortSnippet, styleOf } from "../../core/page"
-import { parseShadow } from "../../core/shadow"
-import type { PageRule } from "../../rule"
-import { backdrop, colorDistance, opacity, spread } from "./support/gradients"
-import { glowForm } from "./support/glow-forms"
-import { textBackgrounds } from "./support/text-colors"
+import { luminance, toHsl } from "../../core/color.ts"
+import { isRendered, shortSnippet, styleOf } from "../../core/page.ts"
+import { parseShadow } from "../../core/shadow.ts"
+import type { PageRule } from "../../rule.ts"
+import { backdrop, colorDistance, opacity, spread } from "./support/gradients.ts"
+import { glowForm } from "./support/glow-forms.ts"
+import { textBackgrounds } from "./support/text-colors.ts"
 
 export const darkGlow: PageRule = {
   meta: {

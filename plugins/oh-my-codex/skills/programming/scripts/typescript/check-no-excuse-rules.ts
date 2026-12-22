@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Check TypeScript files for no-excuse violations.
  *
@@ -17,7 +17,7 @@
  *   catch-without-narrowing - catch block that uses error without instanceof narrowing
  *
  * Usage:
- *   bun run scripts/check-no-excuse-rules.ts <file-or-dir>...
+ *   node --experimental-strip-types scripts/typescript/check-no-excuse-rules.ts <file-or-dir>...
  *
  * The `typescript` package is resolved from the caller project (process.cwd()),
  * not from this script's location, so the script works when executed from an
@@ -33,10 +33,11 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import process from "node:process"
-import type * as tsTypes from "typescript/unstable/ast"
+import type * as tsTypes from "typescript/ast"
+import { oversized } from "../shared/source-lines.mjs"
 
-type TsApiModule = typeof import("typescript/unstable/async")
-type TsAstModule = typeof import("typescript/unstable/ast")
+type TsApiModule = typeof import("typescript/async")
+type TsAstModule = typeof import("typescript/ast")
 type TsModule = {
   readonly api: TsApiModule
   readonly ast: TsAstModule
@@ -47,15 +48,14 @@ function loadTypescriptFromCaller(): TsModule {
   // instead of the caller project. Resolve each TypeScript 7 API subpath from
   // the caller so the script uses the project it audits.
   const callerRequire = createRequire(path.join(process.cwd(), "no-excuse-anchor.cjs"))
-  try {
-    const api: Partial<TsApiModule> = callerRequire("typescript/unstable/async")
-    const ast: Partial<TsAstModule> = callerRequire("typescript/unstable/ast")
-    if (typeof api.API === "function" && typeof ast.isAsExpression === "function") {
-      return { api: api as TsApiModule, ast: ast as TsAstModule }
+  for (const prefix of ["typescript/", "typescript/unstable/"]) {
+    try {
+      const api: TsApiModule = callerRequire(prefix + "async")
+      const ast: TsAstModule = callerRequire(prefix + "ast")
+      if (typeof api.API === "function" && typeof ast.isAsExpression === "function") return { api, ast }
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && ["MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"].includes(String(error.code)))) throw error
     }
-  } catch {
-    // no-excuse-ok: catch
-    // fall through to the clear error below
   }
   console.error(
     `error: cannot resolve "typescript" from the caller project (${process.cwd()}). ` +
@@ -80,6 +80,7 @@ type RuleId =
   | "no-explicit-any-return"
   | "empty-catch"
   | "catch-without-narrowing"
+  | "oversized-file"
 
 type Violation = {
   readonly ruleId: RuleId
@@ -149,7 +150,8 @@ function getLineText(sourceFile: tsTypes.SourceFile, line: number): string {
 async function parseSourceFiles(filePaths: readonly string[]): Promise<ReadonlyMap<string, tsTypes.SourceFile>> {
   const compiler = new typescript.api.API({ cwd: process.cwd() })
   try {
-    const snapshot = await compiler.updateSnapshot({ openFiles: [...filePaths] })
+    const create = compiler.createSnapshot ?? Reflect.get(compiler, "updateSnapshot")
+    const snapshot = await create.call(compiler, { openFiles: [...filePaths] })
     try {
       const sourceFiles = await Promise.all(
         filePaths.map(async (filePath) => {
@@ -173,6 +175,15 @@ async function parseSourceFiles(filePaths: readonly string[]): Promise<ReadonlyM
 function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violation[] {
   const source = fs.readFileSync(filePath, "utf-8")
   const violations: Violation[] = []
+  if (oversized(source, "typescript")) {
+    violations.push({
+      ruleId: "oversized-file",
+      filePath,
+      line: 1,
+      column: 1,
+      message: "file has more than 250 pure LOC; split by responsibility or add a justified SIZE_OK marker",
+    })
+  }
 
   function pos(node: tsTypes.Node): { line: number; column: number } {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
@@ -274,10 +285,10 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
           // already handled
         } else if (
           parent &&
-          (ts.isParameter(parent) ||
+          (ts.isParameterDeclaration(parent) ||
             ts.isVariableDeclaration(parent) ||
             ts.isPropertyDeclaration(parent) ||
-            ts.isPropertySignature(parent))
+            ts.isPropertySignatureDeclaration(parent))
         ) {
           const p = pos(node)
           violations.push({
@@ -346,7 +357,6 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
   visit(sourceFile)
 
   // ── @ts-ignore / @ts-expect-error in comments ──
-  const commentRanges = [...(ts.getLeadingCommentRanges(source, 0) ?? [])]
   // Scan all comments via regex for reliability
   const commentRegex = /\/\/\s*@ts-(ignore|expect-error)/g
   let match: RegExpExecArray | null

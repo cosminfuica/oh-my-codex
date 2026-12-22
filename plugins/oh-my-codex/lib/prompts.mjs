@@ -75,8 +75,6 @@ export function categoryPrompt(category, model) {
   const id = model?.split("/").at(-1)?.toLowerCase() ?? ""
   const classic =
     !id.includes("gpt-6") &&
-    (category === "deep"
-      ? !/gpt-5[.-][56]/.test(id)
-      : category === "ultrabrain" || category === "unspecified-high")
+    (category === "deep" ? !/gpt-5[.-][56]/.test(id) : category === "unspecified-high")
   return load("prompts/categories/" + category + (classic ? "-classic" : "") + ".md")
 }

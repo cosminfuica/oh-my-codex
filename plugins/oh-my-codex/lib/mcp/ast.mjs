@@ -130,6 +130,7 @@ function preview(ctx, input, matches) {
     JSON.stringify([
       ctx.session,
       ctx.turn,
+      ctx.inputId,
       { ...input, apply: false },
       hashes,
       matches.map((m) => [m.path, m.range, m.replacementOffsets, m.replacement]),

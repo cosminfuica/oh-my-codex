@@ -1,7 +1,7 @@
-import { ancestors, childrenOf, descendants, fontSizePx, isHeading, parentOf, styleOf } from "../../../core/page"
-import { parseColor } from "../../../core/color"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
-import { chroma, context, length, radii, visible } from "./appearance"
+import { ancestors, childrenOf, descendants, fontSizePx, isHeading, parentOf, styleOf } from "../../../core/page.ts"
+import { parseColor } from "../../../core/color.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
+import { chroma, context, length, radii, visible } from "./appearance.ts"
 function previous(s: PageSnapshot, e: ElementSnapshot): ElementSnapshot | null {
   const p = parentOf(s, e)
   if (!p) return null

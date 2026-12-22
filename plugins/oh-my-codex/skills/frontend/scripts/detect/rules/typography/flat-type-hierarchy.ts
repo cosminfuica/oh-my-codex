@@ -1,7 +1,7 @@
-import { childrenOf, fontSizePx, isHeading } from "../../core/page"
-import type { PageRule } from "../../rule"
-import { readingTags, visibleText } from "./support/text-context"
-import { flatHierarchy } from "./support/type-hierarchy"
+import { childrenOf, fontSizePx, isHeading } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import { readingTags, visibleText } from "./support/text-context.ts"
+import { flatHierarchy } from "./support/type-hierarchy.ts"
 
 export const flatTypeHierarchy: PageRule = {
   meta: {

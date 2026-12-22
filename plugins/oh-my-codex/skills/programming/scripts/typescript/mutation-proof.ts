@@ -1,10 +1,10 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Prove that a test can fail: apply one exact-match edit to a production file, run each test
  * command against the mutated owner, then restore the original bytes and verify their hash.
  *
  * Usage:
- *   bun run scripts/typescript/mutation-proof.ts --file <path> --find <text> --replace <text> \
+ *   node --experimental-strip-types scripts/typescript/mutation-proof.ts --file <path> --find <text> --replace <text> \
  *     --test '<label>=<argv...>' [--test ...] [--cwd <dir>] [--json]
  *
  *   --test takes "label=command words"; the command is split on spaces and quoting is not
@@ -104,8 +104,11 @@ export async function runMutation(options: {
   process.on("SIGINT", interrupt)
   process.on("SIGTERM", interrupt)
   try {
-    check(readFileSync(owner()).equals(original), "Mutation owner changed before write")
-    write(cwd, file, mutation, mode)
+    write(cwd, file, mutation, mode, () => {
+      const current = statSync(owner())
+      check(current.ino === initial.ino && current.ctimeMs === initial.ctimeMs &&
+        readFileSync(owner()).equals(original), "Mutation owner changed before write")
+    })
     const written = statSync(owner(), { bigint: true })
     const verify = () => {
       const current = statSync(owner(), { bigint: true })
@@ -126,8 +129,7 @@ export async function runMutation(options: {
         })
       }
     } finally {
-      verify()
-      write(cwd, file, text, mode)
+      write(cwd, file, text, mode, verify)
     }
   } finally {
     process.off("SIGINT", interrupt)

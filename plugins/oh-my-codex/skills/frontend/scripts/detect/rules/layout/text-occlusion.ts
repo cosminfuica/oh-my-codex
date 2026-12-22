@@ -1,6 +1,6 @@
-import { descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageHit, PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot, Rect } from "../../types"
+import { descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot, Rect } from "../../types.ts"
 import {
   alpha,
   borders,
@@ -13,7 +13,7 @@ import {
   length,
   painted,
   right,
-} from "./support/geometry"
+} from "./support/geometry.ts"
 
 const layered = (s: PageSnapshot, el: ElementSnapshot): boolean =>
   chain(s, el).some((n) => /^(absolute|fixed|sticky)$/.test(styleOf(n, "position")))

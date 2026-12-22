@@ -1,4 +1,4 @@
-import type { ElementSnapshot, PageSnapshot, PseudoSnapshot, Rect } from "../types"
+import type { ElementSnapshot, PageSnapshot, PseudoSnapshot, Rect } from "../types.ts"
 
 // Runs inside the page: the renderer serializes this function with toString() and evaluates it there,
 // so it must stay self-contained (no imports at runtime, no references to module scope).

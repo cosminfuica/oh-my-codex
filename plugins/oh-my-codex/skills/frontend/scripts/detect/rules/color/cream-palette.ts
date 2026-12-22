@@ -1,6 +1,6 @@
-import { parseColor, type Rgba } from "../../core/color"
-import { isRendered, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { parseColor, type Rgba } from "../../core/color.ts"
+import { isRendered, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
 
 const cream = (c: Rgba | null): boolean =>
   c !== null && Math.min(c.r, c.g, c.b) >= 209 && c.r >= c.g && c.g >= c.b && c.r - c.b >= 6 && c.r - c.b <= 48

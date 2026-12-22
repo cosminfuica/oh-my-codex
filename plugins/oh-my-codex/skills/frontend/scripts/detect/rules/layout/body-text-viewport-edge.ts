@@ -1,5 +1,5 @@
-import { childrenOf, fontSizePx, isIgnored, shortSnippet, styleOf } from "../../core/page"
-import type { PageHit, PageRule } from "../../rule"
+import { childrenOf, fontSizePx, isIgnored, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageHit, PageRule } from "../../rule.ts"
 import {
   alpha,
   bounds,
@@ -11,9 +11,9 @@ import {
   right,
   scrollsX,
   textLines,
-} from "./support/geometry"
-import { trackCuts } from "./support/clipping"
-import { ridesRunningTrack } from "./support/motion"
+} from "./support/geometry.ts"
+import { trackCuts } from "./support/clipping.ts"
+import { ridesRunningTrack } from "./support/motion.ts"
 
 export const bodyTextViewportEdge: PageRule = {
   meta: {

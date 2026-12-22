@@ -3,13 +3,14 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { crc32, deflateSync } from "node:zlib"
 import { dirname, join, resolve, sep } from "node:path"
-import { cpSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { cpSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { fixture, plugin } from "./fixture.mjs"
 import { DapFrameParser } from "../plugins/oh-my-codex/skills/debugging/references/scripts/dap.mjs"
 
 import { createHash } from "node:crypto"
 import { desktop } from "./worker-fixture.mjs"
 import { workflow } from "./fixtures/skills/workflow.mjs"
+import reference from "./fixtures/parity/outputs-5.1.183.json" with { type: "json" }
 
 import { engineering } from "./fixtures/skills/engineering.mjs"
 import { artifacts } from "./fixtures/skills/artifacts.mjs"
@@ -38,9 +39,10 @@ test("the frontend index resolves all 153 local systems and retains the addition
 test("the packaged frontend detector reports interaction shifts in source and rendered snapshots", (t) => {
   const { home } = fixture(t)
   const probe = spawnSync(
-    "bun",
+    process.execPath,
     [
-      "--no-install",
+      "--experimental-strip-types",
+      "--input-type=module",
       "-e",
       `
     import { lintSnapshot, lintSources } from "./lint.ts"
@@ -53,12 +55,12 @@ test("the packaged frontend detector reports interaction shifts in source and re
     ],
     {
       cwd: join(plugin, "skills/frontend/scripts/detect"),
-      env: { HOME: home, PATH: process.env.PATH },
+      env: { HOME: home, PATH: "" },
       encoding: "utf8",
       timeout: 10_000,
     },
   )
-  if (probe.error?.code === "ENOENT") return t.skip("Bun unavailable for the optional detector")
+  assert.ifError(probe.error)
   assert.equal(probe.status, 0, probe.stderr)
   const [sources, elements] = JSON.parse(probe.stdout)
   assert.deepEqual(
@@ -69,6 +71,78 @@ test("the packaged frontend detector reports interaction shifts in source and re
     elements.map((s) => s.selector),
     ["#jump"],
   )
+})
+
+test("the 5.1.183 draft checks reproduce every finding on the 41 packaged frontend files", (t) => {
+  const { home } = fixture(t)
+  const scripts = join(plugin, "skills/frontend/scripts")
+  for (const { tool, target, exit, sha256 } of reference.frontend) {
+    const probe = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", join(scripts, tool + ".ts"), "--json", target],
+      {
+        cwd: join(scripts, "perfection/fixtures"),
+        env: { HOME: home, TMPDIR: home, PATH: "" },
+        encoding: "utf8",
+        timeout: 10_000,
+      },
+    )
+    assert.ifError(probe.error)
+    assert.equal(probe.status, exit, probe.stderr)
+    assert.equal(createHash("sha256").update(probe.stdout).digest("hex"), sha256, target)
+  }
+})
+
+test("the three frontend CLIs run offline on Node and distinguish findings, clean input and unavailable rendering", (t) => {
+  const { root, home, put } = fixture(t)
+  const cli = (script, args, expected) => {
+    const file = join(plugin, "skills/frontend/scripts", script + ".ts")
+    const result = spawnSync(process.execPath, ["--experimental-strip-types", file, "--json", ...args], {
+      cwd: root,
+      env: { HOME: home, TMPDIR: home, PATH: "" },
+      timeout: 10_000,
+      encoding: "utf8",
+    })
+    assert.ifError(result.error)
+    assert.equal(result.status, expected, result.stderr + result.stdout)
+    return expected === 2 ? result.stderr : JSON.parse(result.stdout)
+  }
+  put("bad.css", ".card { border-left: 4px solid red; }")
+  put("safe/clean.css", ".card { color: black; }")
+  symlinkSync(join(root, "bad.css"), join(root, "safe/alias.css"))
+  for (const script of ["perfection/check-draft-guard", "perfection/check-accent-stripes"]) {
+    assert.deepEqual(
+      cli(script, ["bad.css"], 1).map((f) => [f.rule, f.line, f.column]),
+      [["edge-stripe", 1, 9]],
+    )
+    assert.deepEqual(cli(script, ["safe"], 0), [])
+    assert.match(cli(script, ["safe/alias.css"], 2), /cannot read/)
+  }
+  put("jump.css", "#jump:focus-visible {padding: 20px}")
+  assert.deepEqual(
+    cli("detect/cli", ["jump.css"], 1).map((f) => f.ruleId),
+    ["hover-layout-shift"],
+  )
+  put("waive.json", { rules: { "hover-layout-shift": "off" } })
+  assert.deepEqual(cli("detect/cli", ["--config", "waive.json", "jump.css"], 0), [])
+  put("index.html", "<h1>A sample</h1>")
+  assert.match(cli("detect/cli", ["index.html"], 2), /renderer|Playwright/)
+  assert.match(cli("detect/cli", ["--playwright", "index.html"], 2), /[Pp]laywright/)
+  put(
+    "node_modules/playwright/index.js",
+    `
+const log = (event) => require("node:fs").appendFileSync("calls", event + " ")
+log("load")
+exports.chromium = { launch: async () => ({
+  newPage: async () => { throw new Error("failed to open page") },
+  close: async () => log("close"),
+}) }`,
+  )
+  assert.match(cli("detect/cli", ["index.html"], 2), /renderer|Playwright/)
+  assert.deepEqual(cli("detect/cli", ["--playwright", "safe/clean.css"], 0), [])
+  assert(!readdirSync(root).includes("calls"))
+  assert.match(cli("detect/cli", ["--playwright", "index.html"], 2), /failed to open page/)
+  assert.equal(readFileSync(join(root, "calls"), "utf8"), "load close ")
 })
 
 function run({ root, home }, script, args, { input, cwd = root, pass = true } = {}) {
@@ -106,6 +180,38 @@ test("DAP session reaches a breakpoint, reports frames and scopes, then disconne
     reply,
     /adapter-failed.*READY: launch.*reason=breakpoint.*42\tmain.*Locals\t7.*EXIT: terminated/s,
   )
+})
+
+test("DAP separates adapter flags from program arguments without a shell", (t) => {
+  const f = fixture(t)
+  const dir = join(plugin, "skills/debugging/references/scripts")
+  const script = readFileSync(join(dir, "fixture-adapter.mjs"), "utf8")
+  f.put(
+    "adapter.mjs",
+    'import { writeFileSync } from "node:fs"\n' +
+      script.slice(script.indexOf("\n")).replace(
+        'case "launch":',
+        `case "launch":
+      writeFileSync("args.json", JSON.stringify([argv.slice(2), request.arguments.program, request.arguments.args]))
+      event("stopped", { reason: "entry", threadId: 1 })`,
+      ),
+  )
+  const call = (line) => run(f, "debugging/references/scripts/dap.mjs", [], { input: line + "\nquit\n" })
+  for (const [command, adapter, args] of [
+    ["launch adapter.mjs program.py -x", [], ["-x"]],
+    [
+      "launch adapter.mjs --mode dev $HOME -- program.py -x -- -y",
+      ["--mode", "dev", "$HOME"],
+      ["-x", "--", "-y"],
+    ],
+    ["launch adapter.mjs -- program.py", [], []],
+  ]) {
+    assert.match(call(command), /^READY: launch/m)
+    assert.deepEqual(JSON.parse(readFileSync(join(f.root, "args.json"))), [adapter, "program.py", args])
+  }
+  for (const input of ["launch", "launch adapter.mjs", "launch adapter.mjs -x --"]) {
+    assert.match(call(input), /^ERR: invalid-args/m)
+  }
 })
 
 test("DAP uses byte lengths across split UTF-8 frames with bounded headers and bodies", () => {

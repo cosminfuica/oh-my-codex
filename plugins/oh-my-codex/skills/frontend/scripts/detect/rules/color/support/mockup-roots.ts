@@ -1,5 +1,5 @@
-import { ancestors, childrenOf, descendants, isRendered, styleOf } from "../../../core/page"
-import type { ElementSnapshot, PageSnapshot } from "../../../types"
+import { ancestors, childrenOf, descendants, isRendered, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../../types.ts"
 
 const skippedTags = new Set([
   "html",

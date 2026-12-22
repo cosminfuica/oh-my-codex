@@ -1,5 +1,5 @@
-import { parseShadow, type ShadowLayer } from "../../../core/shadow"
-import { authoredColor } from "./source-color"
+import { parseShadow, type ShadowLayer } from "../../../core/shadow.ts"
+import { authoredColor } from "./source-color.ts"
 
 export function sourceShadows(value: string, status = false): readonly ShadowLayer[] {
   const filled = value.replace(

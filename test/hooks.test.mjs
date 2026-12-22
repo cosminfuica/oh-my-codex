@@ -1,13 +1,14 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, linkSync, mkdirSync, unlinkSync, utimesSync } from "node:fs"
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, utimesSync } from "node:fs"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { prepare } from "./plan-fixture.mjs"
 import { detect } from "../plugins/oh-my-codex/lib/keywords.mjs"
 import { locked, read, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
 import { config, parseConfig } from "../plugins/oh-my-codex/lib/config.mjs"
+import reference from "./fixtures/parity/outputs-5.1.183.json" with { type: "json" }
 
 const details = (r) => r.hookSpecificOutput?.additionalContext ?? ""
 const stop = { last_assistant_message: "This phase is done." }
@@ -570,13 +571,95 @@ test("Codex Node summaries can clear a prior failure. A worker's tests cannot ve
   }
 })
 
-test("GitHub routing reminders detect real invocations once per prompt", (t) => {
+test("5.1.183 GitHub results preserve operation order, exclusions and repeated reminders", (t) => {
+  const { fire } = fixture(t)
+  fire("UserPromptSubmit", { prompt: "Inspect this repository." })
+  assert.equal(reference.github.length, 66)
+  for (const [index, [command, expected]] of reference.github.entries()) {
+    const reply = fire("PostToolUse", {
+      tool_name: "Bash",
+      tool_use_id: "sample" + index,
+      tool_input: { command },
+      tool_response: "PRIVATE_RESULT",
+    })
+    assert.equal(reply.systemMessage, undefined)
+    const text = details(reply)
+    assert.doesNotMatch(text, /PRIVATE|GH_TOKEN|GITHUB_TOKEN|owner\/name/)
+    assert.equal(text.match(/GitHub reminder for gh ([a-z -]+)\./)?.[1] ?? null, expected, command)
+  }
+})
+
+test("GitHub checks cover shell aliases and a whole cell once without promoting prose or operands", (t) => {
+  const { fire } = fixture(t)
+  const { hooks } = JSON.parse(readFileSync(join(plugin, "hooks/hooks.json"), "utf8"))
+  const subscribed = new RegExp(hooks.PostToolUse[0].matcher)
+  for (const name of [
+    "Bash",
+    "bash",
+    "PowerShell",
+    "powershell",
+    "exec_command",
+    "shell_command",
+    "eval",
+    "functions.exec",
+    "exec",
+  ]) {
+    assert(subscribed.test(name), name)
+  }
+  for (const name of ["unrelated", "example.exec", "mcp__other__exec_command"]) assert(!subscribed.test(name))
+  fire("UserPromptSubmit", { prompt: "Check a build." })
+  const hint = (tool_name, tool_input, tool_use_id = "one") =>
+    details(fire("PostToolUse", { tool_name, tool_input, tool_use_id, tool_response: "PRIVATE_RESULT" }))
+  assert.match(hint("PowerShell", { command: "gh.exe run watch 44" }), /gh run watch.*run ID/)
+  assert.match(hint("exec_command", { cmd: "gh pr merge 44" }), /gh pr merge.*expected head SHA/)
+  assert.match(hint("shell_command", { command: "gh issue view 30" }), /gh issue view.*issue number/)
+  assert.match(hint("eval", { code: 'await sh(["gh","issue","edit","4"])' }), /gh issue edit/)
+  const code = 'await tools.exec_command({cmd:"gh workflow run PRIVATE"}); await sh("gh pr view 22")'
+  const cell = hint("functions.exec", { code })
+  assert.match(cell, /gh workflow run.*dispatch/i)
+  assert.doesNotMatch(cell, /PRIVATE|gh pr view/)
+  assert.match(hint("exec", { code: 'await sh("gh api graphql")' }), /gh api graphql.*variables/)
+  assert.equal(hint("Bash", { command: "gh pr view 22" }, "codemode-child"), "")
+  assert.equal(hint("eval", { code: 'await sh("gh status"); await sh("gh issue list")' }), "")
+  assert.equal(hint("functions.exec", { code: 'text("gh issue close 3")' }), "")
+  assert.equal(hint("PowerShell", { command: "gh auth login" }), "")
+  assert.equal(hint("unrelated", { command: "gh pr view" }), "")
+})
+
+test("GitHub reminders follow each supported command and expose only known operation names", (t) => {
   const { fire } = fixture(t)
   const run = (command) => details(fire("PostToolUse", { tool_name: "Bash", tool_input: { command } }))
   fire("UserPromptSubmit", { prompt: "ulw review" })
   assert.equal(run("echo gh pr list"), "")
-  assert.match(run("env GH_PAGER=cat gh pr list"), /GitHub reminder/)
-  assert.equal(run("gh repo view"), "")
+  assert.match(run("env GH_PAGER=cat gh pr list"), /GitHub reminder.*gh pr list/)
+  assert.match(run("gh repo view owner/private"), /GitHub reminder.*gh repo view/)
+  assert.match(run("timeout 10 bash -lc 'gh pr checks 45'"), /gh pr checks.*head SHA/)
+  assert.match(run("if gh.exe issue list; then echo done; fi"), /gh issue list/)
+  assert.match(run("gh auth setup-git && gh api graphql -f query=PRIVATE"), /gh api graphql/)
+  assert.equal(run("gh auth status && gh api graphql -f query=PRIVATE"), "")
+  assert.equal(run("sh -c 'gh status; gh pr list'"), "")
+  assert.match(run("gh auth token --user B && gh pr merge 1"), /gh pr merge.*head SHA/)
+  assert.doesNotMatch(run("gh pr view --repo PRIVATE/NAME --json body"), /PRIVATE|NAME|json body/)
+  assert.doesNotMatch(run("gh api repos/PRIVATE/NAME/pulls"), /PRIVATE|NAME|pulls/)
+  for (const command of [
+    "gh auth login",
+    "gh auth token",
+    "gh extension install o/r",
+    "gh config set editor vi",
+    "gh release verify v1",
+    "gh release verify-asset v1 x",
+    "gh repo set-default o/r",
+    "GH_TOKEN=fixture gh pr view 1",
+    "env GITHUB_TOKEN=fixture timeout 10 gh run list",
+    "bash -lc 'gh auth token'",
+    "gh-foo pr view",
+    "echo 'gh issue list'",
+    "gh version",
+    "cat <<END\ngh pr create\nEND",
+    "cat plugin/skills/github/SKILL.md || gh pr view 5",
+  ]) {
+    assert.equal(run(command), "", command)
+  }
   fire("UserPromptSubmit", { prompt: "ulw review" })
   assert.match(run("true && gh pr view"), /GitHub reminder/)
 })
@@ -646,7 +729,8 @@ test("native JSONC effort settings ignore other runtimes and providers, respect 
   assert.equal(opts.efforts.categories.writing, undefined)
   assert.doesNotMatch(JSON.stringify(opts), /proxy|irrelevant/)
   assert.equal(call("role", { role: "explore" }).effort, "high")
-  assert.equal(call("role", { role: "librarian" }).effort, "low")
+  assert.equal(call("role", { role: "librarian" }).effort, "high")
+  assert.equal(opts.efforts.agents.librarian, undefined)
   workflow("start", { nodes: [{ id: "x", category: "deep-low", prompt: "check" }] })
   assert.equal(task("claim").assignments[0].effort, "medium")
   put(".oh-my-codex/settings.json", { keyword_detector: { disabled_keywords: ["ultrawork"] } })

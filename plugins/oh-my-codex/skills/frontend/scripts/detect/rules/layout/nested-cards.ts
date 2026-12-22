@@ -1,5 +1,5 @@
-import { ancestors, descendants, isIgnored, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { ancestors, descendants, isIgnored, shortSnippet, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
 import {
   cardLike,
   controlStrip,
@@ -10,9 +10,9 @@ import {
   labelBox,
   pageFrame,
   sharesEdges,
-} from "./support/cards"
-import { hasRole, ident, outOfFlow, painted } from "./support/geometry"
-import { declaredMockups } from "./support/declared-mockups"
+} from "./support/cards.ts"
+import { hasRole, ident, outOfFlow, painted } from "./support/geometry.ts"
+import { declaredMockups } from "./support/declared-mockups.ts"
 
 export const nestedCards: PageRule = {
   meta: {

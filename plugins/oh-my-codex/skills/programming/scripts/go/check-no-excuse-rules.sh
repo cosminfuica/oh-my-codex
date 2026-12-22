@@ -52,6 +52,11 @@ for file in "$@"; do
         continue
     fi
 
+    pure_loc=$(node "$(dirname "$0")/../shared/source-lines.mjs" go "$file")
+    if [ "$pure_loc" -gt 250 ]; then
+        report "$file" 1 "oversized-file" "file has ${pure_loc} pure LOC; split it or add SIZE_OK with a reason in the first 10 lines"
+    fi
+
     in_test=0
     if is_test_file "$file"; then
         in_test=1
@@ -152,8 +157,8 @@ for file in "$@"; do
 
         # ── Rule: no TODO / FIXME without an issue link or owner ─────────
         # Check the full line — TODOs live in comments, which $code_only has stripped.
-        if echo "$line" | grep -qE '(TODO|FIXME|XXX)([[:space:]]|:)'; then
-            if ! echo "$line" | grep -qE '(TODO|FIXME|XXX).*[(@[]'; then
+        if [[ "$line" =~ (TODO|FIXME|XXX)([[:space:]]|:) ]]; then
+            if ! grep -qE '(TODO|FIXME|XXX).*[(@[]' <<< "$line"; then
                 report "$file" "$line_no" "todo-no-owner" "TODO/FIXME requires (#issue) or @owner attribution"
             fi
         fi

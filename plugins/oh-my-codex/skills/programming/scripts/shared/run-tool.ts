@@ -1,6 +1,20 @@
-/** Shared by the Python, Rust, and Go scaffolders: run uv/cargo/go and classify the outcome. */
+/** Common project creation and tool execution for the language scaffolders. */
 
 import { spawnSync } from "node:child_process"
+import { mkdirSync } from "node:fs"
+import { dirname } from "node:path"
+
+// Reserve the leaf before any generator can adopt or overwrite an existing project.
+export function reserveProject(path: string): boolean {
+  mkdirSync(dirname(path), { recursive: true })
+  try {
+    mkdirSync(path)
+    return true
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") return false
+    throw error
+  }
+}
 
 export type ToolOutcome =
   | { readonly kind: "ok" }

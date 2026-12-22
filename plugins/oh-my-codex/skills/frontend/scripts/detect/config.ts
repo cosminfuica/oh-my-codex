@@ -1,4 +1,4 @@
-import type { DesignTokens, DetectConfig, RuleSetting } from "./types"
+import type { DesignTokens, DetectConfig, RuleSetting } from "./types.ts"
 
 const SETTINGS: readonly RuleSetting[] = ["error", "warning", "advisory", "off"]
 

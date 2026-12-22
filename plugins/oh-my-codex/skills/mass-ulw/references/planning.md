@@ -27,13 +27,10 @@ Specialty categories are chosen by the kind of work, never by difficulty:
 | Category | Route a node here when |
 | --- | --- |
 | `visual-engineering` | Frontend, UI, styling, animation. |
-| `writing` | Docs, prose, technical writing. |
-| `git` | Authorized version control work. |
+| `architect` | Design and cross-module boundaries. |
+| `deep` | One difficult problem that requires tracing the mechanism. |
 
-| `deep` | Hairy debugging or cross-module reasoning a ladder rung could not hold, where the mechanism must be traced before it changes. |
-| `ultrabrain` | At most ONE node per graph - the single genuinely hard reasoning problem everything else depends on. |
-
-A graph whose every node is `deep` pays the most expensive worker for mechanical lanes.
+Use `unspecified-low` for prose and `quick` with the `git` skill for authorized version control work.
 
 ## Write scopes and capacity
 
@@ -50,7 +47,7 @@ Use graph edges for staged work that hands off files. Use named Codex agents and
 
 **Open with the angles the topic has, then grow until dry.** Enumerate the distinct angles you can name - source territory, sub-question, entity, time window, competing approach, adjacent field - and give each angle one harvest node. A broad topic has dozens and a narrow one a handful; padding the list buys queue time, not coverage. When a wave settles, inspect the leads its nodes left open, deduplicate them against every lead already seen, and `add` one harvest node per new lead to the open pool. Stop when a round adds nothing new under ulw-research's convergence rules. A run that stops after its first harvest collected breadth and no depth.
 
-**Each harvest node**, angle or lead, writes `<session-dir>/waves/<run-key>/harvest-<a>.md`, where `<a>` is the node's index in the run: every claim tagged `OBSERVED: <URL | file:line | command>`, and anything the node only remembers listed as a LEAD in its EXPAND tail. Route broad sweeps and per-item batches to `quick`, angles needing a judgment call to `unspecified-low`, cross-territory angles to `unspecified-high`, and keep `deep` / `deep` for the few contradictions that need them. Honor a user's literal routing words ("quick", "deep", "all quick") exactly; a bare "deep" means `deep`.
+**Each harvest node**, angle or lead, writes `<session-dir>/waves/<run-key>/harvest-<a>.md`, where `<a>` is the node's index in the run: every claim tagged `OBSERVED: <URL | file:line | command>`, and anything the node only remembers listed as a LEAD in its EXPAND tail. Route broad sweeps and per-item batches to `quick`, angles needing a judgment call to `unspecified-low`, cross-territory angles to `unspecified-high`, and keep `deep` for the few contradictions that need them. Honor a user's literal routing words ("quick", "deep", "all quick") exactly; a bare "deep" means `deep`.
 
 **Verify what the deliverable rests on.** One verify node per cluster of related angles re-opens the `OBSERVED:` sources behind the claims the synthesis will use, runs the counter-search on them, and fails any claim whose observation it cannot reproduce. Give every angle its own verify node only when the user asked for claim-by-claim rigor.
 

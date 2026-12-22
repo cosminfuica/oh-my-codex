@@ -62,6 +62,37 @@ test("ordinary MCP leads share counts across projects without revealing reports 
   for (const dir of [other, f.root]) assert.deepEqual(readdirSync(dir), [])
 })
 
+test("retry restores only this lead's original local report and never counts a resend", (t) => {
+  const f = fixture(t)
+  start(f)
+  const { id } = JSON.parse(mcp(f, "omo_feedback", report).content[0].text)
+  const retry = (prompt, fields) =>
+    start(f, { prompt, ...fields }).hookSpecificOutput?.additionalContext ?? ""
+  const command = "/bug retry " + id
+  const other = { session_id: "other" }
+  assert.match(retry(command, other), /no saved report/i)
+  mcp(f, "omo_feedback", { ...report, impact: "critical", workaround: "manual" }, "other")
+  const before = readFileSync(join(f.data, path))
+  f.fire("SessionStart", { source: "compact" })
+  for (const prefix of ["/bug", "/feedback"]) {
+    const hint = retry(prefix + " retry " + id)
+    assert.match(hint, /[Ss]aved local report.*check.*receipt.*permission/i)
+    assert.ok(hint.includes('"workaround":"shell"'))
+    assert.ok(hint.includes('"impact":"blocked"'))
+    assert.doesNotMatch(hint, /critical|manual|PRIVATE|"count"|"model"|record the symptom/)
+  }
+  assert.deepEqual(readFileSync(join(f.data, path)), before)
+  assert.match(retry("/bug retry INVALID"), /retry.*receipt/i)
+  assert.doesNotMatch(retry("Explain " + command), /saved local report/i)
+  assert.doesNotMatch(retry("Never run " + command), /saved local report/i)
+  assert.doesNotMatch(retry(command + " then publish it"), /saved local report/i)
+  retry("Do not record plugin feedback.")
+  assert.doesNotMatch(retry(command), /saved local report/i)
+  write(f.home, ".codex/oh-my-codex/settings.jsonc", { oh_my_codex: { feedback: false } })
+  assert.match(retry(command, { turn_id: "changed" }), /disabled/i)
+  assert.deepEqual(readFileSync(join(f.data, path)), before)
+})
+
 test("unbound, child, read-only and stale or vetoed callers cannot report", (t) => {
   const f = fixture(t)
   start(f)

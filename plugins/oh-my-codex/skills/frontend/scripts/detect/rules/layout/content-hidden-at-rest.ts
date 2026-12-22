@@ -1,8 +1,8 @@
-import { childrenOf, descendants, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot, PageSnapshot } from "../../types"
-import { bottom, chain, hasRole, right } from "./support/geometry"
-import { classWords, closedClass, unstartedSlider } from "./support/hidden-interface"
+import { childrenOf, descendants, styleOf } from "../../core/page.ts"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot, PageSnapshot } from "../../types.ts"
+import { bottom, chain, hasRole, right } from "./support/geometry.ts"
+import { classWords, closedClass, unstartedSlider } from "./support/hidden-interface.ts"
 
 function closed(s: PageSnapshot, el: ElementSnapshot): boolean {
   const controls = s.elements.filter((n) =>

@@ -1,5 +1,5 @@
-import { px, styleOf } from "../../../core/page"
-import type { ElementSnapshot } from "../../../types"
+import { px, styleOf } from "../../../core/page.ts"
+import type { ElementSnapshot } from "../../../types.ts"
 
 const WIDE =
   /[\u1100-\u115f\u2e80-\u303f\u3040-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{20000}-\u{3ffff}]/u

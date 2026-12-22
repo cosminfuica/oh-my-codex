@@ -1,9 +1,9 @@
-import type { PageRule } from "../../rule"
-import type { ElementSnapshot } from "../../types"
-import { ancestors, childrenOf, parentOf, shortSnippet, styleOf } from "../../core/page"
-import { colorsIn } from "../../core/color"
-import { splitTop } from "./support/appearance"
-import { pendingRaster } from "./support/raster-state"
+import type { PageRule } from "../../rule.ts"
+import type { ElementSnapshot } from "../../types.ts"
+import { ancestors, childrenOf, parentOf, shortSnippet, styleOf } from "../../core/page.ts"
+import { colorsIn } from "../../core/color.ts"
+import { splitTop } from "./support/appearance.ts"
+import { pendingRaster } from "./support/raster-state.ts"
 export const buriedRaster: PageRule = {
   meta: {
     id: "buried-raster",

@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import { linkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { json, sessionContext, sessionFile, write } from "../plugins/oh-my-codex/lib/storage.mjs"
+import {
+  json,
+  requestContext,
+  sessionContext,
+  sessionFile,
+  write,
+} from "../plugins/oh-my-codex/lib/storage.mjs"
 import { unsupported } from "../plugins/oh-my-codex/lib/receipts.mjs"
 import { readGuidance } from "../plugins/oh-my-codex/lib/handoffs.mjs"
 import { workerFeedback } from "../plugins/oh-my-codex/lib/feedback.mjs"
@@ -32,6 +38,150 @@ test("an ordinary child receives the same reader default as a named worker witho
   f.post(f.pre(explore))
   assert.equal(f.start(explore, "scoped").split(readGuidance).length, 2)
   assert.equal(f.edit("scoped"), "deny")
+})
+
+test("a confirmed Codex follow-up restores just that ordinary worker's read access", (t) => {
+  const f = desktop(t)
+  f.put("example.js", "before")
+  const worker = "plain"
+  const read = (ctx = sessionContext(f.data, worker)) => f.call("read", { path: "example.js" }, ctx)
+  f.post(f.pre("check_totals"))
+  f.start("check_totals", worker)
+  const original = sessionContext(f.data, worker)
+  assert.equal(read().text, "before")
+  const stop = () => f.fire("SubagentStop", { agent_id: worker, last_assistant_message: "Read the file." })
+  stop()
+  f.fire("UserPromptSubmit", { turn_id: "next", prompt: "Check again" })
+  f.put("example.js", "after")
+  const call = {
+    tool_name: "collaborationfollowup_task",
+    tool_use_id: "retry",
+    turn_id: "next",
+    tool_input: { target: "/root/check_totals", message: "Read again" },
+  }
+  const post = (extra = {}) => f.fire("PostToolUse", { ...call, tool_response: "", ...extra })
+  const denied = () => assert.throws(() => read(), /binding/)
+  post()
+  denied()
+  f.fire("PreToolUse", call)
+  denied()
+  post({ tool_response: { isError: true } })
+  post()
+  denied()
+  call.tool_use_id = "again"
+  f.fire("PreToolUse", call)
+  post({ tool_use_id: "another" })
+  post({ turn_id: "turn-1" })
+  post({ agent_id: "sibling" })
+  denied()
+  post()
+  assert.equal(read().text, "after")
+  assert.throws(() => read(original), /changed/)
+  assert.equal(sessionContext(f.data, worker).permission, "read-only")
+  assert.throws(() => f.call("memory", { action: "list" }, sessionContext(f.data, worker)), /lead/)
+  stop()
+  post()
+  denied()
+  const resume = {
+    ...call,
+    tool_name: "multi_agent_v1.resume_agent",
+    tool_use_id: "resume",
+    tool_input: { id: worker },
+  }
+  f.fire("PreToolUse", resume)
+  post({ ...resume, tool_response: '{"status":"running"}' })
+  assert.equal(read().text, "after")
+  stop()
+  call.tool_use_id = "late"
+  f.fire("PreToolUse", call)
+  f.fire("Interrupt", { turn_id: "next" })
+  post()
+  denied()
+})
+
+test("a follow-up cannot reopen an ended OMO worker or a child that already stopped again", (t) => {
+  for (const name of [explore, "ordinary"]) {
+    const f = desktop(t)
+    f.post(f.pre(name))
+    f.start(name, "child")
+    const stop = () => f.fire("SubagentStop", { agent_id: "child", last_assistant_message: "Read it." })
+    stop()
+    const call = {
+      tool_name: "collaborationfollowup_task",
+      tool_use_id: "follow",
+      tool_input: { target: "child", message: "Read again" },
+    }
+    const pre = f.fire("PreToolUse", call)
+    if (name === explore) assert.equal(pre.hookSpecificOutput?.permissionDecision, "deny")
+    else stop()
+    f.fire("PostToolUse", { ...call, tool_response: "" })
+    assert.throws(() => sessionContext(f.data, "child"), /binding/)
+  }
+})
+
+for (const change of ["steering", "new turn", "veto", "compaction"]) {
+  test("pending ordinary follow-up after " + change, (t) => {
+    const f = desktop(t)
+    f.start("plain", "child")
+    f.fire("SubagentStop", { agent_id: "child", last_assistant_message: "Read it." })
+    const call = {
+      tool_name: "collaborationfollowup_task",
+      tool_input: { target: "/root/plain", message: "Read again" },
+      tool_use_id: "pending",
+    }
+    const reason = () => f.call("status", { detail: "restart" }, f.bound()).reason
+    f.fire("PreToolUse", call)
+    assert.equal(reason(), "workers_active")
+    if (change === "veto") f.fire("Stop", { denied: true })
+    if (change === "new turn") f.fire("UserPromptSubmit", { turn_id: "next", prompt: "Describe the issue" })
+    if (change === "steering") f.fire("UserPromptSubmit", { prompt: "Instead, describe the issue" })
+    if (change === "compaction") f.fire("SessionStart", { source: "compact" })
+    f.fire("PostToolUse", { ...call, tool_response: "" })
+    if (change === "compaction") {
+      assert.equal(sessionContext(f.data, "child").permission, "read-only")
+      assert.equal(reason(), "workers_active")
+    } else {
+      assert.throws(() => sessionContext(f.data, "child"), /binding/)
+      assert.equal(reason(), "unknown_runtime")
+    }
+  })
+}
+
+test("early child requests wait only for their own follow-up and honor cancellation", async (t) => {
+  const f = desktop(t)
+  f.put("file.txt", "fresh")
+  f.start("plain", "child")
+  const stop = () => f.fire("SubagentStop", { agent_id: "child", last_assistant_message: "Read it." })
+  stop()
+  const call = {
+    tool_name: "collaborationfollowup_task",
+    tool_input: { target: "/root/plain", message: "Read again" },
+    tool_use_id: "one",
+  }
+  const pending = (id, signal) => {
+    call.tool_use_id = id
+    f.fire("PreToolUse", call)
+    return requestContext(f.data, "child", signal)
+  }
+  const finish = (tool_response = "") => f.fire("PostToolUse", { ...call, tool_response })
+  const abort = new AbortController()
+  const cancelled = pending("one", abort.signal)
+  abort.abort()
+  await assert.rejects(cancelled, /abort/i)
+  finish({ ok: false })
+  const failed = pending("two")
+  finish({ ok: true, error: "failed" })
+  await assert.rejects(failed, /binding/)
+  const earlier = pending("three")
+  const fresh = pending("four")
+  finish()
+  await assert.rejects(earlier, /changed/)
+  assert.equal(f.call("read", { path: "file.txt" }, await fresh).text, "fresh")
+  stop()
+  const interrupted = pending("five")
+  f.fire("SessionEnd")
+  finish()
+  await assert.rejects(interrupted, /binding/)
 })
 
 test("a plain worker does not receive reader instructions when presets are disabled or interrupted", (t) => {

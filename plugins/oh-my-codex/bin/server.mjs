@@ -4,7 +4,7 @@ import { enableCompileCache } from "node:module"
 
 // Each Codex session starts these servers. Reuse compiled modules.
 enableCompileCache()
-const { check, sessionContext } = await import("../lib/storage.mjs")
+const { check, requestContext } = await import("../lib/storage.mjs")
 const { enabled } = await import("../lib/mcp/policy.mjs")
 const { distribution } = await import("../lib/distribution.mjs")
 
@@ -31,7 +31,10 @@ async function call(params, id) {
     const args = params.arguments ?? {}
     if (remote) {
       const thread = params._meta?.threadId
-      const ctx = thread === undefined ? undefined : sessionContext(process.env.PLUGIN_DATA, thread)
+      const ctx =
+        thread === undefined
+          ? undefined
+          : await requestContext(process.env.PLUGIN_DATA, thread, controller.signal)
       return await remote.remoteCall(server, params.name, args, { signal: controller.signal, ctx })
     }
     // The host supplies threadId in request metadata. Never use a caller's
@@ -41,7 +44,7 @@ async function call(params, id) {
       ctx =
         startup && params.name === "omo_status" && args.detail === "runtime"
           ? { startup }
-          : sessionContext(process.env.PLUGIN_DATA, params._meta?.threadId)
+          : await requestContext(process.env.PLUGIN_DATA, params._meta?.threadId, controller.signal)
       if (startup && params.name === "omo_status" && args.detail === "restart") ctx.startup = startup
     } catch (error) {
       if (server !== "oh_my_codex" || params.name !== "omo_role") throw error

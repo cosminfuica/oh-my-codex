@@ -15,7 +15,7 @@ import { readSource } from "./mcp/read.mjs"
 import { research } from "./research.mjs"
 import { review } from "./review.mjs"
 import { callerGuidance } from "./prompts.mjs"
-import { profile, routes, workerProfile } from "./roles.mjs"
+import { categoryName, profile, routes, workerProfile } from "./roles.mjs"
 import { launchArgs } from "./dispatch-name.mjs"
 import { taskCategory } from "./graph.mjs"
 import { checkCapacity } from "./task-limits.mjs"
@@ -24,11 +24,12 @@ import { check, lockBusy, sessionFile } from "./storage.mjs"
 import { lock, status } from "./run-store.mjs"
 import { task } from "./tasks.mjs"
 import { workflow } from "./workflow.mjs"
-import { tools } from "./tool-catalog.mjs"
+import { category, tools } from "./tool-catalog.mjs"
 
 export { tools }
 
 function validate(value, schema, field = "arguments") {
+  if (schema === category && typeof value === "string") value = categoryName(value)
   if (schema.type === "object") {
     check(value && typeof value === "object" && !Array.isArray(value), `Expected object for ${field}`)
     for (const k of schema.required) check(Object.hasOwn(value, k), `Missing ${field}.${k}`)
@@ -59,13 +60,15 @@ export async function writerIdle(ctx, name, args, signal) {
   if (writes && ctx?.root) {
     const thread = ctx.hostBound && sessionFile(ctx.session) + ".lock"
     const until = performance.now() + 2000
-    while ((thread && lockBusy(ctx.data, thread)) || lockBusy(ctx.root, lock)) {
+    const wait = async () => {
       const remaining = until - performance.now()
       if (remaining > 0) await delay(Math.min(20, remaining), undefined, { signal })
+      signal?.throwIfAborted()
       check(performance.now() < until, "Busy: retry after the active writer finishes.")
     }
-    // A competing writer can still win the lock. Never start a second wait on the stdio thread.
-    ctx.deadline = 0
+    while ((thread && lockBusy(ctx.data, thread)) || lockBusy(ctx.root, lock)) await wait()
+    // A host hook can take either lock after discovery. Share the original wait budget.
+    ctx.waitForWriter = wait
   }
   signal?.throwIfAborted()
 }
@@ -82,7 +85,7 @@ export function invoke(ctx, name, args, signal) {
   }
   if (name === "omo_status" && args.detail === "runtime") {
     check(Object.keys(args).length === 1, "Runtime identity takes no other arguments")
-    const disk = distribution()
+    const disk = distribution(ctx?.startup)
     const startup = ctx?.startup && { version: ctx.startup.version, digest: ctx.startup.digest }
     return {
       ...disk,
@@ -153,7 +156,7 @@ export function invoke(ctx, name, args, signal) {
   if (name === "omo_loop" && settings.disabledSkills.includes("ulw-loop")) {
     check(["help", "status", "cancel"].includes(args.operation), "Goal loop disabled")
   }
-  if (name === "omo_loop") return loop(ctx, args)
+  if (name === "omo_loop") return loop(ctx, args, signal)
   if (name === "omo_role") {
     check(args.role !== "plan-reviewer" || !args.task_name, "Use omo_plan launch for the one-shot reviewer.")
     const p = workerProfile(
@@ -205,15 +208,15 @@ export function invoke(ctx, name, args, signal) {
     case "omo_research":
       return research(ctx, args)
     default: {
-      const result = (name === "omo_task" ? task : workflow)(ctx, args, settings)
-      if (result.key && args.action !== "retention") {
+      const onSaved = (result) => {
+        if (!result.key || args.action === "retention") return
         try {
           bindRun(ctx, result, settings, name === "omo_task" ? args : undefined)
         } catch {
           result.warning = "Saved work but could not register automatic continuation."
         }
       }
-      return result
+      return (name === "omo_task" ? task : workflow)({ ...ctx, onSaved }, args, settings)
     }
   }
 }

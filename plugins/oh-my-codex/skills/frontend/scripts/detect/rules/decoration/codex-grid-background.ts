@@ -1,6 +1,6 @@
-import type { PageRule } from "../../rule"
-import { shortSnippet } from "../../core/page"
-import { splitTop, visible } from "./support/appearance"
+import type { PageRule } from "../../rule.ts"
+import { shortSnippet } from "../../core/page.ts"
+import { splitTop, visible } from "./support/appearance.ts"
 export const codexGridBackground: PageRule = {
   meta: {
     id: "codex-grid-background",
