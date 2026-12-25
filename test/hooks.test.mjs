@@ -1,7 +1,18 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, utimesSync } from "node:fs"
+import { randomUUID } from "node:crypto"
+import fs, {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmdirSync,
+  unlinkSync,
+  utimesSync,
+} from "node:fs"
+import { syncBuiltinESMExports } from "node:module"
 import { join } from "node:path"
 import { fixture, plugin } from "./fixture.mjs"
 import { prepare } from "./plan-fixture.mjs"
@@ -392,6 +403,45 @@ test("only stale ownerless lock directories are recoverable", (t) => {
   utimesSync(path, 1, 1)
   assert.equal(
     locked(root, "empty", () => "acquired"),
+    "acquired",
+  )
+})
+
+// Let another writer act after the next lock directory appears and before its owner entry lands.
+function interruptLock(act) {
+  const { mkdirSync: make } = fs
+  fs.mkdirSync = (...args) => {
+    fs.mkdirSync = make
+    syncBuiltinESMExports()
+    make(...args)
+    act()
+  }
+  syncBuiltinESMExports()
+}
+
+test("a writer backs out of a lock that another writer took over", (t) => {
+  const { root } = fixture(t)
+  const path = join(root, "shared")
+  const other = `owner-${process.pid}-${randomUUID()}`
+  interruptLock(() => mkdirSync(join(path, other)))
+  let entered = false
+  const work = () => (entered = true)
+  try {
+    assert.equal(
+      locked(root, "shared", work, undefined, () => "busy"),
+      "busy",
+    )
+  } finally {
+    assert.equal(entered, false, "Two writers were inside the lock")
+  }
+  assert.deepEqual(readdirSync(path), [other])
+})
+
+test("a writer tries again when its new lock is removed", (t) => {
+  const { root } = fixture(t)
+  interruptLock(() => rmdirSync(join(root, "removed")))
+  assert.equal(
+    locked(root, "removed", () => "acquired"),
     "acquired",
   )
 })

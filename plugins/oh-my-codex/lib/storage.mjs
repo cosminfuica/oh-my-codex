@@ -174,18 +174,44 @@ export function lockBusy(root, name) {
   return busy(safePath(root, name))
 }
 
+// Another writer's entry keeps a shared directory in place.
+function release(path, owner) {
+  if (stat(owner)) rmdirSync(owner)
+  try {
+    rmdirSync(path)
+  } catch (error) {
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error
+  }
+}
+
 // mkdir stays the exclusive step, so older plugin processes still exclude us.
 // The owner entry lets the next writer recover a lock its owner left behind.
+// A writer recovering an old lock can remove our new directory before that entry lands, and another
+// writer can replace it. So go in only when our entry is alone. Writers who share one back out.
+function acquire(path, owner) {
+  try {
+    mkdirSync(path, { mode: 0o700 })
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error
+    return false
+  }
+  try {
+    mkdirSync(owner, { mode: 0o700 })
+    if (readdirSync(path).length === 1) return true
+  } catch (error) {
+    // Our new directory is gone. macOS answers EINVAL when that happens during the call.
+    if (["ENOENT", "EINVAL"].includes(error.code)) return false
+    release(path, owner)
+    throw error
+  }
+  release(path, owner)
+  return false
+}
+
 export function locked(root, name, work, deadline = performance.now() + 2000, onBusy) {
   const path = safePath(root, name, true)
   const owner = join(path, `owner-${process.pid}-${randomUUID()}`)
-  while (true) {
-    try {
-      mkdirSync(path, { mode: 0o700 })
-      break
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error
-    }
+  while (!acquire(path, owner)) {
     if (!busy(path)) continue
     if (onBusy) return onBusy()
     check(
@@ -195,11 +221,9 @@ export function locked(root, name, work, deadline = performance.now() + 2000, on
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
   }
   try {
-    mkdirSync(owner, { mode: 0o700 })
     return work()
   } finally {
-    if (stat(owner)) rmdirSync(owner)
-    rmdirSync(path)
+    release(path, owner)
   }
 }
 
