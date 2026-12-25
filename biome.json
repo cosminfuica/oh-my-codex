@@ -10,6 +10,7 @@
       ".agents/plugins/marketplace.json",
       ".agents/skills/verify-oh-my-codex/verify.mjs",
       ".agents/skills/verify-oh-my-codex/features/*.md",
+      ".agents/skills/verify-write-lock/check.mjs",
       "scripts/**/*.mjs",
       "test/*.mjs",
       "test/benchmark/*.mjs",

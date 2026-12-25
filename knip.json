@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     ".agents/skills/verify-oh-my-codex/verify.mjs",
+    ".agents/skills/verify-write-lock/check.mjs",
     "scripts/package.mjs",
     "plugins/oh-my-codex/bin/{format,hook,server}.mjs",
     "plugins/oh-my-codex/skills/coding-agent-sessions/scripts/sessions.mjs",

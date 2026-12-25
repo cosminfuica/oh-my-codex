@@ -24,8 +24,9 @@ relative to `plugins/oh-my-codex/`. Suite `x` means `test/x.test.mjs`. Run suite
 | `bin/hook.mjs`, `hooks/hooks.json`, `lib/{hooks,stop,guards,session-guidance,keywords,receipts,post-edit,rules,comments,prompts}.mjs` | `hooks` (~1 s) | `hooks`, `intent`, `post-edit` |
 | `bin/server.mjs`, `lib/{tools,tool-catalog,tool-schema}.mjs`, `lib/mcp/` | `hooks host` | `mcp`, `local-tools`, `coverage`, `lsp`, `read` |
 | `lib/{roles,routing,agent-spawn,desktop,handoffs,dispatch-name,worker-identity}.mjs` | `host` (30-70 s) | `routing`, `dispatch`, `plan-dispatch` |
-| `lib/memory.mjs`, `lib/memory/` | `host` | every `memory-*` suite |
+| `lib/memory.mjs`, `lib/memory/` | `memory host` | every `memory-*` suite |
 | Version or stored run compatibility | [`--rev <trusted-commit> upgrade`](features/upgrade.md), then `host` | `standalone`, `workflow` |
+| `locked`, `lockBusy` or lock recovery in `lib/storage.mjs` | [verify-write-lock](../verify-write-lock/SKILL.md) (~15 s), then `cli` | `hooks`, `workflow-authorization` |
 | `lib/{config,storage}.mjs`, manifests, bundled skills, or unsure | `cli` (~2 s), then `gate` | the full `npm test` |
 
 Run `gate` once before handing off (~1.5 min). It covers CI's static checks, the Node suite and
@@ -58,7 +59,7 @@ the last step. Only the host journey proves that a running Codex thread can use 
 ```sh
 ./.agents/skills/verify-oh-my-codex/verify.mjs workflow     # one journey
 ./.agents/skills/verify-oh-my-codex/verify.mjs plan hooks   # several in parallel, one line each
-./.agents/skills/verify-oh-my-codex/verify.mjs cli          # workflow plan loop research hooks, ~2 s
+./.agents/skills/verify-oh-my-codex/verify.mjs cli          # workflow plan loop research memory hooks, ~2 s
 ./.agents/skills/verify-oh-my-codex/verify.mjs all          # cli plus host, 30-70 s with machine load
 ./.agents/skills/verify-oh-my-codex/verify.mjs gate         # format, lint, knip, npm test, then all, ~1.5 min
 ```
@@ -135,8 +136,8 @@ after the run (see [Cleanup](#cleanup)).
 
 `--rev <commit>` exports `plugins/oh-my-codex` and `package.json` from that commit into the sandbox
 and drives the copy with the current journeys or repro module. Every run writes `transcript.json`:
-each command with stdin, stdout, stderr and exit status, with sandbox paths, timestamps and digests
-masked and JSON expanded to one value per line. Two runs of a CLI journey on the same code give
+each command with stdin, stdout, stderr and exit status, with sandbox paths, timestamps, digests and
+generated IDs masked and JSON expanded to one value per line. Two runs of a CLI journey on the same code give
 identical files, so a diff shows only behavior changes.
 
 ```sh

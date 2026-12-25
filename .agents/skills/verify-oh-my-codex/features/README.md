@@ -9,6 +9,7 @@ recipe. Follow every listed entry point for the feature and retain its evidence.
 | [Plan drafting](plan.md)         | Draft visibility, edit preservation and inspection of a specific revision                                     | `draft.md`, `before-edit.md`, `plan.md`         |
 | [Goal recovery](loop.md)         | A missing loop can start and an unproved goal survives a rejected checkpoint                                  | `goals.json`                                    |
 | [Research audit](research.md)    | Source groups and counter-search determine readiness                                                          | `intake.txt`, `recount.txt`, `book.json`        |
+| [Project notes](memory.md)       | A later thread finds a saved note, a changed source flags it and a forgotten note is gone                     | `note.json`                                     |
 | [Hook session](hooks.md)         | Prompt context, the Stop reminder for bound work, edit feedback, the planning write guard and fail-open input | `thread.json`                                   |
 | [Codex integration](host.md)     | Hook activation, MCP tools, guarded writes, worker delivery and memory across threads                         | `host.log`                                      |
 | [Release rehearsal](upgrade.md)  | A trusted older CLI and the checkout can read paused work and recover after malformed state                   | `paused.json`, `draft.txt`                      |

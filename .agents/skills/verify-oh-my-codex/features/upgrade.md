@@ -1,9 +1,11 @@
 # Rehearse an upgrade and rollback
 
+A user can pause work on an older version, continue it with this checkout and return to the older version. The claim, project note, proof and later edits survive both moves.
+
 ## Sub-features
 
-- Resume a paused claim with the checkout CLI. Check the original attempt, project note, revision and proof.
-- Reject a damaged run without rewriting it, restore compatible state and finish with the earlier CLI.
+- `upgrade-resume` continues a paused claim with the checkout CLI and keeps the original attempt, project note, revision and proof.
+- `upgrade-rollback` rejects a damaged run without rewriting it, restores compatible state and finishes with the earlier CLI.
 
 ## How to get to it (user POV)
 
@@ -12,13 +14,17 @@ Use this release rehearsal to test compatibility in a disposable project first.
 
 ## Driving it with verify.mjs
 
-Choose a trusted previous release commit available locally. Its code executes on your machine.
-The checkout must have a different plugin version. With Node, Git and tar available, run
-`node .agents/skills/verify-oh-my-codex/verify.mjs --rev <trusted-commit> upgrade` from the checkout.
+Preconditions:
 
-Inspect `paused.json` and the doctor versions in `proof.json`. The candidate must reject one malformed
-resume with exit 1. The earlier CLI must then complete the restored claim. Check that `draft.txt`
-contains both edits and `cleaned` is true.
+- A trusted previous release commit is available locally. Its code executes on your machine.
+- The checkout has a different plugin version. Node, Git and tar are available.
+
+Run `node .agents/skills/verify-oh-my-codex/verify.mjs --rev <trusted-commit> upgrade` from the checkout and check these steps.
+
+- **Pause.** The earlier CLI saves a note, claims a task, records proof and pauses. Inspect `paused.json` and the first doctor version in `proof.json`.
+- **Upgrade.** The checkout reports a different doctor version and resumes the same attempt with its note and proof.
+- **Reject damage.** The checkout refuses one malformed run with exit 1 and leaves the file as it was.
+- **Roll back.** The earlier CLI completes the restored claim. `draft.txt` contains both edits and `cleaned` is true.
 
 ## Gotchas
 

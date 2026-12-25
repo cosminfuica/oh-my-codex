@@ -19,6 +19,7 @@ and `grep_app`), workflow/loop/research/memory state and 30 packaged skills.
 | [test/](test/)                                                                   | 46 top-level Node suites, shared fixtures, Codex host harnesses and benchmark replays   |
 | [docs/](docs/)                                                                   | Runtime, dispatch, operations, feedback, memory, native port and agent workflow docs    |
 | [.agents/skills/verify-oh-my-codex/](.agents/skills/verify-oh-my-codex/SKILL.md) | Checkout-only disposable verification harness (`verify.mjs`) and 8 feature recipes      |
+| [.agents/skills/verify-write-lock/](.agents/skills/verify-write-lock/SKILL.md)   | Exhaustive check that `locked()` in `lib/storage.mjs` admits one writer (`check.mjs`)   |
 
 Read [plugins/AGENTS.md](plugins/AGENTS.md) before changing the distribution (zero `AGENTS.md`
 files live inside `plugins/oh-my-codex/`) and [test/AGENTS.md](test/AGENTS.md) when working with
@@ -80,7 +81,8 @@ npm run test:codex
   `test:codex` (no separate type-check script).
 - Disposable checks: invoke `$verify-oh-my-codex` in Codex or run
   `node .agents/skills/verify-oh-my-codex/verify.mjs <target>` (`workflow`, `plan`, `loop`,
-  `research`, `hooks`, `host`, `upgrade --rev <sha>`, `cli`, `all`, `gate`).
+  `research`, `memory`, `hooks`, `host`, `upgrade --rev <sha>`, `cli`, `all`, `gate`). After a change
+  to the lock in `lib/storage.mjs`, run `./.agents/skills/verify-write-lock/check.mjs` (~15 s).
 - Installed and release checks: `npm run verify:installed -- --runtime --strict` checks files,
   skills, hook trust and live MCP catalogs without modifying trust (follow
   [upgrade and rollback](docs/operations.md#upgrade-and-rollback) and verify a fresh thread);

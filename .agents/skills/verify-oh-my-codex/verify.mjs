@@ -24,8 +24,8 @@ import { tmpdir } from "node:os"
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-const journeys = { workflow, plan, loop, research, hooks, host, upgrade }
-const groups = { cli: ["workflow", "plan", "loop", "research", "hooks"] }
+const journeys = { workflow, plan, loop, research, memory, hooks, host, upgrade }
+const groups = { cli: ["workflow", "plan", "loop", "research", "memory", "hooks"] }
 groups.all = [...groups.cli, "host"]
 const usage = `Usage: verify.mjs [--keep] [--rev <commit>] <target>...  or  verify.mjs gate
 Targets: ${Object.keys(journeys).join(", ")}, cli, all (cli and host), or a repro module path ending in .mjs
@@ -189,9 +189,6 @@ function explain(error, repro) {
 // Journeys assert the digests themselves. Dispatch names hash the run's creation time.
 // shortcut: JSON-escaped Windows paths stay as they are; normalize them too if transcripts are diffed on Windows.
 function normal(text) {
-  if (report.feature === "upgrade") {
-    text = text.replaceAll(/("(?:head|revision)":\s*")[a-f0-9]{40}"/g, '$1<git>"')
-  }
   return text
     .replaceAll(process.execPath, "node")
     .replaceAll(plugin, "<plugin>")
@@ -199,6 +196,8 @@ function normal(text) {
     .replaceAll(root, "<root>")
     .replaceAll(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, "<time>")
     .replaceAll(/\b[0-9a-f]{64}\b/g, "<sha256>")
+    .replaceAll(/\b[0-9a-f]{40}\b/g, "<git>")
+    .replaceAll(/(memory |"pending": ")[0-9a-f]{16}\b/g, "$1<id>")
     .replaceAll(/g_[0-9a-f]{12}_/g, "g_<digest>_")
 }
 
@@ -554,6 +553,41 @@ function research() {
   assert.equal(result.ready, true)
   assert.equal(result.sources, 2)
   assert.deepEqual(result.book, JSON.parse(capture(state + "/research/stock.json", "book.json")))
+}
+
+function notes(action, fields) {
+  return omc("memory", { action, ...fields })
+}
+
+function memory() {
+  const key = "checks"
+  const query = "release"
+  const text = "Run the smoke suite before packaging."
+  const edited = "Run the full suite before packaging."
+  put("testing.md", text + "\n")
+  assert.equal(notes("readiness").ready, true)
+  const note = { key, text, sources: ["testing.md"], tags: [query] }
+  assert.equal(notes("remember", note).changed, true)
+  env.CODEX_THREAD_ID = "later"
+  assert.equal(notes("search", { query }).matches[0].text, text)
+  const saved = notes("read", { key })
+  assert.equal(saved.stale, false)
+  assert.equal(saved.sources[0].hash, sha256(text + "\n"))
+  writeFileSync(join(output, "note.json"), JSON.stringify(saved, null, 2) + "\n")
+  put("testing.md", edited + "\n")
+  assert.equal(notes("read", { key }).stale, true)
+  assert.deepEqual(notes("search", { query }).matches, [])
+  const update = notes("remember", { ...note, text: edited })
+  assert.deepEqual([update.changed, update.reason], [false, "conflict"])
+  assert.equal(notes("read", { key }).text, text)
+  const secret = { action: "remember", key: "token", text: "The deploy token is ghp_" + "a1".repeat(18) }
+  assert.match(run([cli, "memory", JSON.stringify(secret)], undefined, 1), /Remove credentials/)
+  assert.deepEqual(notes("list").keys, [key])
+  assert.equal(notes("forget", { key }).changed, true)
+  const missing = JSON.stringify({ action: "read", key })
+  assert.match(run([cli, "memory", missing], undefined, 1), /Unknown memory key/)
+  assert.deepEqual(notes("list").keys, [])
+  assert.deepEqual(readdirSync(cwd), ["testing.md"])
 }
 
 function hooks() {
